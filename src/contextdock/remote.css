@@ -1,13 +1,14 @@
 /* Pairing and task controls are only loaded by the private remote dashboard. */
 #pair-notice:has(#pair-form) {margin:clamp(16px,7vh,75px) auto 28px}
+#pair-notice a {color:var(--ink);text-underline-offset:3px}
 #pair-form h1 {font-size:23px;margin:0 0 6px}
 #pair-form label {color:var(--muted)}
 #pair-code {
   display:block; width:100%; min-width:0; margin:18px auto 12px; height:56px;
-  background:var(--bg); font:600 23px var(--mono); letter-spacing:.25em;
+  background:var(--bg); font:650 23px var(--mono); letter-spacing:.25em;
   padding-left:.25em; text-align:center;
 }
-#pair-code::placeholder {color:var(--muted);opacity:.5}
+#pair-code::placeholder {color:var(--muted);opacity:.78}
 #pair-submit {min-height:46px;width:100%;font-size:15px}
 .pair-guide {border-top:1px solid var(--line);margin-top:22px;padding-top:18px}
 #pair-notice .pair-guide p {color:var(--muted);font-size:13px;margin:9px 0 0}
@@ -20,14 +21,14 @@
 .remote-alerts {padding:5px 13px}
 .push-row {gap:8px}
 .push-row strong {font-size:13px;flex:1}
-#push-test {padding-inline:3px}
-#push-toggle {font-size:13px;border:0;padding:0 1px 0 6px;background:none;color:var(--focus)}
+#push-toggle {font-size:13px;border:0;padding:0 1px 0 6px;background:none;color:var(--ink)}
+#push-test {padding-inline:3px;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 #push-toggle::after {
   content:"";width:38px;height:23px;border-radius:20px;
-  background:radial-gradient(circle at 12px center,white 8px,transparent 9px),#86928f;
+  background:radial-gradient(circle at 12px center,white 8px,transparent 9px),#787b84;
 }
 #push-toggle[aria-pressed=true]::after {
-  background:radial-gradient(circle at 26px center,white 8px,transparent 9px),#158066;
+  background:radial-gradient(circle at 26px center,var(--black) 8px,transparent 9px),var(--gold);
 }
 #push-status {padding:0 0 6px;font-size:13px}
 #push-status.blocker {padding:8px;border-radius:7px;margin:0 0 6px}
@@ -39,7 +40,7 @@
   display:flex;min-width:0;flex:0 0 auto;max-width:92%;background:var(--paper);align-items:stretch;
   border:1px solid var(--line);border-radius:11px;scroll-snap-align:start;
 }
-.remote-agent:has([aria-pressed=true]) {border-color:var(--focus)}
+.remote-agent:has([aria-pressed=true]) {border-color:var(--ink)}
 .remote-agent button {background:none;border:0;font-size:13px}
 .remote-agent button:focus-visible {outline-offset:-3px}
 .remote-agent button:hover,.agent-filter[aria-pressed=true] {background:var(--surface)}
@@ -49,9 +50,9 @@
 }
 .agent-filter .row {gap:7px;max-width:100%}
 .agent-filter bdi {font-size:14px;max-width:210px;overflow:hidden;text-overflow:ellipsis}
-.agent-filter .pill {flex:none;font-size:11px;padding:1px 6px}
+.agent-filter .pill {flex:none;font-size:11px;padding:1px 6px;background:var(--chip);color:var(--on-chip)}
 .agent-filter small {font-size:12px;font-weight:450;white-space:normal;overflow-wrap:anywhere}
-.remote-agent .agent-send {color:var(--focus);border-left:1px solid var(--line);border-radius:0 11px 11px 0;padding-inline:11px;flex:none}
+.remote-agent .agent-send {color:var(--ink);border-left:1px solid var(--line);border-radius:0 11px 11px 0;padding-inline:11px;flex:none}
 .agent-send svg {width:14px}
 .phone-actions [data-action=dispatch] {flex-basis:100%;white-space:normal;overflow-wrap:anywhere;padding-block:6px}
 .remote-queued {margin-top:10px}
@@ -73,6 +74,9 @@
 .dispatch-review small {margin-top:10px}
 .dispatch-review p {margin-top:5px}
 @media (max-width:560px) {
+  .sync-group:has(#personal-link) {display:grid;grid-template-columns:auto auto auto;gap:4px 6px}
+  .sync-group:has(#personal-link) #sync {grid-column:1/-1;justify-self:end}
+  #personal-link {font-size:12px;white-space:nowrap;text-underline-offset:3px}
   #pair-notice {padding:18px}
   .remote-agent {max-width:91%}
   #remote-tools dialog button {flex:1}
@@ -81,6 +85,9 @@
     padding:17px 17px max(17px,env(safe-area-inset-bottom));
   }
   #remote-tools:not(:empty) + #alert[hidden] + .filters {margin-top:10px}
+}
+@media (max-width:350px) {
+  header:has(#personal-link) .brand {font-size:13px}
 }
 #pair-form h1 + .pair-guide {margin:14px 0;padding:12px 14px;background:var(--surface);border:0;border-radius:10px}
 #pair-form h1 + .pair-guide p:last-child {display:none}

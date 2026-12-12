@@ -20,7 +20,7 @@ public final class AlertService extends Service {
         Intent open=new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent show=PendingIntent.getActivity(this,0,open,PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this,channel).setSmallIcon(R.drawable.status)
-            .setContentIntent(show).setColor(0xff16846e).setVisibility(Notification.VISIBILITY_PRIVATE);
+            .setContentIntent(show).setColor(getColor(R.color.amber)).setVisibility(Notification.VISIBILITY_PRIVATE);
     }
 
     private Notification status(String text) {

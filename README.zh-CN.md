@@ -1,5 +1,5 @@
 <p align="center">
-  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v1.1.0</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
+  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v1.1.1</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
 </p>
 
 <p align="center">
@@ -13,7 +13,7 @@
 
 写代码时，多个 Agent 还可以通过 [MCP 共享项目记录](#让多个-agent-接手同一个项目)，查到上次改了哪些文件、跑了哪些测试、还有什么没做。
 
-**认识[小渡 Dori](docs/brand/README.md)**，翅膀像信封的翠鸟。网页版点「[接着做](docs/showcase/continuity-zh.png)」，就能把目标进度和上次答复整理进草稿。保存偏好时还可保留[原始问答](docs/showcase/source-zh.png)，以后能查到这条建议是怎么来的。
+**看到黄底上的黑色小鸟，就找到[小渡 Dori](docs/brand/README.md) 了。** 在网页版点「[接着做](docs/showcase/continuity-zh.png)」，就能把目标进度和上次答复整理进草稿。保存偏好时还可保留[原始问答](docs/showcase/source-zh.png)，以后能查到这条建议是怎么来的。
 
 ## 下载
 
@@ -86,11 +86,11 @@ contextdock doctor
 
 [个人助理指南](docs/personal.zh-CN.md) · [设计依据与已有项目接入](docs/personal-agent.zh-CN.md) · [更新记录](CHANGELOG.md) · [参与开发](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.1.0
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.0/ContextDock-1.1.0-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.0/ContextDock-1.1.0-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.0/ContextDock-1.1.0-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.0/ContextDock-1.1.0-linux-x86_64.tar.gz
-[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.0/ContextDock-1.1.0-Starter.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.0/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.0/ContextDock-1.1.0.zip
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.1.1
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1-linux-x86_64.tar.gz
+[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1-Starter.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1.zip

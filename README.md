@@ -1,5 +1,5 @@
 <p align="center">
-  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v1.1.0</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
+  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v1.1.1</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
 </p>
 
 <p align="center">
@@ -13,7 +13,7 @@
 
 Working on code? [Connect your tools over MCP](#share-a-project-across-agents) so the next agent can see which files changed, which checks ran and what still needs work.
 
-**Meet [Dori](docs/brand/README.md)**, the kingfisher with an envelope for a wing. Use [Pick up](docs/showcase/continuity-en.png) in the web app to add progress and a previous reply to your draft. When you save a preference, you can keep a link to [the original exchange](docs/showcase/source-en.png).
+**Look for [Dori](docs/brand/README.md)**, the black bird on the amber icon. Use [Pick up](docs/showcase/continuity-en.png) in the web app to add progress and a previous reply to your draft. When you save a preference, you can keep a link to [the original exchange](docs/showcase/source-en.png).
 
 ## Download
 
@@ -86,11 +86,11 @@ Restart each client and review the project trust prompts. VS Code, Gemini CLI an
 
 [Personal guide](docs/personal.md) · [Project guide](docs/projects.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.1.0
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.0/ContextDock-1.1.0-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.0/ContextDock-1.1.0-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.0/ContextDock-1.1.0-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.0/ContextDock-1.1.0-linux-x86_64.tar.gz
-[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.0/ContextDock-1.1.0-Quickstart.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.0/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.0/ContextDock-1.1.0.zip
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.1.1
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1-linux-x86_64.tar.gz
+[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1-Quickstart.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1.zip

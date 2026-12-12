@@ -2,24 +2,61 @@ import SwiftUI
 import UIKit
 
 extension Color {
-    static let pine = Color(red: 16 / 255, green: 61 / 255, blue: 56 / 255)
-    static let sun = Color(red: 1, green: 184 / 255, blue: 76 / 255)
-    static let cream = Color(red: 251 / 255, green: 248 / 255, blue: 239 / 255)
-    static let dockCanvas = Color(uiColor: UIColor { traits in
-        if traits.userInterfaceStyle == .dark {
-            return UIColor(red: 16 / 255, green: 30 / 255, blue: 28 / 255, alpha: 1)
-        }
-        return UIColor(red: 251 / 255, green: 248 / 255, blue: 239 / 255, alpha: 1)
-    })
-    static let accent = Color(uiColor: UIColor { traits in
-        if traits.userInterfaceStyle == .dark {
-            return UIColor(red: 122 / 255, green: 219 / 255, blue: 192 / 255, alpha: 1)
-        }
-        if traits.accessibilityContrast == .high {
-            return UIColor(red: 16 / 255, green: 61 / 255, blue: 56 / 255, alpha: 1)
-        }
-        return UIColor(red: 22 / 255, green: 132 / 255, blue: 110 / 255, alpha: 1)
-    })
+    // Amber is a fill on light surfaces. Ink keeps text and controls legible on it.
+    static let dockAmber = swatch(0xFFC419)
+    static let dockInk = swatch(0x141519)
+    static let dockText = swatch(0x141519, dark: 0xF6F6F7)
+    static let dockSecondary = swatch(0x60636B, dark: 0xBABCC4)
+    static let dockCanvas = swatch(0xF6F6F7, dark: 0x101114)
+    static let dockCard = swatch(0xFFFFFF, dark: 0x202126)
+    static let dockRule = swatch(0xE3E4E8, dark: 0x3D3F47)
+    static let dockControl = swatch(0x141519, dark: 0xFFC419)
+    static let dockError = swatch(0xB32730, dark: 0xFF9095)
+
+    private static func swatch(_ light: UInt32, dark: UInt32? = nil) -> Color {
+        Color(uiColor: UIColor { traits in
+            let rgb = traits.userInterfaceStyle == .dark ? (dark ?? light) : light
+            return UIColor(red: CGFloat((rgb >> 16) & 255) / 255,
+                           green: CGFloat((rgb >> 8) & 255) / 255,
+                           blue: CGFloat(rgb & 255) / 255, alpha: 1)
+        })
+    }
+}
+
+struct DockAction: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .labelStyle(.titleOnly)
+            .font(.body.weight(.semibold))
+            .foregroundStyle(enabled ? Color.dockInk : Color.dockSecondary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .background(enabled ? Color.dockAmber : Color.dockCanvas,
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .opacity(configuration.isPressed ? 0.78 : 1)
+            .contentShape(Rectangle())
+    }
+}
+
+extension View {
+    func dockPage(_ title: String) -> some View {
+        self.scrollContentBackground(.hidden)
+            .background(Color.dockCanvas)
+            .foregroundStyle(Color.dockText)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.dockInk, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+    }
+
+    func dockRows() -> some View {
+        self.listRowBackground(Color.dockCard)
+            .listRowSeparatorTint(Color.dockRule)
+    }
 }
 
 struct DoriMark: View {
@@ -44,14 +81,14 @@ struct DoriHeader<Content: View>: View {
     var body: some View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
         layout {
-            DoriMark(side: 68)
-            VStack(alignment: .leading, spacing: 5) { content }
+            DoriMark(side: 56)
+            VStack(alignment: .leading, spacing: 4) { content }
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(Color.cream)
+        .foregroundStyle(Color.dockText)
         .accessibilityElement(children: .combine)
     }
 }

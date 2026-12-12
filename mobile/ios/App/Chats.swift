@@ -50,6 +50,7 @@ struct Chats: View {
                         stepID = nil
                     }
                 }
+                .dockRows()
                 if let thread = current {
                     ForEach(thread.turns) { turn in
                         Section {
@@ -58,17 +59,17 @@ struct Chats: View {
                                 .textSelection(.enabled)
                             answer(turn)
                         }
+                        .dockRows()
                     }
                 } else if threadID != nil {
                     Text("当前会话不在最新列表，换一个会话再试。")
                 } else {
                     Text("选择在线的执行器，或从已有会话继续。每轮都可以更换模型。")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.dockSecondary)
                 }
                 if state.phone.edit { composer }
             }
-            .navigationTitle("对话")
-            .navigationBarTitleDisplayMode(.inline)
+            .workspacePage("对话")
             .scrollDismissesKeyboard(.interactively)
             .refreshable { await dock.refresh() }
             .onAppear { selectAgent() }
@@ -114,7 +115,7 @@ struct Chats: View {
         Section {
             if state.workers.isEmpty {
                 Text("暂时没有在线模型。在电脑启动个人助理时加上 --worker codex 或 --worker claude。")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.dockSecondary)
             } else {
                 Picker("交给", selection: $agent) {
                     ForEach(state.workers) { worker in
@@ -134,7 +135,7 @@ struct Chats: View {
                     if stepID != nil {
                         Text(step == nil ? "步骤已完成、正在执行或已移除，请改选。" :
                             "关联用于跟踪进度。请在消息里写明任务，收到答复后手动勾选完成。")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(Color.dockSecondary)
                     }
                 }
                 if !state.memories.isEmpty {
@@ -148,25 +149,29 @@ struct Chats: View {
                             )) {
                                 Text(verbatim: memory.body)
                             }
+                            .tint(Color.dockAmber)
                             .disabled(chosen.count >= 20 && !chosen.contains(memory.id))
                         }
                     }
                 }
                 TextField("想问点什么？", text: $input, axis: .vertical).lineLimit(2...8)
                 if text.unicodeScalars.count > 2000 {
-                    Text("每条消息最多 2,000 字。").font(.footnote).foregroundStyle(.red)
+                    Text("每条消息最多 2,000 字。").font(.footnote).foregroundStyle(Color.dockError)
                 }
                 if state.plans != nil, let expiry { scheduleControls(expiry) }
                 Button(delayed ? "预览预约内容" : "预览发送内容", systemImage: "doc.text.magnifyingglass") { preview() }
+                    .buttonStyle(DockAction())
                     .disabled(!canRequest)
             }
         }
+        .dockRows()
     }
 
     @ViewBuilder private func scheduleControls(_ expiry: Date) -> some View {
         let now = Date.now
         let end = Plan.latest(expiry: expiry, now: now)
         Toggle("定时发送", isOn: $delayed)
+            .tint(Color.dockAmber)
             .onChange(of: delayed) { _, enabled in
                 if enabled { runAt = min(Date.now.addingTimeInterval(900), end) }
             }
@@ -175,9 +180,9 @@ struct Chats: View {
                 DatePicker("本地时间", selection: $runAt, in: now...end, displayedComponents: [.date, .hourAndMinute])
             }
             Text("最晚可选 \(end.formatted(date: .abbreviated, time: .shortened))。保持电脑在线，断开配对会撤销预约。")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(Color.dockSecondary)
             if !validTime {
-                Text("请选会话到期前的未来时间。").font(.footnote).foregroundStyle(.red)
+                Text("请选会话到期前的未来时间。").font(.footnote).foregroundStyle(Color.dockError)
             }
         }
     }
@@ -185,7 +190,7 @@ struct Chats: View {
     @ViewBuilder private func answer(_ turn: Conversation.Turn) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(verbatim: "\(turn.agent) · #\(turn.id)").font(.caption.bold()).foregroundStyle(Color.accent)
+                Text(verbatim: "\(turn.agent) · #\(turn.id)").font(.caption.bold()).foregroundStyle(Color.dockText)
                 Spacer()
                 if let result = turn.answer {
                     ShareLink(item: result) { Image(systemName: "square.and.arrow.up") }
@@ -196,7 +201,7 @@ struct Chats: View {
                 Text(verbatim: result).textSelection(.enabled)
             } else {
                 Text(turn.pending ? "等待执行器答复…" : "未收到答复，请检查电脑端记录。")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.dockSecondary)
             }
         }
     }
@@ -226,13 +231,14 @@ private struct ReviewSheet: View {
                         Text(time.formatted(date: .complete, time: .shortened)).bold()
                         Text(verbatim: TimeZone.current.identifier).font(.footnote)
                         Text("到时电脑会重新核对内容。强制退出 App 不会取消预约，重新配对也无法管理原预约。需要取消时请先在“预约”里操作。")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(Color.dockSecondary)
                     }
                     Text(verbatim: "\(item.preview.agent) · \(item.preview.engine)")
                     if let model = item.preview.model { Text(verbatim: model) }
                     Text(verbatim: item.preview.title).font(.headline)
                     Text(verbatim: item.preview.body).textSelection(.enabled)
                 }
+                .dockRows()
                 Section {
                     Text(isolated ? "本次请求和答复将保存在个人空间，配对设备都可查看。" :
                             "本次请求、附带的记忆和答复将进入项目共享记录，项目成员可查看。")
@@ -251,18 +257,19 @@ private struct ReviewSheet: View {
                             }
                         }
                     }
+                    .buttonStyle(DockAction())
                     .disabled(dock.busy)
                 }
+                .dockRows()
             }
-            .navigationTitle(item.runAt == nil ? "确认发送" : "确认预约")
-            .navigationBarTitleDisplayMode(.inline)
+            .dockPage(item.runAt == nil ? "确认发送" : "确认预约")
             .overlay {
-                if phase != .active { Color(uiColor: .systemBackground).ignoresSafeArea() }
+                if phase != .active { Color.dockCanvas.ignoresSafeArea() }
             }
             .interactiveDismissDisabled(dock.busy)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }.disabled(dock.busy)
+                    Button("取消") { dismiss() }.tint(.white).disabled(dock.busy)
                 }
             }
         }

@@ -16,18 +16,20 @@ struct Plans: View {
             List {
                 Section {
                     Text("只显示本次配对创建的预约。请让电脑保持在线。断开配对或停止电脑服务会撤销尚未发送的预约。")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(Color.dockSecondary)
                 }
+                .dockRows()
                 if state.scheduled.isEmpty {
                     ContentUnavailableView("还没有预约", systemImage: "calendar.badge.clock",
                         description: Text("在对话中打开“定时发送”，选好时间后预览并确认。"))
                     Button("去对话", systemImage: "bubble.left") { area = .chats }
+                        .buttonStyle(DockAction())
                 } else {
                     group("即将发送", state.scheduled.filter(\.waiting))
                     group("其他记录", state.scheduled.filter { !$0.waiting })
                 }
             }
-            .navigationTitle("预约")
+            .workspacePage("预约")
             .refreshable { await dock.refresh() }
             .confirmationDialog("取消这次定时发送？",
                 isPresented: Binding(get: { cancelling != nil }, set: { if !$0 { cancelling = nil } }),
@@ -51,12 +53,12 @@ struct Plans: View {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(verbatim: plan.title).font(.headline)
                             Label(plan.label, systemImage: plan.waiting ? "clock" : "info.circle")
-                                .font(.subheadline.bold()).foregroundStyle(Color.accent)
+                                .font(.subheadline.bold()).foregroundStyle(Color.dockText)
                             if let date = plan.date {
                                 Text(date.formatted(date: .abbreviated, time: .shortened))
                             }
                             Text(verbatim: [plan.agent, plan.engine, plan.model].compactMap { $0 }.joined(separator: " · "))
-                                .font(.subheadline).foregroundStyle(.secondary)
+                                .font(.subheadline).foregroundStyle(Color.dockSecondary)
                             if plan.status == "needs_review" {
                                 Text("本次没有发送。请检查电脑与会话状态，再回到对话重新预览。")
                                     .font(.footnote)
@@ -82,6 +84,7 @@ struct Plans: View {
                     .padding(.vertical, 4)
                 }
             }
+            .dockRows()
         }
     }
 }

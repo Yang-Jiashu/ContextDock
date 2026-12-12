@@ -1,9 +1,20 @@
 <resources>
-    <color name="dori_background">#103d38</color>
+    <color name="amber">#FFC419</color>
+    <color name="ink">#141519</color>
+    <color name="muted">#60636B</color>
+    <color name="fog">#F6F6F7</color>
+    <color name="line">#E3E4E8</color>
     <style name="DockTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:colorAccent">#16846e</item>
-        <item name="android:windowBackground">#faf8ef</item>
-        <item name="android:statusBarColor">#103d38</item>
-        <item name="android:navigationBarColor">#103d38</item>
+        <item name="android:colorPrimary">@color/ink</item>
+        <!-- The platform uses this color for text on white picker and dialog surfaces. -->
+        <item name="android:colorAccent">@color/ink</item>
+        <item name="android:colorControlActivated">@color/ink</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:textColorSecondary">@color/muted</item>
+        <item name="android:textColorHighlight">@color/amber</item>
+        <item name="android:windowBackground">@color/fog</item>
+        <item name="android:statusBarColor">@color/ink</item>
+        <item name="android:navigationBarColor">@color/ink</item>
+        <item name="android:forceDarkAllowed">false</item>
     </style>
 </resources>

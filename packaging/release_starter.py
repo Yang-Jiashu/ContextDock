@@ -15,28 +15,82 @@ VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["
 PREFIX = f"ContextDock-{VERSION}"
 DOCS = ROOT / "docs"
 CSS = """
-*{box-sizing:border-box}body{margin:0 auto;background:#f7f8f4;color:#192f2a;font:16px/1.76 system-ui,"PingFang SC","Microsoft Yahei",sans-serif}main,header,footer{max-width:920px;margin:auto;padding:21px clamp(16px,5vw,47px)}
-header{display:flex;align-items:center;gap:12px;border-bottom:1px solid #cdd8d3}header img{width:37px;border-radius:10px}header b{font-size:20px;letter-spacing:-.04em}header span{margin-left:auto;color:#45655c;font:14px ui-monospace,monospace}
-h1{font-size:clamp(28px,5vw,43px);line-height:1.26;letter-spacing:-.045em;margin:19px 0 15px}
-h2{display:flex;gap:12px;align-items:center;font-size:clamp(19px,3vw,24px);line-height:1.4;margin:0 0 14px}h2 b{font-size:15px;display:inline-grid;place-items:center;flex:none;width:33px;height:33px;background:#dcedde;color:#175b46;border-radius:50%}
-p{margin:10px 0}section{border-top:1px solid #cdd8d3;margin-top:27px;padding-top:26px}
-a{color:#006850;text-underline-offset:4px}nav{display:flex;gap:16px;flex-wrap:wrap;font-size:15px;margin-top:19px}small,figcaption,footer{display:block;color:#506a61;font-size:14px}
-pre{margin:12px 0;background:#192f2a;color:#ecfff8;padding:15px 18px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}code{font:15px/1.65 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}pre code{user-select:all}
-aside{background:#fff2c7;color:#473a19;padding:14px 18px;border-radius:12px;margin:17px 0}
-.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;max-width:610px;margin:22px auto 13px}figure{padding:0;margin:0}figure img{display:block;width:100%;height:auto;border-radius:16px;border:1px solid #ccd7d2}figcaption{text-align:center;margin-top:8px}li{margin:9px 0}ol{padding-left:1.5em}
-footer{border-top:1px solid #cdd8d3;padding-bottom:50px}
-@media(max-width:480px){.pair{gap:9px}figure img{border-radius:8px}nav{gap:13px}h2{gap:8px}figcaption{font-size:12px}}
-
-h2{display:block;margin:27px 0 15px;padding:22px 0 0;border-top:1px solid #cdd8d3}
-table{width:100%;border-collapse:collapse;table-layout:fixed;margin:14px auto 19px;font-size:15px}
-th,td{padding:9px 10px;text-align:left;border-bottom:1px solid #d8e2db;vertical-align:top}
-th{background:#e2eee6}
-td:first-child, th:first-child{width:29%}
-body{overflow-wrap:anywhere}ul{padding-left:1.35em}li{margin:11px 0}
-img{max-width:100%}main img{border-radius:11px;border:1px solid #c8d3ca}
-main p.shots{display:flex;align-items:start;gap:12px;margin:22px 0 0}
-.shots img{width:calc(33.33% - 8px)}
-@media(max-width:600px){main p.shots{overflow:auto;scroll-snap-type:x mandatory}.shots img{flex:none;width:75%;scroll-snap-align:start}th,td{padding:8px 6px;font-size:14px}}
+:root {
+  --ink:#141519; --yellow:#FFC419; --muted:#60636B; --line:#E3E4E8; --mist:#F6F6F7;
+  --gutter:max(14px, (100% - 900px) / 2);
+}
+*{box-sizing:border-box}
+body {
+  margin:0; color:var(--ink); background:var(--mist); overflow-wrap:anywhere;
+  font:16px/1.8 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+}
+::selection{background:var(--yellow);color:var(--ink)}
+header {
+  display:flex; align-items:center; gap:12px; padding:16px var(--gutter);
+  background:var(--ink); color:#fff;
+}
+header img{width:36px;height:36px;border-radius:10px}
+header b{font-size:21px;letter-spacing:-.04em}
+header span {
+  margin-left:auto; padding:4px 10px; border-radius:8px; background:var(--yellow);
+  color:var(--ink); font:700 13px/1.4 ui-monospace,Consolas,monospace;
+}
+main{padding:clamp(16px,3vw,32px) var(--gutter) 0}
+section {
+  padding:clamp(18px,4vw,36px); margin-bottom:20px; background:white;
+  border:1px solid var(--line); border-radius:18px;
+}
+section>:first-child{margin-top:0}
+section>:last-child{margin-bottom:0}
+h1,h2,h3{line-height:1.35;letter-spacing:-.025em;text-wrap:balance}
+h1{font-size:clamp(26px,4.6vw,40px);margin:0 0 16px}
+h1::before {
+  content:""; display:block; width:44px; height:5px; background:var(--yellow);
+  border-radius:5px; margin-bottom:16px;
+}
+h2{display:flex;align-items:center;gap:12px;font-size:clamp(20px,3vw,25px);margin:0 0 18px}
+h2::before{content:"";flex:none;width:5px;height:1em;background:var(--yellow);border-radius:4px}
+h3{font-size:18px;margin:26px 0 10px}
+p{margin:12px 0}
+ul,ol{padding-left:1.5em;margin:14px 0}
+li{margin:10px 0;padding-left:.2em}
+li::marker{font-weight:700}
+a{color:inherit;text-decoration:underline 2px var(--yellow);text-underline-offset:4px}
+a:hover,a:focus-visible{background:var(--yellow);color:var(--ink)}
+code{font: .93em/1.6 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+:not(pre)>code{background:var(--mist);border-radius:5px;padding:2px 4px}
+pre {
+  margin:16px 0; padding:14px 18px; border-radius:10px; background:var(--ink);
+  color:white; white-space:pre-wrap; line-height:1.6;
+}
+pre code{user-select:all}
+table {
+  width:100%; table-layout:fixed; margin:18px 0; font-size:15px;
+  border:1px solid var(--line); border-spacing:0; border-radius:12px; overflow:hidden;
+}
+th,td{padding:12px 14px;text-align:left;vertical-align:top}
+th{background:var(--mist)}
+td{border-top:1px solid var(--line)}
+td:first-child,th:first-child{width:29%}
+main img {
+  display:block; max-width:100%; height:auto; margin:auto;
+  border:1px solid var(--line); border-radius:12px;
+}
+.shots{display:flex;align-items:flex-start;gap:14px;margin:24px 0 10px}
+.shots img{margin:0;width:calc((100% - 28px) / 3);min-width:0}
+.shots+p,footer{font-size:14px;color:var(--muted)}
+footer{padding:0 var(--gutter) 40px;text-align:center}
+@media(max-width:600px){
+  header{gap:10px;padding-block:12px}
+  header img{width:32px;height:32px}
+  header b{font-size:19px}
+  section{margin-bottom:14px;border-radius:14px}
+  h2{gap:9px}
+  .shots{gap:10px;overflow-x:auto;scroll-snap-type:x mandatory}
+  .shots img{flex:none;width:75%;scroll-snap-align:start}
+  th,td{padding:9px 7px;font-size:14px}
+  pre{padding:12px}
+}
 """
 NOTES = f"""ContextDock {VERSION}  |  私人助理  |  Apache-2.0
 
@@ -165,6 +219,8 @@ def article(guide: bool) -> str:
 def page(guide: bool) -> bytes:
     title = "个人助理使用指南" if guide else "个人助理设计与参考资料"
     logo = image(ROOT / "src/contextdock/icon-192.png")
+    # Keep each Markdown chapter and its screenshots on the same card.
+    body = article(guide).replace("<h2>", "</section>\n<section><h2>")
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -172,7 +228,7 @@ def page(guide: bool) -> bytes:
 <meta name="referrer" content="no-referrer">
 <title>ContextDock · {title}</title><style>{CSS}</style></head>
 <body><header><img alt="" src="{logo}"><b>ContextDock</b><span>v{VERSION}</span></header>
-<main>{article(guide)}</main>
+<main><section>{body}</section></main>
 <footer>ContextDock · Apache-2.0　此页可离线阅读。打开外部链接、首次安装快速启动包与远程连接需要网络。</footer>
 </body></html>""".encode()
 

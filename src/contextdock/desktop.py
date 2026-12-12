@@ -18,12 +18,12 @@ import segno
 from . import __version__, assistant, extract, ollama, remote, tailnet, worker
 from .language import language
 
-PAPER = "#faf8f2"
-PINE = "#103d38"
-GREEN = "#16846e"
-MUTED = "#536861"
-GOLD = "#ffb84c"
-ALERT = "#9c3d28"
+PAPER = "#F6F6F7"
+INK = "#141519"
+AMBER = "#FFC419"
+MUTED = "#60636B"
+LINE = "#E3E4E8"
+ALERT = "#AD2D30"
 ENGINES = {"codex": "Codex", "claude": "Claude", "ollama": "Ollama"}
 
 
@@ -235,22 +235,22 @@ def _styles(root, family, logo):
         return photo(draw(24, fill, border, 10, edge)[0])
 
     for key, base, fg, hover, border, pad in (
-        ("Run.TButton", GREEN, "white", "#106d5b", GREEN, (18, 12)),
-        ("Soft.TButton", "white", PINE, "#ebf5ed", "#c5d5cd", (15, 11)),
-        ("End.TButton", "#fff1ea", ALERT, "#ffe5d9", "#edd4c6", (15, 11)),
-        ("Choice.TRadiobutton", "white", PINE, "#eff7ef", "#c9d6ce", (10, 13)),
-        ("Model.TCheckbutton", "white", PINE, "#eff7ef", "#c9d6ce", (8, 10)),
+        ("Run.TButton", AMBER, INK, "#F0B200", AMBER, (18, 12)),
+        ("Soft.TButton", "white", INK, "#F0F0F2", LINE, (15, 11)),
+        ("End.TButton", "white", ALERT, "#FFF1F2", LINE, (15, 11)),
+        ("Choice.TRadiobutton", "white", INK, "#F0F0F2", LINE, (10, 13)),
+        ("Model.TCheckbutton", "white", INK, "#F0F0F2", LINE, (8, 10)),
     ):
         element = key + ".surface"
         style.element_create(
             element,
             "image",
             background(base, border),
-            ("disabled", background("#edf0ed", "#d9e2dd")),
-            ("focus", "selected", background("#daf1e6", PINE, 2)),
-            ("selected", background("#e1f3eb", GREEN, 2)),
-            ("focus", background(base, GOLD if fg == "white" else GREEN, 2)),
-            ("active", background(hover, GREEN if fg == PINE else border)),
+            ("disabled", background("#EFEFF1", LINE)),
+            ("focus", "selected", background("white", "#936500", 2)),
+            ("selected", background("white", INK, 2)),
+            ("focus", background(base, INK, 2)),
+            ("active", background(hover, hover if base == AMBER else "#BABDC4")),
             border=11,
             padding=2,
             sticky="nsew",
@@ -273,25 +273,43 @@ def _styles(root, family, logo):
     for key, bg in (("Guide.TButton", "white"), ("Toggle.TButton", PAPER)):
         style.configure(
             key,
-            foreground="#106d5b",
+            foreground=INK,
             background=bg,
             borderwidth=0,
             padding=(6, 5),
             font=(family, 10, "bold"),
-            focuscolor=GREEN,
+            focuscolor=INK,
         )
-        style.map(key, background=[("active", "#e1eee6")])
+        style.map(key, background=[("active", LINE)])
     for key in ("TCombobox", "TSpinbox"):
-        style.configure(key, padding=6, foreground=PINE)
+        style.configure(
+            key,
+            padding=6,
+            foreground=INK,
+            selectforeground=INK,
+            arrowcolor=INK,
+            fieldbackground="white",
+            background="white",
+            bordercolor=LINE,
+            lightcolor="white",
+            darkcolor="white",
+        )
+        style.map(
+            key,
+            fieldbackground=[("readonly", "white")],
+            bordercolor=[("focus", INK), ("active", MUTED)],
+            background=[("active", PAPER)],
+            selectbackground=[("focus", AMBER), ("!focus", "white")],
+        )
     # Use marks in addition to colour, including with fonts that lack check glyphs.
     markers = {}
     for kind, radius in (("radio", 9), ("check", 5)):
-        empty, _ = draw(18, "white", "#8ba59b", radius)
-        checked, pen = draw(18, GREEN, GREEN, radius)
+        empty, _ = draw(18, "white", "#858892", radius)
+        checked, pen = draw(18, AMBER, AMBER, radius)
         if kind == "radio":
-            pen.ellipse((17, 17, 36, 36), fill="white")
+            pen.ellipse((15, 15, 38, 38), fill=INK)
         else:
-            pen.line((12, 27, 23, 37, 42, 16), fill="white", width=6, joint="curve")
+            pen.line((12, 27, 23, 37, 42, 16), fill=INK, width=6, joint="curve")
         markers[kind] = (photo(empty), "selected", photo(checked))
     # The images must live as long as the Tcl theme elements.
     with Image.open(BytesIO(logo)) as brand:
@@ -363,7 +381,7 @@ class _Window:
         for key, amount in [("<Button-4>", -1), ("<Button-5>", 1)]:
             root.bind(key, lambda e, delta=amount: canvas.yview_scroll(delta, "units"))
 
-        def label(parent, text="", *, size=10, bold=False, fg=PINE, wrap=inner):
+        def label(parent, text="", *, size=10, bold=False, fg=INK, wrap=inner):
             return tk.Label(
                 parent,
                 text=text,
@@ -378,22 +396,22 @@ class _Window:
             )
 
         self.theme_images, markers, self.mark = _styles(root, family, logo)
-        banner = tk.Frame(surface, bg=PINE, padx=26, pady=17)
+        banner = tk.Frame(surface, bg=INK, padx=26, pady=13)
         banner.pack(fill="x")
-        tk.Label(banner, image=self.mark, bg=PINE, bd=0).pack(side="left", padx=(0, 18))
-        wordmark = tk.Frame(banner, bg=PINE)
+        tk.Label(banner, image=self.mark, bg=INK, bd=0).pack(side="left", padx=(0, 18))
+        wordmark = tk.Frame(banner, bg=INK)
         wordmark.pack(side="left", fill="x", expand=True)
-        top = tk.Frame(wordmark, bg=PINE)
+        top = tk.Frame(wordmark, bg=INK)
         top.pack(fill="x")
         label(top, "ContextDock", size=19, bold=True, fg="white").pack(side="left")
-        label(top, "v" + __version__, size=9, fg="#c1d9cf").pack(side="right")
-        identity = tk.Frame(wordmark, bg=PINE)
+        label(top, "v" + __version__, size=9, fg="#C2C3CA").pack(side="right")
+        identity = tk.Frame(wordmark, bg=INK)
         identity.pack(fill="x", pady=(5, 0))
-        label(identity, t("小渡 Dori", "Dori"), size=11, bold=True, fg=GOLD).pack(side="left")
+        label(identity, t("小渡 Dori", "Dori"), size=11, bold=True, fg=AMBER).pack(side="left")
         label(
             identity,
             t("帮你在电脑和手机间接续任务", "Pick up tasks across devices"),
-            fg="#e1efe8",
+            fg="#EBEBEE",
             wrap=inner - 235,
         ).pack(side="left", padx=(12, 0))
 
@@ -445,7 +463,7 @@ class _Window:
         self.note = label(self.form, fg=MUTED)
         self.note.pack(fill="x")
 
-        tk.Frame(self.form, bg="#dbe1d8", height=1).pack(fill="x", pady=(20, 13))
+        tk.Frame(self.form, bg=LINE, height=1).pack(fill="x", pady=(20, 13))
         summary = tk.Frame(self.form, bg=PAPER)
         summary.pack(fill="x")
         label(summary, t("AI 助手", "AI assistants"), size=12, bold=True).pack(side="left")
@@ -505,7 +523,9 @@ class _Window:
         self.fees.pack(fill="x", pady=(8, 0))
         self._summary()
 
-        self.setup = tk.Frame(self.form, bg="white", padx=14, pady=12)
+        self.setup = tk.Frame(
+            self.form, bg="white", padx=14, pady=12, highlightbackground=LINE, highlightthickness=1
+        )
         self.rows = {}
         for key, title in {**ENGINES, "tailscale": "Tailscale", "ocr": "Tesseract OCR"}.items():
             row = tk.Frame(self.setup, bg="white")
@@ -553,12 +573,14 @@ class _Window:
             command=self._stop,
             state="disabled",
         )
-        self.status = label(body, fg=GREEN, bold=True)
-        self.panel = tk.Frame(body, bg="white", padx=14, pady=14)
+        self.status = label(body, fg=INK, bold=True)
+        self.panel = tk.Frame(
+            body, bg="white", padx=14, pady=14, highlightbackground=LINE, highlightthickness=1
+        )
         self.qr = tk.Label(self.panel, bg="white")
         details = tk.Frame(self.panel, bg="white")
         details.pack(fill="both", expand=True, side="right")
-        self.url = label(details, size=10, wrap=inner - 227, fg=GREEN)
+        self.url = label(details, size=10, wrap=inner - 227, fg=INK)
         self.url.pack(fill="x")
         self.url.bind("<Button-1>", lambda event: self._open())
         self.codes = label(details, bold=True, size=11, wrap=inner - 227)
@@ -578,7 +600,7 @@ class _Window:
     def _t(self, cn, en):
         return cn if self.lang == "zh" else en
 
-    def _status(self, text="", fg=GREEN):
+    def _status(self, text="", fg=INK):
         self.status.configure(fg=fg, text=text)
         if text:
             self.status.pack(fill="x", after=self.actions, pady=(13, 0))
@@ -667,7 +689,7 @@ class _Window:
                 text=t("已找到程序", "Command found")
                 if key in found
                 else t("未找到程序", "Command missing"),
-                fg=GREEN if key in found else MUTED,
+                fg=INK if key in found else MUTED,
             )
         self.model_entry.configure(values=models or ())
         if models is None:
@@ -688,7 +710,7 @@ class _Window:
                 "从列表选择，或直接输入已下载的聊天模型名。",
                 "Choose from the list or type the name of an installed chat model.",
             )
-        self.rows["ollama"].configure(text=result, fg=GREEN if models else MUTED)
+        self.rows["ollama"].configure(text=result, fg=INK if models else MUTED)
         self.model_tip.configure(text=tip)
 
     def _mode(self):
@@ -757,7 +779,7 @@ class _Window:
         self.running.pack(side="left")
         self.stop.pack(side="right")
         self.stop.state(["!disabled"])
-        self._status(fg=GREEN, text=self._t("正在启动…", "Starting…"))
+        self._status(fg=INK, text=self._t("正在启动…", "Starting…"))
         self.hint.configure(text="")
         self.session = _Session(
             local=local,

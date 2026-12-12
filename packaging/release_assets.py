@@ -100,6 +100,7 @@ def brand_kit(out, stem):
         "NOTICE": "NOTICE",
         "dori.svg": "docs/brand/dori.svg",
         "dori-transparent.svg": "docs/brand/dori-transparent.svg",
+        "dori-white.svg": "docs/brand/dori-white.svg",
         "dori.ico": "packaging/dori.ico",
         "dori-square.png": "mobile/ios/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
         "cover-zh.png": "docs/showcase/cover-zh.png",

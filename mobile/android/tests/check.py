@@ -5,6 +5,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -18,6 +19,33 @@ from contextdock.assistant import workspace
 from contextdock.remote import make_remote_server
 from contextdock.store import Store
 from contextdock.worker import _lease
+
+
+def check_theme():
+    """Check launcher parity and readable text on both light and accent surfaces."""
+    theme = ET.parse(APP / "res/values/styles.xml")
+    colors = {node.get("name"): node.text for node in theme.findall("color")}
+    android = "{http://schemas.android.com/apk/res/android}"
+    icon = ET.parse(APP / "res/drawable/logo.xml")
+    background = icon.find("background").get(android + "drawable")
+    assert background == "@color/amber"
+    artwork = ET.parse(ROOT / "docs/brand/dori.svg")
+    assert colors["amber"].lower() == artwork.find("{*}rect").get("fill").lower()
+    assert colors["ink"].lower() == artwork.find("{*}path").get("fill").lower()
+    glyph = ET.parse(APP / "res/drawable/status.xml")
+    assert glyph.find("path").get(android + "pathData") == artwork.find("{*}path").get("d")
+
+    def luminance(rgb):
+        def linear(channel):
+            v = int(channel, 16) / 255
+            return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+
+        red, green, blue = (linear(rgb[i : i + 2]) for i in (1, 3, 5))
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+    for fg, bg in (("ink", "amber"), ("ink", "fog"), ("muted", "fog"), ("ink", "line")):
+        ratio = (luminance(colors[bg]) + 0.05) / (luminance(colors[fg]) + 0.05)
+        assert ratio >= 4.5, (fg, bg, ratio)
 
 
 def main(tmp):
@@ -143,5 +171,6 @@ def main(tmp):
 
 
 if __name__ == "__main__":
+    check_theme()
     with tempfile.TemporaryDirectory() as work:
         main(Path(work))

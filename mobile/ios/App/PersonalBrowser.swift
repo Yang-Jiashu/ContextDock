@@ -35,18 +35,17 @@ struct PersonalBrowser: View {
                     }
                 }
             }
-            .navigationTitle(searching ? "搜索个人空间" : "个人目标")
-            .navigationBarTitleDisplayMode(.inline)
+            .dockPage(searching ? "搜索个人空间" : "个人目标")
             .refreshable { await dock.refresh() }
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+                    Button("完成") { dismiss() }.tint(Color.dockAmber)
                 }
             }
         }
         .overlay {
-            if phase != .active { Color(uiColor: .systemBackground).ignoresSafeArea() }
+            if phase != .active { Color.dockCanvas.ignoresSafeArea() }
         }
     }
 
@@ -75,6 +74,7 @@ struct PersonalBrowser: View {
             Text(term.unicodeScalars.count > 200 ? "请输入 200 字以内的关键词。" :
                     "只在电脑的当前空间中查找，最多显示最近 30 条匹配结果。")
         }
+        .dockRows()
         if let results {
             if results.matches.isEmpty {
                 ContentUnavailableView("没有匹配项", systemImage: "magnifyingglass")
@@ -124,6 +124,7 @@ private struct GoalSection: View {
                 Text(verbatim: goal.title).font(.headline)
                 if goal.total > 0 {
                     ProgressView(value: Double(goal.done), total: Double(goal.total))
+                        .tint(Color.dockAmber)
                     Text(goal.completed ? "已完成全部 \(goal.total) 步" : "已完成 \(goal.done) / \(goal.total) 步")
                         .font(.subheadline)
                 }
@@ -144,6 +145,7 @@ private struct GoalSection: View {
         } header: {
             Label("目标", systemImage: "target")
         }
+        .dockRows()
     }
 
     @ViewBuilder private func runStatus(_ run: StepRun) -> some View {
@@ -153,7 +155,7 @@ private struct GoalSection: View {
                 .buttonStyle(.borderless).font(.subheadline)
                 .accessibilityHint("打开对应的会话")
         } else {
-            Text(verbatim: label).font(.subheadline).foregroundStyle(.secondary)
+            Text(verbatim: label).font(.subheadline).foregroundStyle(Color.dockSecondary)
         }
     }
 }
@@ -192,13 +194,14 @@ private struct GoalEditor: View {
                 Text("输入 1 至 12 个不同的步骤。目标和每个步骤各限 240 字。保存后按输入顺序显示，也会加入待办。")
             }
             Button("保存目标和步骤") { confirming = true }
+                .buttonStyle(DockAction())
                 .disabled(!valid || dock.busy)
                 .confirmationDialog("确认创建目标和 \(steps.count) 条待办？",
                                     isPresented: $confirming, titleVisibility: .visible) {
                     Button("确认创建") { save() }
                 }
         }
-        .navigationTitle("新建目标")
+        .dockPage("新建目标")
         .scrollDismissesKeyboard(.interactively)
     }
 

@@ -32,21 +32,21 @@ struct Today: View {
         let overdue = times.filter { $0 < now }.count
         return DoriHeader {
             Text(now.formatted(.dateTime.month().day().weekday()))
-                .font(.subheadline.weight(.semibold)).foregroundStyle(Color.sun)
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Color.dockSecondary)
             if items.isEmpty {
                 Text("今天没有待办").font(.title2.bold())
             } else {
                 Text("还有 \(items.count) 项待办").font(.title2.bold())
             }
             if overdue > 0 {
-                Text("其中 \(overdue) 项已过期").font(.subheadline)
+                Text("其中 \(overdue) 项已过期").font(.subheadline).foregroundStyle(Color.dockError)
             } else if let next = times.min() {
                 Text("下一项在 \(next.formatted(date: .omitted, time: .shortened)) 到期")
-                    .font(.subheadline)
+                    .font(.subheadline).foregroundStyle(Color.dockSecondary)
             }
         }
-        .padding(.vertical, 10)
-        .listRowBackground(Color.pine)
+        .padding(.vertical, 8)
+        .listRowBackground(Color.dockCard)
     }
 
     var body: some View {
@@ -65,18 +65,20 @@ struct Today: View {
                             }
                         }
                     }
+                    .dockRows()
                 }
                 if state.phone.edit {
                     Section {
                         TextField("添加待办", text: $draft, axis: .vertical)
                             .onChange(of: draft) { _, _ in request = UUID() }
                         Toggle("设置提醒时间", isOn: $schedule)
+                            .tint(Color.dockAmber)
                             .onChange(of: schedule) { _, _ in request = UUID() }
                         if schedule {
                             DatePicker("时间", selection: $due, in: Date.now..., displayedComponents: [.date, .hourAndMinute])
                                 .onChange(of: due) { _, _ in request = UUID() }
                             Text("保存后点待办旁的铃铛，可单独开启 iPhone 本机到期提醒。")
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(Color.dockSecondary)
                         }
                         Button("保存待办", systemImage: "plus.circle") {
                             let text = title
@@ -89,11 +91,13 @@ struct Today: View {
                                 }
                             }
                         }
+                        .buttonStyle(DockAction())
                         .disabled(dock.busy || title.isEmpty || title.unicodeScalars.count > 240 || (schedule && due <= .now))
                         if title.unicodeScalars.count > 240 {
-                            Text("标题最多 240 字。").font(.footnote).foregroundStyle(.red)
+                            Text("标题最多 240 字。").font(.footnote).foregroundStyle(Color.dockError)
                         }
                     }
+                    .dockRows()
                 }
                 todoSection("今天和未定时间", today)
                 todoSection("之后", pending.filter {
@@ -102,13 +106,12 @@ struct Today: View {
                 })
                 todoSection("已完成", state.todos.filter(\.done))
             }
-            .scrollContentBackground(.hidden)
-            .background(Color.dockCanvas)
-            .navigationTitle("今天")
+            .workspacePage("今天")
             .toolbar {
                 if state.goals != nil && state.phone.edit {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("搜索", systemImage: "magnifyingglass") { panel = .search }
+                            .tint(.white)
                     }
                 }
             }
@@ -131,6 +134,7 @@ struct Today: View {
                     TodoRow(item: item, editable: state.phone.edit)
                 }
             }
+            .dockRows()
         }
     }
 }
@@ -147,13 +151,15 @@ struct TodoRow: View {
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(Color.accent).accessibilityHidden(true)
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(item.done ? Color.dockInk : Color.dockSecondary, Color.dockAmber)
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(verbatim: item.title).strikethrough(item.done)
                         if let date = item.date {
                             Text(date.formatted(date: .abbreviated, time: .shortened))
                                 .font(.caption)
-                                .foregroundColor(!item.done && date < .now ? .red : .secondary)
+                                .foregroundStyle(!item.done && date < .now ? Color.dockError : Color.dockSecondary)
                         }
                     }
                 }
@@ -211,16 +217,18 @@ struct Memories: View {
                                     }
                                 }
                             }
+                            .buttonStyle(DockAction())
                             .disabled(dock.busy || text.isEmpty || text.unicodeScalars.count > 500)
                             Spacer()
-                            Text("\(text.unicodeScalars.count) / 500").font(.caption).foregroundStyle(.secondary)
+                            Text("\(text.unicodeScalars.count) / 500").font(.caption).foregroundStyle(Color.dockSecondary)
                         }
                     } footer: {
                         Text("配对设备共享这些记忆。每次对话可选择附上哪些内容。")
                     }
+                    .dockRows()
                 }
                 Section("已保存") {
-                    if state.memories.isEmpty { Text("还没有记忆。").foregroundStyle(.secondary) }
+                    if state.memories.isEmpty { Text("还没有记忆。").foregroundStyle(Color.dockSecondary) }
                     ForEach(state.memories) { memory in
                         HStack {
                             Text(verbatim: memory.body)
@@ -236,8 +244,9 @@ struct Memories: View {
                         }
                     }
                 }
+                .dockRows()
             }
-            .navigationTitle("记忆")
+            .workspacePage("记忆")
             .scrollDismissesKeyboard(.interactively)
             .refreshable { await dock.refresh() }
             .confirmationDialog(

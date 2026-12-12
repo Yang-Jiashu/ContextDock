@@ -1,4 +1,4 @@
-#capture { color:var(--green); background:var(--paper) }
+#capture { color:var(--action); background:var(--paper) }
 #capture svg { width:20px; height:20px }
 #timing { border-top:1px solid var(--line); padding-top:10px }
 #timing label { font-size:14px; cursor:pointer }
@@ -14,7 +14,7 @@
 #share-actions button { min-height:44px }
 #share-time:not(:empty) { margin-top:6px }
 #review-title { overflow-wrap:anywhere }
-.todo .round:not(:last-child):hover { background:var(--tint); color:var(--green) }
+.todo .round:not(:last-child):hover { background:var(--tint); color:var(--action) }
 @media(max-width:520px) {
   #capture { width:38px }
   #compose .row { gap:3px; min-width:0 }
@@ -24,7 +24,7 @@
   .turn .row { gap:0 10px }
 }
 @media(max-width:374px) {
-  #worker { max-width:32% }
+  #worker { max-width:39% }
   #continue-work { padding-inline:5px }
   #memory-count { display:none }
   #include-memory { width:36px }

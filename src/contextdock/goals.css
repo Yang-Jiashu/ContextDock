@@ -1,17 +1,17 @@
 #goals .line button,#search-records { flex:none }
 #goal-list { display:grid; gap:20px; margin-top:23px }
-.goal-intro { padding:34px 20px; text-align:center; background:#edf2e8; border-radius:20px }
-.goal-intro>svg { margin:0 auto 15px; color:var(--green) }
+.goal-intro { padding:34px 20px; text-align:center; background:#ffffff; border-radius:20px }
+.goal-intro>svg { margin:0 auto 15px; color:var(--action) }
 .goal-intro h2 { font-size:19px }
 .goal-tools { gap:8px; flex-wrap:wrap }
 .goal-tools select { flex:1 }
 .goal-tools button { font-size:14px }
 .goal-card { background:#fff; border:1px solid var(--line); border-radius:21px; padding:22px 24px 12px; min-width:0; scroll-margin-top:12px }
-.goal-count { border-radius:16px; background:var(--tint); padding:3px 12px; font-size:14px; color:var(--green); font-weight:600 }
-.goal-card progress { display:block; appearance:none; border:none; width:100%; height:5px; background:#e9eee9; border-radius:5px; margin:15px 0 7px; color:var(--green); overflow:hidden; accent-color:var(--green) }
-.goal-card progress::-webkit-progress-bar { background:#e9eee9 }
-.goal-card progress::-webkit-progress-value { background:var(--green) }
-.goal-card progress::-moz-progress-bar { background:var(--green) }
+.goal-count { border-radius:16px; background:var(--tint); padding:3px 12px; font-size:14px; color:var(--action); font-weight:600 }
+.goal-card progress { display:block; appearance:none; border:none; width:100%; height:5px; background:#e8e9ed; border-radius:5px; margin:15px 0 7px; color:var(--action); overflow:hidden; accent-color:var(--action) }
+.goal-card progress::-webkit-progress-bar { background:#e8e9ed }
+.goal-card progress::-webkit-progress-value { background:var(--action) }
+.goal-card progress::-moz-progress-bar { background:var(--action) }
 .step-row { border-bottom:1px solid var(--line); padding:12px 0 8px }
 .step-row .goal-todo { border:0; padding:4px 0; min-height:32px }
 .step-actions { padding-left:32px; flex-wrap:wrap; gap:0 12px }
@@ -20,10 +20,10 @@
 .next-label { font-weight:600; color:#835920; background:#fff3d4; font-size:12px; border-radius:6px; padding:3px 8px }
 .goal-footer { padding-top:5px }
 .goal-footer .archive { color:var(--muted) }
-.next-card { display:flex; text-align:left; background:#e7efe6; border-radius:16px; padding:13px 15px; width:100%; margin-top:18px; color:var(--green) }
+.next-card { display:flex; text-align:left; background:#fff2c3; border-radius:16px; padding:13px 15px; width:100%; margin-top:18px; color:var(--action) }
 .next-card>.grow { text-align:left; font-size:15px; color:var(--ink) }
 .next-card>.grow>* { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.next-card>small { flex:none; color:var(--green) }
+.next-card>small { flex:none; color:var(--action) }
 #goal-sheet { width:min(580px,100% - 32px); overscroll-behavior:contain }
 #sheet-title { flex:1 }
 #sheet-panel { margin-top:8px }
@@ -33,14 +33,14 @@
 #goal-template { width:100% }
 .step-input { padding:13px 0; border-top:1px solid var(--line) }
 .step-input .row { gap:4px }
-.step-input small { text-align:center; flex:none; width:22px; color:var(--green); font-weight:650 }
+.step-input small { text-align:center; flex:none; width:22px; color:var(--action); font-weight:650 }
 .step-input input { min-width:0; flex:1; width:0 }
 .step-input input[type=datetime-local] { padding-block:6px; min-height:42px; appearance:none; color:var(--muted) }
 .step-input .step-date { margin:8px 0 0 26px }
-#linked-step:not([hidden]) { display:flex; align-items:center; gap:10px; padding-left:10px; margin-bottom:8px; font-size:14px; color:var(--green); background:var(--tint); border-radius:10px }
+#linked-step:not([hidden]) { display:flex; align-items:center; gap:10px; padding-left:10px; margin-bottom:8px; font-size:14px; color:var(--action); background:var(--tint); border-radius:10px }
 #linked-step .grow { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 .hit { padding:16px 0; border-bottom:1px solid var(--line); font-size:15px }
-.hit summary { cursor:pointer; color:var(--green) }
+.hit summary { cursor:pointer; color:var(--action) }
 .hit p { white-space:pre-wrap; margin:7px 0 }
 .hit .answer { padding:12px; border-radius:10px; background:var(--paper) }
 .hit button { margin-right:12px }
@@ -68,15 +68,15 @@
 
 /* Review the exact context before it joins the current draft. */
 .continuity { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding-bottom:12px }
-.continuity-recipes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; background:#eff5f1; padding:4px; border-radius:14px }
+.continuity-recipes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; background:#f4f4f6; padding:4px; border-radius:14px }
 .continuity-recipes .light { background:none; padding:8px 4px; font-size:14px }
-.continuity-recipes [aria-pressed=true] { color:white; background:var(--green) }
+.continuity-recipes [aria-pressed=true] { color:var(--ink); background:var(--gold) }
 .continuity select { width:100%; min-width:0; text-overflow:ellipsis }
 .continuity-goal { font-size:14px; color:var(--muted) }
-.continuity-source,.memory-link { min-height:44px; cursor:pointer; padding:10px 12px; color:var(--green); background:var(--tint); border-radius:12px; font-size:14px }
+.continuity-source,.memory-link { min-height:44px; cursor:pointer; padding:10px 12px; color:var(--action); background:var(--tint); border-radius:12px; font-size:14px }
 .continuity .line { margin-top:5px }
 .continuity .line strong { flex:none }
-.continuity-preview { white-space:pre-wrap; overflow-wrap:anywhere; max-height:min(14rem,31vh); overflow:auto; background:#faf8ef; border-radius:12px; padding:15px; font:inherit; font-size:14px }
+.continuity-preview { white-space:pre-wrap; overflow-wrap:anywhere; max-height:min(14rem,31vh); overflow:auto; background:#f6f6f7; border-radius:12px; padding:15px; font:inherit; font-size:14px }
 .continuity .fine { text-align:right }
 .memory-link { margin-top:14px }
 .memory-manual { display:block; margin-top:5px }

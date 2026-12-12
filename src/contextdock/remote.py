@@ -72,7 +72,7 @@ def _document(personal=False):
             """<head>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<meta name="theme-color" content="#103d38">
+<meta name="theme-color" content="#141519">
 <meta name="apple-mobile-web-app-capable" content="yes">""",
             1,
         )

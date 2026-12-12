@@ -7,14 +7,16 @@
 .phone-mode::before {
   content:""; flex:none; width:12px; height:21px; border:2px solid currentColor;
   background:linear-gradient(currentColor,currentColor) center bottom 2px/5px 2px no-repeat;
-  color:var(--focus); border-radius:4px;
+  color:var(--ink); border-radius:4px;
 }
 #mobile-tools button,.phone-actions button,#phone-dialog button {min-height:44px; font-size:14px}
-#phone-disconnect {color:var(--muted); font-weight:500; text-decoration:underline; text-underline-offset:3px}
+#phone-disconnect {color:var(--muted); font-weight:550; text-decoration:underline; text-underline-offset:3px}
 #phone-handoff {margin-left:auto}
 #phone-handoff svg {width:15px; height:15px}
 .phone-actions {margin-top:12px; flex-wrap:wrap; gap:9px}
 .phone-actions button {flex:1}
+.phone-actions [data-action=claim] {background:var(--gold); color:var(--black); border-color:transparent; font-weight:650}
+.phone-actions [data-action=claim]:hover {background:#f2b600}
 #phone-dialog {
   width:min(480px,95vw); max-width:none; padding:0; max-height:92vh; max-height:92dvh;
   overflow:auto; overflow-wrap:anywhere; overscroll-behavior:contain; scroll-padding-bottom:85px;
@@ -26,7 +28,10 @@
 #phone-fields label {font-size:14px; font-weight:600; display:block; margin-top:12px}
 #phone-dialog input,#phone-dialog textarea {
   display:block; width:100%; min-height:44px; padding:9px 10px; height:auto; margin:4px 0 0;
-  background:var(--bg); border:1px solid var(--line); font:400 16px/1.45 system-ui,sans-serif;
+  background:var(--bg); border:1px solid var(--line); border-radius:10px; font:400 16px/1.45 system-ui,sans-serif;
+}
+@media (min-height:780px) {
+  #phone-dialog #phone-body {min-height:10em}
 }
 #phone-dialog .phone-controls {
   position:sticky; bottom:0; background:var(--paper); border-top:1px solid var(--line);
@@ -37,10 +42,10 @@
 #phone-feedback:not(:empty) {
   position:fixed; z-index:2; bottom:max(22px,env(safe-area-inset-bottom)); left:50%;
   transform:translateX(-50%); width:max-content; max-width:90%; padding:11px 15px;
-  background:#18342d; color:#fff; border-radius:9px; pointer-events:none; text-align:center;
+  background:var(--black); color:#fff; border-radius:9px; pointer-events:none; text-align:center;
 }
 @media (max-width:560px) {
-  #phone-strip {gap:6px; padding:9px 12px}
+  #phone-strip {gap:8px; padding:11px 13px 13px}
   #phone-strip strong {font-size:13px}
   #phone-handoff {flex-basis:100%}
   .phone-mode {flex:1; min-width:130px}

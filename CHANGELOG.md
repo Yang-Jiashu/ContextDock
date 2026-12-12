@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1
+
+- Redraw [Dori](docs/brand/README.md) as a single silhouette with a notched tail and two cutout eyes. The artwork pack includes transparent and reversed SVGs, PNGs, a Windows icon and English and Chinese share cards.
+- Apply the amber and ink palette to the web workspace, desktop launcher, mobile companions, project dashboard and offline guides. Update both READMEs with current screenshots and walkthroughs.
+- On narrow phones, reserve more space for the selected worker and keep the draft actions accessible.
+
 ## 1.1.0
 
 - Meet [Dori](docs/brand/README.md), the kingfisher on the new desktop launcher, web workspace, project board and mobile companions. The Today view puts reminders and recent chats side by side on larger displays.

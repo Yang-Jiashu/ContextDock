@@ -17,7 +17,7 @@ struct ContextDockApp: App {
                 }
             }
             .environmentObject(dock)
-            .tint(Color.accent)
+            .tint(Color.dockControl)
             .overlay {
                 if phase != .active {
                     ZStack {
@@ -178,11 +178,12 @@ struct Notice: View {
                 Button { dock.warning = nil } label: { Image(systemName: "xmark.circle") }
                     .accessibilityLabel("关闭提示")
             }
-            .font(.footnote).foregroundStyle(.red)
-            .padding().background(Color.red.opacity(0.06))
+            .font(.footnote).foregroundStyle(Color.dockError)
+            .padding().background(Color.dockCard)
         } else if dock.offline {
             Text("连接中断，正在重试。显示的是上次同步的内容。")
-                .font(.footnote).foregroundStyle(.orange).padding()
+                .font(.footnote).foregroundStyle(Color.dockInk).padding()
+                .frame(maxWidth: .infinity).background(Color.dockAmber)
         }
     }
 }
@@ -194,7 +195,6 @@ private struct PairScreen: View {
     @State private var code = ""
     private enum Field: Hashable { case address, code }
     @FocusState private var focus: Field?
-    @Environment(\.colorScheme) private var scheme
 
     private var validAddress: Bool {
         (try? DockOrigin(address.trimmingCharacters(in: .whitespaces))) != nil
@@ -211,17 +211,17 @@ private struct PairScreen: View {
                     VStack(alignment: .leading, spacing: 15) {
                         DoriHeader {
                             Text("ContextDock").font(.title2.bold())
-                            Text("翠鸟信使 · 小渡 Dori").font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Color.sun)
+                            Text("个人助理").font(.subheadline)
+                                .foregroundStyle(Color.dockSecondary)
                         }
                         Text("让电脑和 iPhone 接入同一个 Tailscale 私网，再在电脑上运行这条命令。")
-                            .font(.subheadline)
+                            .font(.subheadline).foregroundStyle(Color.dockSecondary)
                         Text("contextdock personal --remote")
                             .font(.footnote.monospaced()).textSelection(.enabled)
                     }
-                    .padding(.vertical, 12).foregroundStyle(Color.cream)
-                    .listRowBackground(Color.pine)
+                    .padding(.vertical, 8)
                 }
+                .dockRows()
                 Section("电脑显示的 HTTPS 网址") {
                     TextField("https://mac.team.ts.net:8443", text: $address)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -230,15 +230,16 @@ private struct PairScreen: View {
                         .accessibilityLabel("电脑上的 Tailscale HTTPS 网址")
                     if !address.isEmpty && !validAddress && focus != .address {
                         Text("请核对电脑显示的完整 HTTPS 地址，保留端口，去掉路径和参数。")
-                            .font(.footnote).foregroundStyle(.red)
+                            .font(.footnote).foregroundStyle(Color.dockError)
                     }
                     SecureField("10 位一次性配对码", text: $code)
                         .keyboardType(.numberPad).textContentType(.oneTimeCode)
                         .focused($focus, equals: .code)
                     if !code.isEmpty && !validCode && focus != .code {
-                        Text("请输入 10 位数字。").font(.footnote).foregroundStyle(.red)
+                        Text("请输入 10 位数字。").font(.footnote).foregroundStyle(Color.dockError)
                     }
                 }
+                .dockRows()
                 Section {
                     Button {
                         focus = nil
@@ -249,7 +250,7 @@ private struct PairScreen: View {
                         HStack {
                             Spacer()
                             if dock.busy {
-                                ProgressView().tint(scheme == .dark ? Color.pine : .white)
+                                ProgressView().tint(Color.dockInk)
                                     .accessibilityLabel("正在连接电脑")
                             } else {
                                 Text("配对这台手机").bold()
@@ -257,10 +258,9 @@ private struct PairScreen: View {
                             Spacer()
                         }
                     }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
-                    .foregroundStyle(scheme == .dark ? Color.pine : .white)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
+                    .buttonStyle(DockAction())
+                    .listRowBackground(Color.dockCard)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                     .disabled(dock.busy || !validAddress || !validCode)
                 } footer: {
                     Text("只使用自己电脑上的地址。配对后可读写该空间。会话凭证仅保存在内存中，退出应用进程后需用新码配对。")
@@ -274,9 +274,7 @@ private struct PairScreen: View {
                     }
             }
             .scrollDismissesKeyboard(.interactively)
-            .scrollContentBackground(.hidden)
-            .background(Color.dockCanvas)
-            .navigationTitle("连接电脑")
+            .dockPage("连接电脑")
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
@@ -287,52 +285,67 @@ private struct PairScreen: View {
     }
 }
 
-private struct Workspace: View {
-    @EnvironmentObject private var dock: Companion
-    @State private var disconnecting = false
-    @State private var area: Area = .today
-    @State private var threadID: Int?
+extension View {
+    func workspacePage(_ title: String) -> some View {
+        modifier(WorkspacePage(title: title))
+    }
+}
 
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Image(systemName: dock.offline ? "wifi.slash" : "lock.shield")
-                    .foregroundStyle(Color.accent)
-                    .accessibilityLabel(dock.offline ? "暂时离线" : "私网连接")
-                if let state = dock.state {
-                    Text(verbatim: state.isolated ? "个人空间" : state.project)
-                        .lineLimit(1).font(.headline)
+private struct WorkspacePage: ViewModifier {
+    @EnvironmentObject private var dock: Companion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var disconnecting = false
+    let title: String
+
+    func body(content: Content) -> some View {
+        content
+            .dockPage(title)
+            .safeAreaInset(edge: .top, spacing: 0) { Notice() }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("断开") { disconnecting = true }
+                        .tint(.white).disabled(dock.busy)
                 }
-                Spacer()
-                Button { Task { await dock.refresh() } } label: {
-                    Group {
-                        if dock.busy { ProgressView() }
-                        else { Image(systemName: "arrow.clockwise") }
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 0) {
+                        Text(verbatim: title).font(.headline)
+                        if let state = dock.state, !typeSize.isAccessibilitySize {
+                            Text(verbatim: state.isolated ? "个人空间" : state.project)
+                                .font(.caption2).foregroundStyle(Color.white.opacity(0.82))
+                        }
                     }
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                    .lineLimit(1)
+                    .foregroundStyle(.white)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
                 }
-                .accessibilityLabel(dock.busy ? "正在同步" : "刷新")
-                .disabled(dock.busy)
-                Button("断开") { disconnecting = true }
-                    .frame(minWidth: 44, minHeight: 44).disabled(dock.busy)
-            }
-            .padding(.horizontal)
-            .background(area == .today ? Color.dockCanvas : Color(uiColor: .systemGroupedBackground))
-            .alert("未获通知权限", isPresented: $dock.permissionDenied) {
-                Button("打开设置") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) {
-                        UIApplication.shared.open(url)
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { Task { await dock.refresh() } } label: {
+                        Group {
+                            if dock.busy { ProgressView().tint(.white) }
+                            else { Image(systemName: "arrow.clockwise") }
+                        }
+                        .frame(width: 32, height: 44)
+                        .contentShape(Rectangle())
                     }
+                    .tint(.white)
+                    .accessibilityLabel(dock.busy ? "正在同步" : "刷新")
+                    .disabled(dock.busy)
                 }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("请在系统设置里允许 ContextDock 通知，再点一次铃铛。")
             }
             .confirmationDialog("断开会请求撤销本次预约，并清除这台 iPhone 上当前空间的待办提醒。之后需重新配对。", isPresented: $disconnecting, titleVisibility: .visible) {
                 Button("断开这台手机", role: .destructive) { Task { await dock.disconnect() } }
             }
-            Notice()
+    }
+}
+
+private struct Workspace: View {
+    @EnvironmentObject private var dock: Companion
+    @State private var area: Area = .today
+    @State private var threadID: Int?
+
+    var body: some View {
+        Group {
             if let state = dock.state {
                 TabView(selection: $area) {
                     Today(state: state, area: $area, threadID: $threadID)
@@ -355,10 +368,24 @@ private struct Workspace: View {
                         .tag(Area.access)
                 }
             } else {
-                Spacer()
-                if !dock.offline { ProgressView("读取个人空间…") }
-                Spacer()
+                NavigationStack {
+                    ZStack {
+                        Color.dockCanvas.ignoresSafeArea()
+                        if !dock.offline { ProgressView("读取个人空间…") }
+                    }
+                    .workspacePage("连接")
+                }
             }
+        }
+        .alert("未获通知权限", isPresented: $dock.permissionDenied) {
+            Button("打开设置") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("请在系统设置里允许 ContextDock 通知，再点一次铃铛。")
         }
     }
 }
@@ -377,12 +404,14 @@ private struct Access: View {
                     }
                     Text(state.phone.edit ? "允许编辑" : "只读")
                 }
+                .dockRows()
                 Section("在线执行器") {
-                    if state.workers.isEmpty { Text("尚未连接模型").foregroundStyle(.secondary) }
+                    if state.workers.isEmpty { Text("尚未连接模型").foregroundStyle(Color.dockSecondary) }
                     ForEach(state.workers) { worker in
                         LabeledContent(worker.name, value: worker.engine)
                     }
                 }
+                .dockRows()
                 Section("提醒与隐私") {
                     Text("本机铃铛只提醒已选待办，不推送任务结果。App 在前台每 5 秒刷新。其他设备完成或删除待办后，本机下次同步才会清除对应提醒。")
                     Text("所有配对设备共享当前空间。分享答复前请检查是否含私人信息。")
@@ -390,8 +419,9 @@ private struct Access: View {
                         Text("已选择共享项目。发给模型的问题、选中的记忆和模型答复都可能由项目成员读取。")
                     }
                 }
+                .dockRows()
             }
-            .navigationTitle("连接")
+            .workspacePage("连接")
         }
     }
 }

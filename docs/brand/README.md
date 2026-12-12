@@ -1,20 +1,31 @@
 <p align="center">
-  <img src="dori.svg" width="116" alt="Dori app icon">
-  <img src="dori-transparent.svg" width="116" alt="Dori on a transparent background">
+  <img src="../../packaging/release-social-zh.png" width="100%" alt="小渡 Dori · ContextDock">
 </p>
 
-<h1 align="center">小渡 · Dori</h1>
 <p align="center">
-  <a href="dori.svg">SVG</a> · <a href="dori-transparent.svg">透明底 SVG</a> · <a href="../../src/contextdock/icon-512.png">PNG</a> · <a href="../../packaging/dori.ico">Windows ICO</a>
+  <a href="dori.svg">SVG</a> · <a href="dori-transparent.svg">透明底 SVG</a> · <a href="../../packaging/release-dori-transparent.png">透明底 PNG</a> · <a href="../../packaging/dori.ico">Windows ICO</a> · <a href="https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1-Dori.zip">下载品牌包 · Brand kit</a>
 </p>
 
-小渡是 ContextDock 的翠鸟。翅膀折成信封，金色圆点是一枚封印。它把你选中的几条记录，从今天的任务带到下一次对话。你决定信里写什么、交给谁。
+## 小渡 · Dori
 
-Dori is ContextDock’s kingfisher. The folded wing is an envelope, closed with a golden seal. You choose what goes into the handoff and who gets to read it. The model name next to each reply tells you who answered.
+小渡是 ContextDock 的飞鸟。尖嘴朝前，尾巴有一个闪电形的切口，两只眼睛从轮廓里镂空。把图标缩到浏览器标签大小，或只印一种颜色，也能看到这双眼睛。
 
-| 松绿 · Pine | 翠羽 · Kingfisher | 封印 · Seal | 暖白 · Ivory |
+Dori is ContextDock’s bird in flight. Look for a pointed beak, a lightning notch in the tail and two cutout eyes. The eyes show the surface behind the bird, even in a one-color print.
+
+| 琥珀黄 · Amber | 墨黑 · Ink | 雾灰 · Mist | 白 · White |
 | --- | --- | --- | --- |
-| `#103D38` | `#33CFB6` | `#FFC554` | `#FFF5DC` |
+| `#FFC419` | `#141519` | `#F6F6F7` | `#FFFFFF` |
+
+<p align="center">
+  <img src="dori.svg" width="112" alt="Dori">
+  <img src="dori.svg" width="64" alt="">
+  <img src="dori.svg" width="32" alt="">
+  <img src="dori.svg" width="16" alt="">
+</p>
+
+使用透明底版本时，请把小渡放在浅色纯色背景上。深色背景可以用黄底图标或[反白剪影](dori-white.svg)。
+
+Use the transparent mark on a solid light background. On dark surfaces, use the amber tile or the [white silhouette](dori-white.svg).
 
 ## 从一张清单到一次交接
 
