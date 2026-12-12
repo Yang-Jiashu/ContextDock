@@ -44,15 +44,10 @@ async def call(client, name, **args):
 async def demo(root, zh):
     (root / "demo").mkdir()
     async with client(root, "codex") as codex, client(root, "claude") as claude:
-        task = await call(
-            codex,
-            "task_create",
-            title=("补充空输入的回归测试" if zh else "Add a regression test for empty input"),
-        )
         await call(
             codex,
-            "context_write",
-            kind="handoff",
+            "context_handoff",
+            task_title=("补充空输入的回归测试" if zh else "Add a regression test for empty input"),
             body=(
                 "解析器现在拒绝空输入，请补一条回归测试。"
                 if zh
@@ -62,7 +57,8 @@ async def demo(root, zh):
             to_agent="claude",
         )
         context = await call(claude, "context_read")
-        note = next(n for n in context["notes"] if n["to_agent"] == "claude")
+        task = next(t for t in context["tasks"] if t["to_agent"] == "claude")
+        note = next(n for n in context["notes"] if n["id"] == task["handoff_id"])
         print(f"{note['agent']} -> {note['to_agent']}  {note['body']}")
         claimed = await call(claude, "task_claim", task_id=task["id"])
         action = "领取任务" if zh else "claimed task"

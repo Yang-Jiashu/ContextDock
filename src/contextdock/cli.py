@@ -39,6 +39,12 @@ def parser() -> argparse.ArgumentParser:
     commands.add_parser("doctor", help="Check local data and project client configurations")
     export = commands.add_parser("export", help="Export notes to a new plaintext JSON file")
     export.add_argument("path", type=Path)
+    export.add_argument(
+        "--dry-run", action="store_true", help="Review flagged note IDs without writing"
+    )
+    export.add_argument(
+        "--skip-unsafe", action="store_true", help="Omit flagged notes from the export"
+    )
     restore = commands.add_parser("import", help="Import a reviewed notes bundle")
     restore.add_argument("path", type=Path)
     restore.add_argument(
@@ -53,6 +59,11 @@ def parser() -> argparse.ArgumentParser:
     read = commands.add_parser("read", help="Read recent state or updates since a revision")
     read.add_argument("--after", type=int)
     read.add_argument("--limit", type=int, default=20)
+    show = commands.add_parser(
+        "show", help="Get a note or task by ID, including its linked handoff"
+    )
+    show.add_argument("record_type", choices=["note", "task"])
+    show.add_argument("record_id", type=int)
     write = commands.add_parser("write", help="Record a project note or handoff")
     write.add_argument("body", help="Text, or - for stdin")
     write.add_argument("--kind", choices=KINDS, default="note")
@@ -61,20 +72,61 @@ def parser() -> argparse.ArgumentParser:
         "--file", action="append", dest="files", help="Relative file path, repeatable"
     )
     write.add_argument("--request-id", help="Stable key for safe retries")
+    handoff = commands.add_parser(
+        "handoff", help="Share a handoff and optionally open a linked task"
+    )
+    handoff.add_argument("body", help="Text, or - for stdin")
+    handoff.add_argument("--task", help="Title of an optional follow-up task")
+    checkpoint = commands.add_parser(
+        "checkpoint", help="Record a Git status change, without file contents"
+    )
+    checkpoint.add_argument(
+        "--dry-run", action="store_true", help="Preview metadata without recording it"
+    )
+    watch = commands.add_parser("watch", help="Record tracked Git changes until Ctrl+C")
+    watch.add_argument(
+        "--interval", type=float, default=5, help="Poll every 1..3600 seconds (default 5)"
+    )
+    conflicts = commands.add_parser(
+        "conflicts", help="Check claimed tasks for overlapping file paths"
+    )
+    conflicts.add_argument("files", nargs="+")
     search = commands.add_parser("search", help="Search the journal by literal substring")
     search.add_argument("query")
     search.add_argument("--before", type=int)
     search.add_argument("--limit", type=int, default=20)
+    search.add_argument("--from", dest="author", help="Exact writer name")
+    search.add_argument("--to", help="Exact recipient name")
+    search.add_argument("--kind", choices=KINDS)
+    search.add_argument("--file", help="Exact relative file path")
+    search.add_argument(
+        "--all-words", action="store_true", help="Require every whitespace-separated term"
+    )
     task = commands.add_parser("task", help="Manage project work")
     ops = task.add_subparsers(dest="operation", required=True)
     listing = ops.add_parser("list")
     listing.add_argument("--status", choices=["open", "claimed", "done"])
     listing.add_argument("--limit", type=int, default=20)
     listing.add_argument("--before", type=int)
-    ops.add_parser("create").add_argument("title")
+    listing.add_argument("--owner")
+    listing.add_argument("--to")
+    create = ops.add_parser("create")
+    create.add_argument("title")
+    for action in (handoff, create):
+        action.add_argument("--to", help="Suggested recipient, visible to all")
+        action.add_argument(
+            "--file", action="append", dest="files", help="Relative file path, repeatable"
+        )
+        action.add_argument("--request-id", help="Stable key for safe retries")
     for action in ("claim", "release", "finish"):
         op = ops.add_parser(action)
         op.add_argument("task_id", type=int)
+        if action == "claim":
+            op.add_argument(
+                "--allow-overlap",
+                action="store_true",
+                help="Allow already claimed paths after coordination",
+            )
         if action == "finish":
             op.add_argument("summary")
     return root
@@ -113,7 +165,9 @@ def run(args) -> dict | None:
     if args.command == "export":
         from .transfer import export_bundle
 
-        return export_bundle(store, args.path.expanduser())
+        return export_bundle(
+            store, args.path.expanduser(), dry_run=args.dry_run, skip_unsafe=args.skip_unsafe
+        )
     if args.command == "import":
         from .transfer import import_bundle
 
@@ -138,19 +192,55 @@ def run(args) -> dict | None:
             "agent": store.agent,
             "revision": store.read(limit=1)["revision"],
         }
-    elif args.command == "write":
+    elif args.command == "checkpoint":
+        from .checkpoint import checkpoint
+
+        return checkpoint(store, dry_run=args.dry_run)
+    elif args.command == "watch":
+        from .checkpoint import watch
+
+        watch(store, args.interval)
+    elif args.command == "conflicts":
+        return store.conflicts(args.files)
+    elif args.command in ("write", "handoff"):
         body = sys.stdin.read() if args.body == "-" else args.body
+        if args.command == "handoff":
+            return store.handoff(
+                body,
+                files=args.files,
+                to_agent=args.to,
+                task_title=args.task,
+                request_id=args.request_id,
+            )
         return store.write(body, args.kind, args.files, args.to, args.request_id)
     elif args.command == "read":
         return store.read(args.after, args.limit)
+    elif args.command == "show":
+        return store.get(args.record_type, args.record_id)
     elif args.command == "search":
-        return store.search(args.query, args.limit, args.before)
+        return store.search(
+            args.query,
+            args.limit,
+            args.before,
+            agent=args.author,
+            to_agent=args.to,
+            kind=args.kind,
+            file=args.file,
+            match_all=args.all_words,
+        )
     elif args.command == "task":
         if args.operation == "list":
-            return store.list_tasks(args.status, args.limit, args.before)
+            return store.list_tasks(
+                args.status, args.limit, args.before, owner=args.owner, to_agent=args.to
+            )
         if args.operation == "create":
-            return store.create_task(args.title)
-        return store.change_task(args.task_id, args.operation, getattr(args, "summary", None))
+            return store.create_task(args.title, args.files, args.to, args.request_id)
+        return store.change_task(
+            args.task_id,
+            args.operation,
+            getattr(args, "summary", None),
+            allow_overlap=getattr(args, "allow_overlap", False),
+        )
     return None
 
 

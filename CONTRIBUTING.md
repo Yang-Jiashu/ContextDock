@@ -17,6 +17,8 @@ uv build
 
 With a compatible Codex CLI and Git installed, `uv run python examples/check_codex.py` starts a temporary signed-out Codex app-server. It checks project configuration, tool discovery, a two-way exchange and MCP resource reads. It does not start a model turn.
 
+For the live dashboard, follow [the Playwright smoke check](examples/check_dashboard.py). It uses an isolated local journal and a headless browser. Run [the Linux upgrade check](examples/check_upgrade.py) with the old archive and the newly built executable to exercise both releases on one temporary journal.
+
 ## What to test
 
 - For a new client, show the configuration shape and cover conflicts, idempotency, whitespace in paths and standalone launches.

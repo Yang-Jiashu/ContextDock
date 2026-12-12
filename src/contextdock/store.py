@@ -9,7 +9,7 @@ import subprocess
 import unicodedata
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Literal
 
 Kind = Literal["decision", "progress", "handoff", "blocker", "note"]
@@ -99,6 +99,13 @@ def project_paths(directory: Path) -> tuple[Path, Path]:
 def _note(row: sqlite3.Row) -> dict:
     item = dict(row)
     item.pop("request_id", None)
+    item["files"] = _legacy_files(json.loads(item["files"]))
+    return item
+
+
+def _task(row: sqlite3.Row) -> dict:
+    item = dict(row)
+    item.pop("request_id", None)
     item["files"] = json.loads(item["files"])
     return item
 
@@ -113,9 +120,26 @@ def _files(paths: list[str] | None) -> list[str]:
         path = clean(path, "path", 300).replace("\\", "/")
         if path.startswith("/") or re.match("^[a-zA-Z]:", path) or ".." in path.split("/"):
             raise ValueError("Only project-relative file references are allowed")
+        path = str(PurePosixPath(path))
+        if (
+            path == "."
+            or not path.isprintable()
+            or path.lower().startswith(("~", "file:"))
+            or ":/" in path
+            or re.match("^[a-zA-Z]:", path)
+        ):
+            raise ValueError("Invalid project-relative file reference")
         if path not in result:
             result.append(path)
     return result
+
+
+def _legacy_files(paths: list[str]) -> list[str]:
+    """Normalize earlier relative references without masking invalid legacy data."""
+    try:
+        return _files(paths)
+    except ValueError:
+        return paths
 
 
 class Store:
@@ -143,6 +167,20 @@ class Store:
                 db.execute("CREATE INDEX IF NOT EXISTS notes_by_recipient ON notes(to_agent, id)")
             else:
                 raise ValueError("Unknown schema version. Upgrade ContextDock.")
+            # This additive migration keeps older readers and their explicit INSERTs usable.
+            columns = {r["name"] for r in db.execute("PRAGMA table_info(tasks)")}
+            for column, definition in {
+                "files": "TEXT NOT NULL DEFAULT '[]'",
+                "to_agent": "TEXT",
+                "handoff_id": "INTEGER REFERENCES notes(id)",
+                "request_id": "TEXT",
+            }.items():
+                if column not in columns:
+                    db.execute(f"ALTER TABLE tasks ADD COLUMN {column} {definition}")
+            db.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS task_retries ON tasks(created_by,request_id)"
+            )
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS task_handoffs ON tasks(handoff_id)")
 
     @contextmanager
     def _transaction(self, *, write=False):
@@ -206,12 +244,13 @@ class Store:
                     return previous
             return self._add(db, body, kind, files, to_agent, request_id)
 
-    @staticmethod
-    def _tasks(db, limit):
+    def _tasks(self, db, limit):
         rows = db.execute(
-            "SELECT * FROM tasks ORDER BY status='done',revision DESC LIMIT ?", (limit,)
+            "SELECT * FROM tasks ORDER BY status='done',"
+            "CASE WHEN owner=? THEN 0 WHEN to_agent=? THEN 1 ELSE 2 END, revision DESC LIMIT ?",
+            (self.agent, self.agent, limit),
         )
-        return [dict(row) for row in rows]
+        return [_task(row) for row in rows]
 
     def read(self, after: int | None = None, limit: int = 20, *, board: bool = False) -> dict:
         incremental = after is not None
@@ -260,16 +299,81 @@ class Store:
                 result["highlights"] = highlights
             return result
 
-    def search(self, query: str, limit: int = 20, before: int | None = None) -> dict:
+    def get(self, record_type: Literal["note", "task"], record_id: int) -> dict:
+        """Resolve either end of a handoff, even outside the latest page."""
+        from .transfer import annotate_origins
+
+        if record_type not in ("note", "task") or not 0 < record_id <= 2**63 - 1:
+            raise ValueError("Choose note or task and a positive ID")
+        with self._transaction() as db:
+            if record_type == "task":
+                task_row = db.execute("SELECT * FROM tasks WHERE id=?", (record_id,)).fetchone()
+                if not task_row:
+                    raise ValueError(f"Task #{record_id} not found")
+                note_id = task_row["handoff_id"]
+            else:
+                note_id = record_id
+                task_row = db.execute(
+                    "SELECT * FROM tasks WHERE handoff_id=?", (note_id,)
+                ).fetchone()
+            note = task = None
+            conflicts = []
+            if note_id is not None:
+                row = db.execute("SELECT * FROM notes WHERE id=?", (note_id,)).fetchone()
+                if not row:
+                    raise ValueError(f"Note #{note_id} not found")
+                note = _note(row)
+                annotate_origins(db, [note])
+            if task_row:
+                task = _task(task_row)
+                if task["status"] != "done":
+                    conflicts = [
+                        other
+                        for other in self._conflicts(db, task["files"])
+                        if other["id"] != task["id"]
+                    ]
+            return {"note": note, "task": task, "conflicts": conflicts}
+
+    def search(
+        self,
+        query: str,
+        limit: int = 20,
+        before: int | None = None,
+        *,
+        kind: Kind | None = None,
+        agent: str | None = None,
+        to_agent: str | None = None,
+        file: str | None = None,
+        match_all: bool = False,
+    ) -> dict:
         if not 1 <= limit <= 50 or (before is not None and not 0 < before <= 2**63 - 1):
             raise ValueError("Expected a positive before ID and limit in 1..50")
+        if kind is not None and kind not in KINDS:
+            raise ValueError("Invalid note kind")
+        if agent is not None:
+            agent = name(agent)
+        if to_agent is not None:
+            to_agent = name(to_agent)
+        if file is not None:
+            file = _files([file])[0]
         query = _fold(clean(query, "query", 300))
+        terms = query.split() if match_all else [query]
+
+        def matches(body, paths, author, record_kind, recipient):
+            # Match decoded fields, never the serialized JSON delimiters or escaping.
+            paths = _legacy_files(json.loads(paths))
+            if file is not None and file not in paths:
+                return False
+            fields = [_fold(v) for v in (body, author, record_kind, recipient or "", *paths)]
+            return all(any(term in value for value in fields) for term in terms)
+
         with self._transaction() as db:
-            db.create_function("fold", 1, _fold, deterministic=True)
+            db.create_function("matches", 5, matches, deterministic=True)
             rows = db.execute(
-                "SELECT * FROM notes WHERE id<? AND instr(fold(body||char(10)||files||char(10)||"
-                "agent||char(10)||kind||char(10)||coalesce(to_agent,'')),?)>0 ORDER BY id DESC LIMIT ?",
-                (before or 2**63 - 1, query, limit + 1),
+                "SELECT * FROM notes WHERE id<? AND (? IS NULL OR kind=?) "
+                "AND (? IS NULL OR agent=?) AND (? IS NULL OR to_agent=?) "
+                "AND matches(body,files,agent,kind,to_agent) ORDER BY id DESC LIMIT ?",
+                (before or 2**63 - 1, kind, kind, agent, agent, to_agent, to_agent, limit + 1),
             ).fetchall()
             from .transfer import annotate_origins
 
@@ -282,35 +386,147 @@ class Store:
             }
 
     def list_tasks(
-        self, status: str | None = None, limit: int = 20, before: int | None = None
+        self,
+        status: str | None = None,
+        limit: int = 20,
+        before: int | None = None,
+        *,
+        owner: str | None = None,
+        to_agent: str | None = None,
     ) -> dict:
         if status not in (None, "open", "claimed", "done"):
             raise ValueError("Invalid task status")
         if not 1 <= limit <= 50 or (before is not None and not 0 < before <= 2**63 - 1):
             raise ValueError("Expected a positive before ID and limit in 1..50")
+        if owner is not None:
+            owner = name(owner)
+        if to_agent is not None:
+            to_agent = name(to_agent)
         with self._transaction() as db:
             rows = db.execute(
-                "SELECT * FROM tasks WHERE id<? AND (? IS NULL OR status=?) ORDER BY id DESC LIMIT ?",
-                (before or 2**63 - 1, status, status, limit + 1),
+                "SELECT * FROM tasks WHERE id<? AND (? IS NULL OR status=?) "
+                "AND (? IS NULL OR owner=?) AND (? IS NULL OR to_agent=?) ORDER BY id DESC LIMIT ?",
+                (before or 2**63 - 1, status, status, owner, owner, to_agent, to_agent, limit + 1),
             ).fetchall()
             return {
-                "tasks": [dict(r) for r in rows[:limit]],
+                "tasks": [_task(r) for r in rows[:limit]],
                 "next_before": rows[limit - 1]["id"] if len(rows) > limit else None,
             }
 
-    def create_task(self, title: str) -> dict:
-        title = clean(title, "title", 240)
-        with self._transaction(write=True) as db:
-            next_id = db.execute("SELECT COALESCE(MAX(id),0)+1 FROM tasks").fetchone()[0]
-            note = self._add(db, f"Task #{next_id} opened · {title}", "progress", [])
-            db.execute(
-                "INSERT INTO tasks(id,title,status,created_by,updated_at,revision) "
-                "VALUES (?,?,'open',?,?,?)",
-                (next_id, title, self.agent, note["created_at"], note["id"]),
-            )
-            return dict(db.execute("SELECT * FROM tasks WHERE id=?", (next_id,)).fetchone())
+    def _create_task(self, db, title, files, to_agent, request_id=None, handoff_id=None):
+        next_id = db.execute("SELECT COALESCE(MAX(id),0)+1 FROM tasks").fetchone()[0]
+        note = self._add(db, f"Task #{next_id} opened · {title}", "progress", files, to_agent)
+        db.execute(
+            "INSERT INTO tasks(id,title,status,created_by,updated_at,revision,files,to_agent,"
+            "request_id,handoff_id) VALUES (?,?,'open',?,?,?,?,?,?,?)",
+            (
+                next_id,
+                title,
+                self.agent,
+                note["created_at"],
+                note["id"],
+                json.dumps(files, ensure_ascii=False),
+                to_agent,
+                request_id,
+                handoff_id,
+            ),
+        )
+        return _task(db.execute("SELECT * FROM tasks WHERE id=?", (next_id,)).fetchone())
 
-    def change_task(self, task_id: int, action: str, summary: str | None = None) -> dict:
+    def create_task(
+        self,
+        title: str,
+        files: list[str] | None = None,
+        to_agent: str | None = None,
+        request_id: str | None = None,
+    ) -> dict:
+        title = clean(title, "title", 240)
+        paths = _files(files)
+        if to_agent is not None:
+            to_agent = name(to_agent)
+        if request_id is not None:
+            request_id = clean(request_id, "request_id", 128)
+        with self._transaction(write=True) as db:
+            if request_id is not None:
+                row = db.execute(
+                    "SELECT * FROM tasks WHERE created_by=? AND request_id=?",
+                    (self.agent, request_id),
+                ).fetchone()
+                if row:
+                    old = _task(row)
+                    if (old["title"], old["files"], old["to_agent"]) != (title, paths, to_agent):
+                        raise ValueError("request_id has already been used with different content")
+                    return old
+            return self._create_task(db, title, paths, to_agent, request_id)
+
+    def handoff(
+        self,
+        body: str,
+        *,
+        to_agent: str | None = None,
+        files: list[str] | None = None,
+        task_title: str | None = None,
+        request_id: str | None = None,
+    ) -> dict:
+        """One commit records both a handoff and its optional follow-up task."""
+        body = clean(body, "body", 4000)
+        paths = _files(files)
+        if to_agent is not None:
+            to_agent = name(to_agent)
+        if task_title is not None:
+            task_title = clean(task_title, "task_title", 240)
+        if request_id is not None:
+            request_id = clean(request_id, "request_id", 128)
+        with self._transaction(write=True) as db:
+            if request_id is not None:
+                old = db.execute(
+                    "SELECT * FROM notes WHERE agent=? AND request_id=?", (self.agent, request_id)
+                ).fetchone()
+                if old:
+                    note = _note(old)
+                    linked = db.execute(
+                        "SELECT * FROM tasks WHERE handoff_id=?", (note["id"],)
+                    ).fetchone()
+                    task = _task(linked) if linked else None
+                    if (
+                        note["kind"],
+                        note["body"],
+                        note["to_agent"],
+                        note["files"],
+                        task and task["title"],
+                    ) != ("handoff", body, to_agent, paths, task_title):
+                        raise ValueError("request_id has already been used with different content")
+                    return {"note": note, "task": task}
+            note = self._add(db, body, "handoff", paths, to_agent, request_id)
+            task = None
+            if task_title:
+                task = self._create_task(db, task_title, paths, to_agent, handoff_id=note["id"])
+            return {"note": note, "task": task}
+
+    @staticmethod
+    def _conflicts(db, files):
+        if not files:
+            return []
+        wanted = {os.path.normcase(f) for f in files}
+        result = []
+        for row in db.execute(
+            "SELECT id,owner,files FROM tasks WHERE status='claimed' ORDER BY id"
+        ):
+            shared = [f for f in json.loads(row["files"]) if os.path.normcase(f) in wanted]
+            if shared:
+                result.append({"id": row["id"], "owner": row["owner"], "files": shared})
+        return result
+
+    def conflicts(self, files: list[str]) -> dict:
+        paths = _files(files)
+        if not paths:
+            raise ValueError("Provide at least one relative file path")
+        with self._transaction() as db:
+            return {"conflicts": self._conflicts(db, paths)}
+
+    def change_task(
+        self, task_id: int, action: str, summary: str | None = None, *, allow_overlap: bool = False
+    ) -> dict:
         if not 0 < task_id <= 2**63 - 1 or action not in ("claim", "release", "finish"):
             raise ValueError("Invalid task operation or ID")
         summary = clean(summary, "summary", 1000) if action == "finish" else None
@@ -318,9 +534,17 @@ class Store:
             row = db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
             if not row:
                 raise ValueError(f"Task #{task_id} not found")
+            paths = json.loads(row["files"])
             if action == "claim":
                 if row["status"] != "open":
                     raise ValueError(f"Task #{task_id} is {row['status']} by {row['owner']}")
+                collisions = self._conflicts(db, paths)
+                if collisions and not allow_overlap:
+                    first = collisions[0]
+                    raise ValueError(
+                        f"{first['files'][0]} overlaps task #{first['id']} claimed by {first['owner']}. "
+                        "Coordinate before setting allow_overlap=true."
+                    )
                 status, owner = "claimed", self.agent
             else:
                 if row["status"] != "claimed" or row["owner"] != self.agent:
@@ -331,9 +555,9 @@ class Store:
             body = f"Task #{task_id} {status} · {row['title']}"
             if summary:
                 body += f"\n{summary}"
-            note = self._add(db, body, "progress", [])
+            note = self._add(db, body, "progress", paths)
             db.execute(
                 "UPDATE tasks SET status=?,owner=?,updated_at=?,summary=?,revision=? WHERE id=?",
                 (status, owner, note["created_at"], summary, note["id"], task_id),
             )
-            return dict(db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone())
+            return _task(db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone())

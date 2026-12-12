@@ -29,7 +29,7 @@ def verify(server, project):
 
     rpc(
         "initialize",
-        clientInfo={"name": "contextdock_check", "version": "0.2.0"},
+        clientInfo={"name": "contextdock_check", "version": "0.3.0"},
         capabilities={"experimentalApi": True},
     )
     send(method="initialized", params={})
@@ -53,9 +53,21 @@ def verify(server, project):
 
     if "context_brief" not in inventory[0]["tools"]:
         raise RuntimeError("Compact handoff tool not found")
-    if call("context_read")["notes"][0]["body"] != "请接手 API 单测":
+    result = call("context_search", query="API", kind="handoff", to_agent="codex")
+    if result["notes"][0]["body"] != "请接手 API 单测":
         raise RuntimeError("Codex did not receive the CLI handoff")
-    call("context_write", body="单测完成", kind="handoff", to_agent="cli")
+    task = call("task_list", status="open", to_agent="codex")["tasks"][0]
+    if task["handoff_id"] != result["notes"][0]["id"]:
+        raise RuntimeError("Task is missing its original handoff")
+    linked = call("context_get", record_type="task", record_id=task["id"])
+    if linked["note"] != result["notes"][0] or linked["task"] != task:
+        raise RuntimeError("The exact-ID read did not return the same task and message")
+    call("task_claim", task_id=task["id"])
+    conflicts = call("task_conflicts", files=["tests/api.py"])["conflicts"]
+    if conflicts[0]["owner"] != "codex":
+        raise RuntimeError("Codex did not own the declared path")
+    call("task_finish", task_id=task["id"], summary="单测完成")
+    call("context_handoff", body="单测完成", to_agent="cli")
     brief = rpc(
         "mcpServer/resource/read",
         threadId=thread,
@@ -90,7 +102,7 @@ def check(home):
         return json.loads(subprocess.check_output(command, cwd=project, env=env, timeout=15))
 
     cli("init", "codex")
-    cli("write", "请接手 API 单测", "--kind", "handoff", "--to", "codex")
+    cli("handoff", "请接手 API 单测", "--task", "API", "--file", "tests/api.py", "--to", "codex")
     with subprocess.Popen(
         ["codex", "app-server", "--stdio"],
         cwd=project,

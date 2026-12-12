@@ -1,134 +1,140 @@
 # ContextDock
 
-让 Codex、Claude Code、Cursor、VS Code、Gemini CLI、OpenCode 和命令行在同一台电脑上共用一份项目记录。换工具或换会话后，接手的 Agent 可以看到上次做了什么、改动在哪里、哪些检查通过了，以及下一步由谁负责。
+**在 Codex 里留下任务，在 Claude Code 里接手，再从 Cursor 查看结果。**
 
-[English](README.md) · [浏览器交互演示](docs/index.html) · [独立安装包构建指南](packaging/README.md) · [Apache 2.0](LICENSE)
+ContextDock 让同一台电脑上的编程 Agent 通过 MCP 或命令行共用项目记录和任务列表。换工具时可以带走分支信息、测试结果、待办事项和关键决策。开始改代码前，还能查到谁已经认领了同一个文件。
 
-![ContextDock 本地面板，示例数据](docs/dashboard-zh.png)
+[English](README.md) · [0.3.0 更新记录](CHANGELOG.md) · [浏览器交互演示](docs/index.html) · [独立安装包构建指南](packaging/README.md) · [Apache 2.0](LICENSE)
+
+![ContextDock 本地面板中的协作示例](docs/dashboard-zh.png)
 
 ## 一分钟试用
 
-零安装体验可以直接在浏览器打开解压后的 docs/index.html。这个演示用标签页的临时数据模拟接力，不连接外部服务。
-
-从源码安装需要 Python 3.11 或以上版本。解压源码包，在包含 `pyproject.toml` 的目录执行以下命令。
+准备 Python 3.11 及以上版本和 [uv](https://docs.astral.sh/uv/)，在解压后的源码目录执行以下命令。
 
 ```bash
 uv tool install .
-contextdock demo
+contextdock --lang zh demo
 ```
 
-已有 Python 虚拟环境也可以使用 `python -m pip install .`。下载的是 wheel 时，执行 `python -m pip install ./contextdock-0.2.0-py3-none-any.whl`。安装时需要下载依赖。安装完成后可离线运行，ContextDock 本身无需模型密钥。
+演示会在临时项目中启动两个独立的 MCP 服务进程，用模拟任务演示交接、领取和完成。加上 `--board` 后，可以打开终端打印的本机地址查看结果。全程无需调用模型。只想先看效果，也可以直接打开源码包里的 `docs/index.html`。
 
-`contextdock demo` 用两个独立的 MCP 服务进程在临时目录里模拟一次交接。它不会调用付费模型，也不会污染项目记录。运行 `contextdock demo --board` 还可打开终端打印的本机地址查看示例，按 Ctrl+C 退出。
+其他安装方式包括在虚拟环境中执行 `python -m pip install .`、安装 `contextdock-0.3.0-py3-none-any.whl` 或使用[独立可执行文件](packaging/README.md)。配置会记录本机绝对路径，请保留安装环境。安装完成后 ContextDock 可离线运行，无需注册账号或填写模型密钥。
 
 ## 接入实际项目
 
-进入**你希望几个 Agent 一起工作的项目根目录**，只选择实际使用的客户端。
+进入**几个 Agent 共同工作的项目根目录**，选择要使用的客户端。先预览，再写入，最后检查。
 
 ```bash
-cd /path/to/your-project
 contextdock init codex claude cursor --instructions --dry-run
 contextdock init codex claude cursor --instructions
 contextdock doctor
-contextdock board
 ```
 
-第一条 init 预览将写入的文件。第二条合并项目配置，并在指令文件中添加交接约定。如果你已有自己的规则，可以去掉 `--instructions`。面板默认地址为 <http://127.0.0.1:8765/>，端口占用时用 `contextdock board --port 0`。面板只负责查看，关闭它不影响 Agent 间共享。
+| 客户端 | init 参数 | 项目配置 | 可选的指令文件 |
+| --- | --- | --- | --- |
+| Codex | `codex` | `.codex/config.toml` | `AGENTS.md` |
+| Claude Code | `claude` | `.mcp.json` | `CLAUDE.md` |
+| Cursor | `cursor` | `.cursor/mcp.json` | `.cursor/rules/contextdock.mdc` |
+| VS Code 编辑器托管 MCP | `vscode` | `.vscode/mcp.json` | `.github/copilot-instructions.md` |
+| Gemini CLI | `gemini` | `.gemini/settings.json` | `GEMINI.md` |
+| OpenCode | `opencode` | `opencode.json` | `AGENTS.md` |
 
-| 客户端 | 项目配置 | 加上 --instructions 后还会更新 |
-| --- | --- | --- |
-| Codex | `.codex/config.toml` | `AGENTS.md` |
-| Claude Code | `.mcp.json` | `CLAUDE.md` |
-| Cursor | `.cursor/mcp.json` | `.cursor/rules/contextdock.mdc` |
-| VS Code 编辑器托管 MCP（vscode） | `.vscode/mcp.json` | `.github/copilot-instructions.md` |
-| Gemini CLI（gemini） | `.gemini/settings.json` | `GEMINI.md` |
-| OpenCode（opencode） | `opencode.json` | `AGENTS.md` |
+重启客户端，确认项目可信后按提示启用服务。Codex 用 `codex mcp list` 查看，Claude Code 批准项目配置后用 `claude mcp list` 查看。`doctor` 检查本地配置、指令版本和数据库状态。客户端仍须实际连接并调用工具才会共享内容。ContextDock 不会读取私人聊天、自动替模型作决定或同步代码文件。
 
-可以用 `contextdock init vscode gemini opencode --instructions` 接入后三项。doctor 检查本地配置与数据库健康情况。包含注释或尾逗号的 JSON 文件需要手动编辑。OpenCode 新配置使用 v2 格式，已有 v1 配置保留原格式。
+- 去掉 `--instructions` 即可保留现有指令文件。升级时再次预览并执行上述初始化命令，未改动的 0.1 和 0.2 版指令块会更新。`preserved_instructions` 列出保留的自定义指令文件。
+- 已禁用的服务会保持禁用。同名配置冲突、含注释或尾逗号的 JSON，以及 `opencode.jsonc` 需要手动处理。OpenCode 新配置用 `mcp.servers`，已有 v1 配置保留原格式。提交代码前请检查文件中的机器路径。
+- 其他支持 MCP stdio 的客户端可以用 `contextdock --agent reviewer config` 查看配置片段，或启动 `contextdock --project /path/to/project --agent reviewer serve`。
 
-- 重开项目或启动新会话。Codex 只在受信项目加载项目配置，可用 `codex mcp list` 检查。Claude Code 首次加载项目配置时会要求批准，可用 `claude mcp list` 检查。Cursor 在 MCP 设置中启用 contextdock。
-- 生成的配置包含本机 Python 环境和项目的绝对路径。保留该安装环境，提交代码前检查差异，避免把机器路径带给其他人。同名服务器配置冲突时会停止，重复执行相同的初始化不会重复添加。
-- 配置中客户端名也是默认的 Agent 名。多个 Codex 会话要区分任务归属时，可在各自 worktree 的配置里使用不同的 `--agent` 值，例如 `codex-ui` 和 `codex-api`。
-- 其他支持 MCP stdio 的客户端可以通过 `contextdock --agent reviewer config` 打印标准 JSON 配置片段，或直接启动 `contextdock --project /absolute/path --agent my-agent serve`。GUI 客户端若找不到命令，使用可执行文件的绝对路径。
+## 完成第一次交接
 
-### 第一次交接
+**在 Codex 里输入**
 
-可以在 Codex 里输入下面这句话。
+> 用 ContextDock 把这次分页改动交给 claude。注明分支、改动文件、已跑的测试和剩余风险，同时创建一条验证第二页是否重复的任务。
 
-> 用 ContextDock 读取当前项目上下文。请把刚才的改动、涉及文件、测试结果和剩余风险写成 handoff，交给 claude。把还要补的测试建成任务，告诉我编号。
+**在 Claude Code 里继续**
 
-在 Claude Code 里继续。
+> 用 ContextDock 读取交接摘要，核对当前分支和文件改动，领取分页测试任务。跑完测试后把结果写入任务并标记完成。
 
-> 用 ContextDock 读取交接记录并查看未领取任务。先核对当前分支上的改动，再领取对应的测试任务。完成后写回测试结果和遗留问题。
-
-客户端须实际调用 MCP 工具才能共享内容。附加的项目指令会提醒 Agent 在启动和交接时读写，无法强制模型自动调用，也不会同步私人对话、隐藏推理、编辑器状态或代码文件。不同工作树请在记录里写清分支与提交号。
-
-## 人和脚本也能参与
+也可以直接从命令行参与。下面的例子会写入当前项目记录。
 
 ```bash
-contextdock write "搜索接口统一使用 cursor 分页" --kind decision --file api/search.py
-contextdock --agent codex write "请检查第二页有无重复项" --kind handoff --to claude
-contextdock --agent claude read
-contextdock search "分页"
-contextdock brief
-contextdock task create "验证连续翻页"
-contextdock task list --status open
+contextdock --agent codex handoff "已改用游标分页，请检查第二页有无重复项。" --to claude --file api/search.py --file tests/test_search.py --task "验证第二页" --request-id pagination-01
+contextdock --lang zh --agent claude brief --max-chars 1200
+contextdock task list --status open --to claude
+contextdock conflicts api/search.py tests/test_search.py
 ```
 
-将以下示例中的 1 换成实际任务编号。
+把例子中的 `1` 换成实际返回的**任务编号**。领取并完成检查后，再按真实结果填写最后一条命令。
 
 ```bash
+contextdock show task 1
 contextdock --agent claude task claim 1
-contextdock --agent claude task finish 1 "连续翻页测试已通过"
+contextdock task list --owner claude
+contextdock --agent claude task finish 1 "第二页没有重复 ID。"
 ```
 
-暂停工作时用 `contextdock --agent claude task release 1` 释放已领取的任务。需要给不支持 MCP 的模型提供近况时，可以复制面板摘要或执行 `contextdock brief > handoff.md`，分享前先人工核对。
+- 换会话后，用 `contextdock show task 1` 找回原始交接、最新任务状态和文件冲突。笔记与任务分别编号，查询笔记用 `contextdock show note 1`。
+- `handoff` 把交接记录和可选的后续任务一起保存。`--to` 指定建议接手人，项目内其他人也能查看和领取。单独建任务可用 `contextdock task create "复核分页" --file api/search.py --to reviewer --request-id review-01`。同一 Agent 重试相同请求时沿用原编号。
+- 已领取任务包含同一规范化路径时，新任务默认无法领取。检查只覆盖主动列出的路径，不会锁住实际文件。双方协调后可以使用 `task claim 1 --allow-overlap`。暂停时由原领取人执行 `task release 1`。同一工具同时开多个会话时，建议给它们设置不同的 Agent 名。
+- 可用 `contextdock search "第二页 游标" --all-words --kind handoff --from codex --to claude --file api/search.py` 查找上面的记录。默认按连续字符串匹配，`--all-words` 要求每个空格分隔的词都命中。
+
+## 记录 Git 状态和查看面板
+
+```bash
+contextdock checkpoint --dry-run
+contextdock checkpoint
+contextdock watch --interval 5
+```
+
+先用预览检查可能共享的分支名和路径。第一次扫描干净的工作树只建立基线。分支、提交或已跟踪路径的状态变化时，会写入一条进展记录，最多列出 20 个路径。工具不保存源码或 diff，会跳过未跟踪文件、子模块改动、隐藏路径和部分敏感名称。连续修改同一文件而 Git 状态没变时，可能不会产生新记录。
+
+`watch` 在前台定期检查，按 Ctrl+C 停止。另开终端运行 `contextdock board`，访问打印出的本机地址，通常是 <http://127.0.0.1:8765/>。端口占用时使用 `--port 0`。只读面板最多载入 300 条动态和 500 个任务，提示已载入任务间的文件重叠。关闭面板不影响共享。
 
 ## 把记录带到另一台电脑
 
 ```bash
+contextdock export switch.contextdock.json --dry-run
 contextdock export switch.contextdock.json
-# 在新电脑上，进入要接手的项目，检查文件并预览
+```
+
+预览会列出被标记的记录编号和原因。常规导出遇到这些记录会停止。如需主动跳过，先运行 `contextdock export switch.contextdock.json --dry-run --skip-unsafe` 核对数量，确认后去掉 `--dry-run`。快照为明文，传输前请人工核对。上限为 10 MiB 和 10,000 条记录，目标文件必须不存在，目录须支持硬链接。
+
+在另一台电脑的目标项目里执行以下命令。
+
+```bash
 contextdock import switch.contextdock.json --dry-run
 contextdock import switch.contextdock.json
 ```
 
-导出是明文快照。请先核对内容再传输。上限 10 MiB 和 10,000 条记录，目标文件必须不存在，目录须支持硬链接。导入会标注原始来源，自动跳过重复内容。任务进展会作为历史记录带过去，任务归属仍留在原项目。两台电脑后续的改动需要再次导出和导入。
+导入保留来源并跳过重复记录。任务进展会作为历史记录带过去，当前任务、归属和代码文件仍留在原处。后续更新需要再次传输。
 
-## MCP 接口
+## 14 个 MCP 工具
 
 | 工具 | 用法 |
 | --- | --- |
-| `context_brief` | 给小窗口模型的交接摘要，优先保留定向消息和未完成任务。默认 4,000 字符，支持 500 至 32,000 字符 |
-| `context_read` | 不给 after 时取近期动态、任务和较早的决策或定向消息。保存 next_after 作为增量游标 |
-| `context_wait` | 给出 after 等待新记录，最长 30 秒，超时后返回当前状态 |
-| `context_write` | 保存正文 body、kind、相对路径 files 和收件标签 to_agent。重试同一条时传同一个 request_id |
-| `context_search` | 对正文、路径、类型和 Agent 名做 Unicode 字符串匹配。使用 next_before 翻页 |
-| `task_create` / `task_list` | 新建任务或按 open、claimed、done 筛选 |
-| `task_claim` / `task_release` / `task_finish` | 领取、释放、完成任务。任务和对应动态在同一事务提交 |
+| `context_brief` | 读取 Markdown 摘要，默认 4,000 字符，可设为 500 至 32,000 |
+| `context_read` | 读取近期动态与任务，或传入 `after` 获取增量 |
+| `context_get` | 传入 `record_type`（`task` 或 `note`）和 `record_id`，获取原始交接、关联任务和文件冲突 |
+| `context_wait` | 等待指定版本之后的新记录，最长 30 秒 |
+| `context_search` | 用 `query` 搜索，结合 `kind`、`agent`、`to_agent`、`file` 和 `match_all` 筛选 |
+| `context_write` | 记录决策、进展、阻塞、交接或普通笔记 |
+| `context_handoff` | 传入 `body`，按需加 `to_agent`、`files`、`task_title` 和 `request_id` |
+| `context_checkpoint` | 传 `dry_run=true` 预览 Git 状态，默认记录变化 |
+| `task_create` | 指定 `title`，可附 `files`、`to_agent` 和 `request_id` |
+| `task_list` | 按 `status`、`owner` 或 `to_agent` 筛选 |
+| `task_conflicts` | 查询哪些已领取任务涉及 `files` 中的路径 |
+| `task_claim` | 按 `task_id` 领取任务，默认 `allow_overlap=false` |
+| `task_release` | 释放自己领取的任务 |
+| `task_finish` | 附上结果摘要，完成自己的任务 |
 
-支持 `decision`、`progress`、`handoff`、`blocker` 和 `note`。正文上限 4,000 字符，最多附 20 个相对文件路径。工具只记录这些路径，不读取文件。MCP 资源 `contextdock://project/brief` 提供最近 10 条动态及任务的 JSON 快照。
+资源 `contextdock://project/brief` 提供 JSON 快照。`context_read` 默认返回最近 20 条动态，增量读取时把 `next_after` 作为下一次的 `after`。`has_more` 为真时继续翻页，从第一条回放用 `after=0`。搜索和任务列表使用 `next_before` 翻页。每页 1 至 50 条，每条笔记最多 4,000 字符和 20 个项目相对路径。
 
-默认返回最新 20 条动态，limit 为 1 到 50。传入 after 时按 ID 从旧到新返回增量，after=0 从首条开始。若 has_more 为真，继续用 next_after 翻页，避免直接跳到最新 revision。首次快照最多含 50 个任务，使用 task_list 翻页可查更早任务。面板最多载入 300 条动态和 500 个任务，历史内容可用命令行搜索。
+## 存储与使用边界
 
-## 本地存储和边界
+- 用 `contextdock info` 查看 SQLite 数据库路径，默认在 `~/.contextdock/`。Git 子目录和关联 worktree 共用主工作树的项目记录。独立克隆通常各自隔离。非 Git 项目请让各客户端选择同一目录。
+- 单独隔离记录可设置 `CONTEXTDOCK_HOME` 或在子命令前加 `--home /absolute/path`。初始化、命令行和面板都要指向同一目录。移动项目前先导出，备份数据库前先停用相关客户端。
+- 仅在可信的本机账号下使用。Agent 名没有身份认证功能。记录和导出文件以明文存储，本机其他进程可能访问面板。请勿写入密钥或敏感信息，自动检查可能漏报。先核对其他 Agent 留下的记录再操作。客户端读取的内容可能送到模型服务商。
+- 停用时删除相应配置里的 `contextdock` 项和指令文件里带标记的规则块。卸载软件会保留数据库。
 
-- 每个客户端单独启动 stdio 进程，按项目定位同一个 SQLite 文件。默认目录为 `~/.contextdock/`，用 `contextdock info` 查看数据库路径。可在初始化前设置 `CONTEXTDOCK_HOME`，或在命令前加 `--home /absolute/path`。以后用 CLI 和面板也要指向同一目录。
-- 对普通 Git 仓库使用主工作树的绝对路径作为隔离标识，副工作树共享历史。在有 Git 的情况下可从仓库子目录执行。同一 Git 仓库内的子项目共用记录，需要单独隔离时，初始化、运行 CLI 和面板时都传入相应的 `--home /absolute/path`。两个独立克隆、两个同名目录会分开。非 Git 项目请使用相同的项目路径。移动项目后路径会变化，重新配置前可先备份旧库。
-- 数据以明文保存在本机。仅在互相信任的同一系统用户下使用。Agent 名用于协作，没有身份认证，定向交接对项目内所有参与者可见。任务认领能防止同时领取，不能锁定代码文件。面板只监听本机回环地址，本机其他进程仍可能访问它。
-- 工具会拦截少数常见密钥格式，不能保证识别所有秘密。不要写入凭据、私人对话或未获授权的数据。读取的内容可能送到所用模型的服务商。请把其他 Agent 的记录视为待核实的输入。
-- 卸载时移除对应配置中的 contextdock 项和可选的标记规则。关闭相关客户端和面板后再备份或清理 info 显示的项目数据库。卸载 Python 包不会删除数据库。
-
-## 开发与验证
-
-项目采用 [Apache-2.0 许可证](LICENSE)。构建独立安装包时请保留随包附带的依赖许可。
-
-```bash
-uv sync --locked
-uv run pytest -q
-uv run ruff check .
-uv run python examples/check_codex.py
-uv build
-```
-
-最后一个 Python 示例需要 Git 和支持 app-server 协议的 Codex CLI。它在临时 HOME 中通过真实 Codex 客户端核对工具、双向读写和资源读取，不执行模型推理。核心测试使用独立 MCP 进程和临时数据库。
+[开发指南](CONTRIBUTING.md) 包含测试命令及可选的真实 Codex 验证。项目采用 [Apache 2.0](LICENSE) 许可证，依赖项遵循各自许可。

@@ -163,3 +163,68 @@ def test_short_context_tool(tmp_path):
             assert len(result.content[0].text) <= 500
 
     asyncio.run(scenario())
+
+
+def test_handoff_task_overlap_and_filtered_readback(tmp_path):
+    import subprocess
+
+    project = tmp_path / "project"
+    project.mkdir()
+    home = tmp_path / "store"
+    subprocess.run(["git", "init", "-q"], cwd=project, check=True)
+    (project / "parser.py").write_text("NO_FILE_CONTENT_ON_WIRE", encoding="utf-8")
+    subprocess.run(["git", "add", "parser.py"], cwd=project, check=True)
+
+    async def scenario():
+        async with (
+            connect(home, project, "codex") as writer,
+            connect(home, project, "claude") as reader,
+        ):
+            inventory = {tool.name: tool for tool in (await reader.list_tools()).tools}
+            assert inventory["task_conflicts"].annotations.readOnlyHint
+            assert not inventory["context_handoff"].annotations.readOnlyHint
+            preview = await call(writer, "context_checkpoint", dry_run=True)
+            assert preview["files"] == ["parser.py"] and not preview["written"]
+            assert (await call(reader, "context_read"))["revision"] == 0
+            assert (await call(writer, "context_checkpoint"))["written"]
+            assert not (await call(reader, "context_checkpoint"))["written"]
+            payload = {
+                "body": "支付接口，API 需要回归测试",
+                "files": ["./parser.py"],
+                "task_title": "Test parser",
+                "to_agent": "claude",
+                "request_id": "parser-1",
+            }
+            first = await call(writer, "context_handoff", **payload)
+            assert await call(writer, "context_handoff", **payload) == first
+            result = await call(
+                reader,
+                "context_search",
+                query="测试 api",
+                match_all=True,
+                file="parser.py",
+                agent="codex",
+                to_agent="claude",
+                kind="handoff",
+            )
+            assert result["notes"] == [first["note"]]
+            task = first["task"]
+            assert task["handoff_id"] == first["note"]["id"]
+            by_id = await call(reader, "context_get", record_type="task", record_id=task["id"])
+            assert by_id == {**first, "conflicts": []}
+            assert (await call(reader, "task_list", to_agent="claude"))["tasks"] == [task]
+            await call(reader, "task_claim", task_id=task["id"])
+            other = await call(
+                writer, "task_create", title="Update parser", files=["parser.py"], request_id="2"
+            )
+            overlap = await call(writer, "task_conflicts", files=["parser.py"])
+            assert overlap["conflicts"][0]["id"] == task["id"]
+            assert (await writer.call_tool("task_claim", {"task_id": other["id"]})).isError
+            assert not (await call(writer, "task_list", owner="codex"))["tasks"]
+            await call(reader, "task_finish", task_id=task["id"], summary="通过")
+            await call(writer, "task_claim", task_id=other["id"])
+            state = await call(reader, "context_read")
+            assert "NO_FILE_CONTENT_ON_WIRE" not in str(state)
+            assert state["tasks"][0]["owner"] == "codex"
+
+    asyncio.run(scenario())

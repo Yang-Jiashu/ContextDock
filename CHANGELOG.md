@@ -1,0 +1,32 @@
+# Changelog
+
+## 0.3.0
+
+### Collaboration
+
+- Send a handoff and open a linked task in one transaction. Retry the same request with a stable `request_id`. View the intended recipient, related files and original handoff on the task.
+- Check declared paths with `conflicts`. Claiming a task now checks for overlaps with claimed work. Use `--allow-overlap` after coordinating shared edits.
+- Preview a Git checkpoint, record tracked status changes on demand or use `watch` to poll in the foreground. File contents stay out of the journal.
+- Filter searches by sender, recipient, type and file. Require all search terms with `--all-words`. Filter tasks by owner and recipient.
+- Use `show task ID` or `show note ID` to recover either side of an old handoff.
+- Added four MCP tools for a total of 14 — `context_get`, `context_handoff`, `context_checkpoint` and `task_conflicts`. The dashboard shows overlap warnings for loaded tasks.
+
+### Reliability
+
+- Briefs prioritize directed messages, active work and blockers. Search reads individual file paths so JSON formatting no longer produces matches.
+- Client initialization stages changes before applying them and attempts rollback on write errors. `doctor` identifies disabled servers and reports instruction status. `init --instructions` refreshes unmodified legacy blocks and preserves user edits.
+- Preview export issues with `export PATH --dry-run`. Normal exports stop when records are flagged. Add `--skip-unsafe` to omit flagged records after review. Snapshots still need a manual check for sensitive data.
+- Earlier snapshots with redundant slashes and `./` paths now match canonical records during import and retries.
+- The board matches exact IDs, preserves the last valid snapshot on refresh errors and handles Unicode clipping and clipboard failures.
+
+### Upgrading
+
+Stop clients and back up the journal shown by `contextdock info` before upgrading. Existing journals gain task metadata columns on first use. Old tasks start without file declarations. Preview `contextdock init codex claude --instructions --dry-run` with your client names, rerun without `--dry-run` and restart your clients. If an executable moved, review its path in each project configuration.
+
+## 0.2.0
+
+Added configurations for VS Code, Gemini CLI and OpenCode, compact briefs, offline note transfer, local diagnostics and standalone builds.
+
+## 0.1.0
+
+Introduced the local SQLite journal, MCP server, CLI, project dashboard and task ownership for Codex, Claude Code and Cursor.

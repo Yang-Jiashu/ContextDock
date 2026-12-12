@@ -9,9 +9,9 @@ def brief(state: dict, lang: str | None = None, max_chars: int = 4000) -> str:
         raise ValueError("max_chars must be in 500..32000")
     zh = language(lang) == "zh"
     notice = (
-        "部分内容已省略，可通过 context_read 和 context_search 查看。"
+        "部分内容已省略，可用 context_get 按编号查看，或用 context_search 搜索。"
         if zh
-        else "Some records are shortened or omitted. Use context_read or context_search for details."
+        else "Some records are shortened or omitted. Use context_get for exact IDs or context_search for details."
     )
     lines = [
         f"# {state['project'][:80]} · ContextDock · r{state['revision']}",
@@ -35,27 +35,58 @@ def brief(state: dict, lang: str | None = None, max_chars: int = 4000) -> str:
     def task_line(task):
         who = task["owner"] or ("未分配" if zh else "unassigned")
         text = f"- #{task['id']} [{task['status']}] {who} · {task['title']}"
+        if task.get("to_agent") and not task["owner"]:
+            text += f" → {task['to_agent']}"
+        if task.get("handoff_id"):
+            text += (" · 交接 #" if zh else " · handoff #") + str(task["handoff_id"])
+        if task.get("files"):
+            text += ("\n  文件 " if zh else "\n  Files · ") + ", ".join(task["files"])
         if task["summary"]:
             text += "\n  " + task["summary"]
         return text
 
     notes = state["notes"] + state.get("highlights", [])
-    direct = [n for n in notes if n["to_agent"] == state["agent"]]
-    general = [n for n in notes if n["to_agent"] != state["agent"]]
     tasks = state["tasks"]
+    active = [t for t in tasks if t["status"] != "done"]
+    mine = [t for t in active if state["agent"] in (t["owner"], t.get("to_agent"))]
+    direct = [n for n in notes if n["to_agent"] == state["agent"]]
+    blockers = [n for n in notes if n["kind"] == "blocker"]
+    decisions = [n for n in notes if n["kind"] == "decision"]
+    # Reserve room for each signal before any single category consumes the budget.
+    # A linked task generates a progress note right after the handoff itself.
+    messages = (
+        [n for n in direct if n["kind"] != "progress"]
+        or [n for n in notes if n["kind"] == "handoff" and not n["to_agent"]]
+        or direct
+    )
+    priority = []
+    selected = set()
+
+    def feature(candidates):
+        if candidates and candidates[0]["id"] not in selected:
+            selected.add(candidates[0]["id"])
+            priority.append(note_line(candidates[0]))
+
+    feature(messages)
+    if mine:
+        priority.append(task_line(mine[0]))
+    feature(blockers)
+    feature(notes)
+    feature(decisions)
+    remaining = [n for n in notes if n["id"] not in selected]
     groups = [
-        ("给你的消息" if zh else "For you", list(map(note_line, direct))),
+        ("交接重点" if zh else "At a glance", priority),
         (
-            "未完成任务" if zh else "Open work",
-            [task_line(t) for t in tasks if t["status"] != "done"],
+            "给你的消息" if zh else "For you",
+            [note_line(n) for n in remaining if n["to_agent"] == state["agent"]],
         ),
         (
-            "关键决策" if zh else "Decisions",
-            [note_line(n) for n in general if n["kind"] == "decision"],
+            "未完成任务" if zh else "Open work",
+            [task_line(t) for t in active if not mine or t["id"] != mine[0]["id"]],
         ),
         (
             "近期记录" if zh else "Recent updates",
-            [note_line(n) for n in general if n["kind"] != "decision"],
+            [note_line(n) for n in remaining if n["to_agent"] != state["agent"]],
         ),
         ("已完成" if zh else "Done", [task_line(t) for t in tasks if t["status"] == "done"]),
     ]
@@ -70,11 +101,13 @@ def brief(state: dict, lang: str | None = None, max_chars: int = 4000) -> str:
             break
         lines.append(heading)
         available -= len(heading) + 1
-        for line in items:
-            if available < 48:
+        for index, line in enumerate(items):
+            if available < 48 and items is not priority:
                 clipped = True
                 break
             cap = min(available - 1, max_chars // 3)
+            if items is priority:
+                cap = min(cap, available // (len(items) - index) - 1)
             if len(line) > cap:
                 clipped = True
                 line = line[: cap - 1] + "…"

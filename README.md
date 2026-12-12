@@ -1,31 +1,29 @@
 # ContextDock
 
-**Switch coding agents and keep your progress.**
+**Leave a task in Codex. Pick it up in Claude Code. Check the result in Cursor.**
 
-Write a handoff in Codex, pick it up in Claude Code, and see the result in Cursor. ContextDock gives local agents a shared project journal and a task list. It works through MCP or a terminal, without an account, hosted database or model key.
+ContextDock connects local coding agents to one project journal and task list through MCP or the command line. Record decisions, hand off work and check whether someone has already claimed the files you plan to edit. No account, model key or hosted database is required.
 
-[中文说明](README.zh-CN.md) · [Interactive example](docs/index.html) · [Standalone builds](packaging/README.md) · [Apache 2.0](LICENSE)
+[中文说明](README.zh-CN.md) · [What's new in 0.3.0](CHANGELOG.md) · [Interactive example](docs/index.html) · [Standalone builds](packaging/README.md) · [Apache 2.0](LICENSE)
 
-![Example handoff between three coding agents in the local ContextDock dashboard](docs/dashboard.png)
+![Example handoff between three agents in the local dashboard](docs/dashboard.png)
 
-## Try a handoff
+## Try it in a temporary project
 
-For a browser-only walkthrough, download the source and open **docs/index.html**. Its sample workflow runs entirely in the tab and calls no AI service.
-
-To run two actual MCP clients, use Python 3.11+ and [uv](https://docs.astral.sh/uv/). In the extracted source directory, run the following commands.
+With Python 3.11+ and [uv](https://docs.astral.sh/uv/), run these commands from the extracted source directory.
 
 ```sh
 uv tool install .
 contextdock demo
 ```
 
-The demo uses a temporary project. One client writes a note about a parser change. Another claims the test task and sends back a result. Add `--board` to see the records in your browser. The names in this demo represent simulated agents connected to real MCP processes.
+Two MCP clients simulate a handoff, claim and completion using separate server processes. Add `--board` to view the result at the printed local address. No model is called. For a browser-only walkthrough, open `docs/index.html` from the source download.
 
-**Other installation options** include `python -m pip install .` inside a virtual environment and a [self-contained executable](packaging/README.md). Keep the executable or Python environment in a stable location because client configurations use absolute paths.
+You can also run `python -m pip install .` in a virtual environment or use a [standalone executable](packaging/README.md). Keep the executable or Python environment in place. Project configurations store absolute paths.
 
-## Connect your tools
+## Connect a project
 
-Run these commands **from the project you work on**. Replace the client names with the ones you use.
+From the **root of your working project**, choose your clients. Preview the changes, apply them and verify local settings.
 
 ```sh
 contextdock init codex claude cursor --instructions --dry-run
@@ -33,86 +31,106 @@ contextdock init codex claude cursor --instructions
 contextdock doctor
 ```
 
-The first command previews changes. The second merges project-level server settings and adds short handoff instructions. Omit `--instructions` to keep your existing agent rules untouched. Review the files before committing as they contain machine-specific paths.
-
 | Client | Name for init | MCP configuration | Optional instructions |
 | --- | --- | --- | --- |
-| Codex | codex | .codex/config.toml | AGENTS.md |
-| Claude Code | claude | .mcp.json | CLAUDE.md |
-| Cursor | cursor | .cursor/mcp.json | .cursor/rules/contextdock.mdc |
-| VS Code editor-managed MCP | vscode | .vscode/mcp.json | .github/copilot-instructions.md |
-| Gemini CLI | gemini | .gemini/settings.json | GEMINI.md |
-| OpenCode | opencode | opencode.json | AGENTS.md |
+| Codex | `codex` | `.codex/config.toml` | `AGENTS.md` |
+| Claude Code | `claude` | `.mcp.json` | `CLAUDE.md` |
+| Cursor | `cursor` | `.cursor/mcp.json` | `.cursor/rules/contextdock.mdc` |
+| VS Code editor-managed MCP | `vscode` | `.vscode/mcp.json` | `.github/copilot-instructions.md` |
+| Gemini CLI | `gemini` | `.gemini/settings.json` | `GEMINI.md` |
+| OpenCode | `opencode` | `opencode.json` | `AGENTS.md` |
 
-Restart your client and review any trust prompts. Check `codex mcp list` in a trusted project or `claude mcp list` after approving the project server. The doctor checks local settings and database health. Actual connections depend on the client and its permissions.
+Restart the clients and review project trust prompts. Check `codex mcp list` in a trusted project or `claude mcp list` after approving the project server. `doctor` checks local configuration, instruction versions and database health. A client must still connect and call the tools. ContextDock never reads private chats or copies code across worktrees.
 
-**Other MCP clients** can use `contextdock --agent reviewer config` to print a JSON snippet without writing files. Copy the executable and arguments into your client's stdio configuration. If it accepts a direct command, use `contextdock --project /path/to/project --agent reviewer serve`. The process communicates over standard input and output.
+- Omit `--instructions` to leave rule files alone. On upgrade, repeat the preview and initialization commands to update unmodified 0.1 and 0.2 instruction blocks. Review `preserved_instructions` for customized blocks.
+- Disabled servers stay disabled. Conflicting definitions, JSON comments, trailing commas and `opencode.jsonc` require manual review. OpenCode uses `mcp.servers` for new configs and keeps existing v1 server maps. Review machine-specific paths before committing.
+- For another MCP client, run `contextdock --agent reviewer config` to print the executable and arguments, or use `contextdock --project /path/to/project --agent reviewer serve` over stdio.
 
-JSON files with comments, trailing commas, or conflicting definitions require manual editing. For OpenCode, new files use the v2 configuration, existing v1 server maps retain their shape. The initializer leaves opencode.jsonc untouched.
+## Hand off a change
 
-## What to ask the agents
+**Ask Codex** to “Use ContextDock to hand off the pagination change to claude. Include the branch, files, checks and remaining risk. Create a follow-up task for the missing regression test.”
 
-> **In Codex** — Use ContextDock to leave a handoff for claude. Include the branch, files changed, checks you ran, and what remains. Create one task for the missing regression test.
+**Ask Claude Code** to “Read the ContextDock brief, check the current branch and claim the test task. Run the test and finish the task with the result.”
 
-> **In Claude Code** — Read your brief, verify the current checkout, and claim the open test task. When done, finish it with the test result and leave a note for Codex.
-
-Agents must use the tools to share work. Project instructions can prompt these actions. ContextDock does not read private chat history, capture hidden reasoning, synchronize code or run a model.
-
-## From any terminal
+You can do this from the terminal too. These commands create real journal entries in the selected project.
 
 ```sh
-contextdock --agent codex write "Use cursor pagination. Check page two." --kind handoff --to claude --file api/search.py
+contextdock --agent codex handoff "Cursor pagination is ready. Check page two." --to claude --file api/search.py --file tests/test_search.py --task "Test page two" --request-id pagination-01
 contextdock --agent claude brief --max-chars 1200
-contextdock search "pagination"
-contextdock task create "Test the second page"
-contextdock task list --status open
-contextdock board
+contextdock task list --status open --to claude
+contextdock conflicts api/search.py tests/test_search.py
 ```
 
-The board is read-only and optional. Open the printed loopback address, usually <http://127.0.0.1:8765/>. Use `--port 0` for a free port. Filter by agent, search for a file or copy a summary for tools without MCP. The display loads up to 300 recent notes and 500 tasks. The journal remains available when the board is closed.
-
-For the next commands, substitute the ID returned by task creation.
+Use the returned **task ID** in place of `1`. Run the actual check before recording its result.
 
 ```sh
+contextdock show task 1
 contextdock --agent claude task claim 1
+contextdock task list --owner claude
 contextdock --agent claude task finish 1 "Page two has no duplicate IDs."
 ```
 
-Task claims are atomic. If work stops, the owner can use `task release 1`. Claims coordinate people and agents without locking files. Give concurrent instances distinct names if they need separate ownership.
+- Resume with `contextdock show task 1` for the original handoff, current task state and file conflicts. Notes have their own IDs. Use `contextdock show note 1` to look one up.
+- A handoff and its optional task are saved together. `--to` indicates the intended recipient. Anyone in the project can read the message and claim an open task. For a standalone task, use `contextdock task create "Review pagination" --file api/search.py --to reviewer --request-id review-01`. Reuse an ID only to retry the same request as the same agent.
+- A claim fails if another claimed task lists the same normalized path. This check covers declared paths only. It does not lock files. Coordinate before using `task claim 1 --allow-overlap`. The owner can release unfinished work with `task release 1`. Give concurrent sessions distinct agent names.
+- Search for the example with `contextdock search "page cursor" --all-words --kind handoff --from codex --to claude --file api/search.py`. Without `--all-words`, the query is a literal substring.
+
+## Follow project activity
+
+```sh
+contextdock checkpoint --dry-run
+contextdock checkpoint
+contextdock watch --interval 5
+```
+
+Checkpoints use Git status metadata. The first clean scan sets a baseline. Later changes to the branch, commit or tracked path statuses generate progress notes. Up to 20 paths appear per note. The scan omits untracked files, submodule changes, hidden paths and some sensitive names. It stores no diffs or file contents. Editing a file that stays modified may leave the status unchanged. Review the preview before sharing branch names and paths.
+
+`watch` runs in the foreground until Ctrl+C. In another terminal, run `contextdock board` for a read-only dashboard at the printed loopback address, usually <http://127.0.0.1:8765/>. Use `--port 0` for a free port. The board loads up to 300 notes and 500 tasks. It highlights overlaps among loaded tasks. Closing it leaves the journal available.
 
 ## Move notes between machines
 
 ```sh
+contextdock export switch.contextdock.json --dry-run
 contextdock export switch.contextdock.json
-# Review this plaintext file and transfer it to the other computer.
+```
+
+The preview reports flagged note IDs and reasons. A normal export stops on flagged entries. To deliberately omit them, preview `contextdock export switch.contextdock.json --dry-run --skip-unsafe`, then remove `--dry-run`. Review the plaintext snapshot before transferring it. Choose a new file on a filesystem that supports hard links. Limits are 10 MiB and 10,000 notes.
+
+On the receiving machine, run these commands from the destination project.
+
+```sh
 contextdock import switch.contextdock.json --dry-run
 contextdock import switch.contextdock.json
 ```
 
-This is a manual snapshot of the journal. Task events are included as notes. Import does not create live tasks, assign owners or execute anything. Original sources are marked. Re-importing the same records skips duplicates. Use a new destination on a local filesystem supporting hard links. Limits are 10 MiB and 10,000 notes.
+Imports preserve provenance and skip duplicates. Task events arrive as historical notes. Active tasks, ownership and code stay on the original machine. Repeat the transfer for future updates.
 
-## MCP reference
+## MCP reference · 14 tools
 
 | Tool | Purpose |
 | --- | --- |
-| `context_brief` | Read a short handoff with priority for messages to you and open work. Default 4,000 characters, configurable from 500 to 32,000 |
-| `context_read` | Get a recent snapshot. Pass `after` to fetch new entries in order |
+| `context_brief` | Read a Markdown summary, default 4,000 characters, range 500–32,000 |
+| `context_read` | Read recent activity and tasks, or pass `after` to fetch changes in order |
+| `context_get` | Look up a `record_type` (`task` or `note`) by `record_id` with its linked handoff or task and overlapping claims |
 | `context_wait` | Wait up to 30 seconds for an update after a revision |
-| `context_search` | Find Unicode substrings in notes, file paths, types or agent names |
-| `context_write` | Append a note, decision, progress update, blocker or handoff. Reuse a unique `request_id` for retries |
-| `task_create`, `task_list` | Open tasks or list them by status |
-| `task_claim`, `task_release`, `task_finish` | Take ownership, release work or close a task with evidence |
+| `context_search` | Search with `query`, optional `kind`, `agent`, `to_agent`, `file` and `match_all` |
+| `context_write` | Record a decision, progress update, blocker, handoff or note |
+| `context_handoff` | Send `body` with optional `to_agent`, `files`, `task_title` and `request_id` |
+| `context_checkpoint` | Preview Git status with `dry_run=true` or record a change |
+| `task_create` | Open a task with `title` and optional `files`, `to_agent` and `request_id` |
+| `task_list` | Filter by `status`, `owner` or `to_agent` |
+| `task_conflicts` | Find claimed tasks sharing paths in `files` |
+| `task_claim` | Claim by `task_id`, with `allow_overlap=false` by default |
+| `task_release` | Return a task you own to the pool |
+| `task_finish` | Close your task with a result summary |
 
-Read `contextdock://project/brief` for a JSON snapshot. The first read returns the latest 20 notes by default. Use `next_after` as your cursor, including while `has_more` is true. Set `after=0` to replay from the beginning. Search and task lists paginate using `next_before`. Page sizes are 1–50. Each note accepts 4,000 characters and up to 20 project-relative file references. ContextDock does not open the files.
+The resource `contextdock://project/brief` returns a JSON snapshot. `context_read` defaults to 20 recent notes. Use `next_after` for incremental reads and continue while `has_more` is true. Start at `after=0` for full history. Search and task lists paginate using `next_before`. Page sizes are 1–50. Notes accept 4,000 characters and up to 20 project-relative file references.
 
 ## Storage and trust
 
-- The SQLite journal lives under `~/.contextdock/`. Run `contextdock info` to locate it. Git subdirectories and linked worktrees share a journal based on the main checkout path. Independent clones normally have separate journals. Without Git, select the same directory on each client.
-- Use `--home /absolute/path` before the command to isolate a subproject. Use the same setting during init and later CLI or board use. Moving the project can change its identity. Export your notes before a move.
-- Use this tool with a trusted local user account. Storage and exports are plaintext. Agent labels identify participants by convention. Addressed notes are visible to the entire project. Local processes can reach a running board.
-- Verify shared content before acting on it. Keep secrets and private information out of notes. Limited pattern checks cannot catch all sensitive material. Any content your client reads may reach its model provider.
-- To disconnect, remove the contextdock server entry from each selected configuration and the marked block from any instruction files. Stop clients before backing up the journal. Uninstalling the application leaves the data in place.
+- Run `contextdock info` to locate the SQLite journal under `~/.contextdock/`. Git subdirectories and linked worktrees share the main checkout identity. Independent clones normally have separate journals. Without Git, select the same directory for each client.
+- For separate storage, set `CONTEXTDOCK_HOME` or use `--home /absolute/path` before the command during setup and later use. Export before moving a checkout. Stop clients before backing up the database.
+- Use a trusted local account. Labels do not authenticate participants. Storage and exports are plaintext. Local processes can reach a running dashboard. Keep secrets out of notes and check shared claims before acting. Pattern checks can miss sensitive content. Client reads may reach a model provider.
+- To disconnect, remove the `contextdock` entry and any marked instruction block. Uninstalling the package leaves the database in place.
 
-## Development
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for tests and the optional real Codex check. All project code is provided under the [Apache License 2.0](LICENSE). Dependencies have their own licenses.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for tests and the optional real Codex check. Project code uses the [Apache License 2.0](LICENSE). Dependencies have their own licenses.

@@ -6,13 +6,18 @@ import os
 import re
 import sqlite3
 import tempfile
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
-from .store import KINDS, Store, _files, _note, clean, name
+from .store import _SECRET, KINDS, Store, _files, _note, clean, name
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_NOTES = 10_000
+MAX_ISSUES = 50
+_SOURCE_INDEX = (
+    "CREATE INDEX IF NOT EXISTS transfer_source ON transfer_origins(source_project,source_id)"
+)
 FORMAT = "contextdock.notes.v1"
 _FIELDS = {"origin", "agent", "kind", "body", "files", "to_agent", "created_at"}
 # Also catch common local paths pasted into prose. Review text before sharing.
@@ -60,6 +65,14 @@ def _project(label: str) -> str:
     return label
 
 
+class _UnsafeNote(ValueError):
+    """Only shareability failures may be skipped. Malformed notes abort the operation."""
+
+    def __init__(self, reason: str):
+        self.reason = reason
+        super().__init__(reason.replace("_", " "))
+
+
 def _validate(note: dict) -> None:
     if not isinstance(note, dict) or note.keys() != _FIELDS:
         raise ValueError("Invalid note fields")
@@ -75,17 +88,30 @@ def _validate(note: dict) -> None:
     if target is not None and name(target) != target:
         raise ValueError("Invalid note recipient")
     body = note["body"]
-    if clean(body, "body", 4000) != body or _LOCAL_PATH.search(body):
-        raise ValueError("Invalid note text or local file path. Review before sharing.")
     paths = note["files"]
-    if _files(paths) != paths or any(
-        p.startswith(("~", "file:")) or "://" in p or not p.isprintable() for p in paths
-    ):
+    if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
         raise ValueError("Invalid project-relative file references")
+    if not isinstance(body, str) or not body:
+        raise ValueError("Invalid note text")
+    if _SECRET.search(body) or any(_SECRET.search(p) for p in paths):
+        raise _UnsafeNote("credential")
+    if clean(body, "body", 4000) != body:
+        raise ValueError("Invalid note text")
+    if len(paths) > 20 or any(not p.isprintable() or p != p.strip() for p in paths):
+        raise ValueError("Invalid project-relative file references")
+    # Old bundles can contain ./ segments, repeated separators and aliases.
+    # Normalize before computing the record digest, never before checking for
+    # credentials or traversals. _files rejects unsafe paths in either form.
+    try:
+        note["files"] = _files(paths)
+    except ValueError as exc:
+        raise _UnsafeNote("non_portable_reference") from exc
     stamp = clean(note["created_at"], "created_at", 40)
     canonical = datetime.fromisoformat(stamp).isoformat(timespec="milliseconds")
     if canonical != note["created_at"] or not stamp.endswith("+00:00"):
         raise ValueError("Invalid UTC timestamp")
+    if _LOCAL_PATH.search(body):
+        raise _UnsafeNote("local_file_path")
 
 
 def _encode(data: dict) -> bytes:
@@ -94,20 +120,41 @@ def _encode(data: dict) -> bytes:
     )
 
 
-def export_bundle(store: Store, path: Path) -> dict:
-    """Export a coherent snapshot. Task transitions are already present in the journal."""
+def export_bundle(
+    store: Store, path: Path, *, dry_run: bool = False, skip_unsafe: bool = False
+) -> dict:
+    """Preview or export one snapshot. Omit flagged notes only on explicit request.
+
+    Preview counts and digest describe the portable subset. No note data is
+    printed, including when a credential is detected. A normal export still
+    refuses to create any file if it encounters a flagged entry.
+    """
     project = _project(store.project)
     data = {"format": FORMAT, "project": project, "notes": []}
-    size = 0
+    size = flagged = 0
+    issues = []
     with store._transaction() as db:
-        cursor = db.execute("SELECT * FROM notes ORDER BY id LIMIT ?", (MAX_NOTES + 1,))
+        # Apply the limit after filtering. A SQL LIMIT could silently truncate
+        # the snapshot if an unsafe note appeared before its last safe entry.
+        cursor = db.execute("SELECT * FROM notes ORDER BY id")
         while rows := cursor.fetchmany(100):
             batch = [_note(row) for row in rows]
             annotate_origins(db, batch)
             for note in batch:
                 local_id = note.pop("id")
                 note.setdefault("origin", {"project": project, "id": local_id})
-                _validate(note)
+                try:
+                    _validate(note)
+                except _UnsafeNote as error:
+                    if not (dry_run or skip_unsafe):
+                        raise ValueError(
+                            f"Cannot export note #{local_id} ({error}). "
+                            "Review with --dry-run or omit flagged notes with --skip-unsafe."
+                        ) from None
+                    flagged += 1
+                    if len(issues) < MAX_ISSUES:
+                        issues.append({"id": local_id, "reason": error.reason})
+                    continue
                 size += len(_encode(note))
                 if size > MAX_BYTES or len(data["notes"]) >= MAX_NOTES:
                     raise ValueError("Journal exceeds the bundle size or note limit")
@@ -115,6 +162,22 @@ def export_bundle(store: Store, path: Path) -> dict:
     encoded = _encode(data) + b"\n"
     if len(encoded) > MAX_BYTES:
         raise ValueError("Bundle too large")
+    result = {"project": project, "notes": len(data["notes"]), "bytes": len(encoded)}
+    if dry_run or skip_unsafe:
+        result.update(
+            dry_run=dry_run,
+            blocked=bool(flagged and not skip_unsafe),
+            scanned=len(data["notes"]) + flagged,
+            flagged=flagged,
+            skipped=flagged if skip_unsafe else 0,
+            issues=issues,
+            issues_truncated=len(issues) < flagged,
+            kinds=dict(Counter(n["kind"] for n in data["notes"])),
+            sha256=hashlib.sha256(encoded).hexdigest(),
+        )
+    if dry_run:
+        return result
+
     # Hard-link the completed file. Unlike replace(), this cannot overwrite an
     # existing file even if another writer publishes the same destination first.
     temp = None
@@ -128,7 +191,7 @@ def export_bundle(store: Store, path: Path) -> dict:
     finally:
         if temp is not None:
             temp.unlink(missing_ok=True)
-    return {"project": project, "notes": len(data["notes"]), "bytes": len(encoded)}
+    return result
 
 
 def _unique_pairs(pairs: list) -> dict:
@@ -169,9 +232,23 @@ def _exists(db, project, note, digest, has_origins):
         and db.execute("SELECT 1 FROM transfer_origins WHERE digest=?", (digest,)).fetchone()
     ):
         return True
+    origin = note["origin"]
+    if has_origins and note["files"]:
+        # v0.2 hashed the literal spellings of relative paths. Its stored digest
+        # can differ even when the canonical note is identical. Never trust a
+        # matching project name and ID alone, or rewrite old hashes on a preview.
+        matches = db.execute(
+            "SELECT n.* FROM transfer_origins o JOIN notes n ON n.id=o.local_id "
+            "WHERE o.source_project=? AND o.source_id=?",
+            (origin["project"], origin["id"]),
+        )
+        for row in matches:
+            prior = _note(row)
+            prior.pop("id")
+            if {**prior, "origin": origin} == note:
+                return True
     # A note may have been exported from here and brought back via a different
     # project. Compare the original content, since names and IDs can collide.
-    origin = note["origin"]
     if origin["project"] != project:
         return False
     row = db.execute("SELECT * FROM notes WHERE id=?", (origin["id"],)).fetchone()
@@ -191,6 +268,8 @@ def import_bundle(store: Store, path: Path, *, dry_run: bool = False) -> dict:
     seen = set()
     with store._transaction(write=not dry_run) as db:
         has_origins = _has_origins(db)
+        if has_origins and not dry_run:
+            db.execute(_SOURCE_INDEX)
         for note in data["notes"]:
             digest = hashlib.sha256(_encode(note)).digest()
             if digest in seen or _exists(db, store.project, note, digest, has_origins):
@@ -205,6 +284,7 @@ def import_bundle(store: Store, path: Path, *, dry_run: bool = False) -> dict:
                     "local_id INTEGER PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,"
                     "source_project TEXT NOT NULL,source_id INTEGER NOT NULL,digest BLOB UNIQUE NOT NULL)"
                 )
+                db.execute(_SOURCE_INDEX)
                 has_origins = True
             new_id = db.execute(
                 "INSERT INTO notes(agent,kind,body,files,to_agent,created_at) VALUES(?,?,?,?,?,?)",
