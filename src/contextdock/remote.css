@@ -1,0 +1,94 @@
+/* Pairing and task controls are only loaded by the private remote dashboard. */
+#pair-notice:has(#pair-form) {margin:clamp(16px,7vh,75px) auto 28px}
+#pair-form h1 {font-size:23px;margin:0 0 6px}
+#pair-form label {color:var(--muted)}
+#pair-code {
+  display:block; width:100%; min-width:0; margin:18px auto 12px; height:56px;
+  background:var(--bg); font:600 23px var(--mono); letter-spacing:.25em;
+  padding-left:.25em; text-align:center;
+}
+#pair-code::placeholder {color:var(--muted);opacity:.5}
+#pair-submit {min-height:46px;width:100%;font-size:15px}
+.pair-guide {border-top:1px solid var(--line);margin-top:22px;padding-top:18px}
+#pair-notice .pair-guide p {color:var(--muted);font-size:13px;margin:9px 0 0}
+.pair-guide b {color:var(--ink);margin-right:8px}
+#pair-error,#assign-error,#dispatch-error,#assign-dialog .decision {
+  padding:10px 12px; margin:10px 0; border-radius:9px; overflow-wrap:anywhere;
+}
+#remote-tools:not(:empty) {margin-top:12px}
+#remote-tools button {min-height:44px}
+.remote-alerts {padding:5px 13px}
+.push-row {gap:8px}
+.push-row strong {font-size:13px;flex:1}
+#push-test {padding-inline:3px}
+#push-toggle {font-size:13px;border:0;padding:0 1px 0 6px;background:none;color:var(--focus)}
+#push-toggle::after {
+  content:"";width:38px;height:23px;border-radius:20px;
+  background:radial-gradient(circle at 12px center,white 8px,transparent 9px),#86928f;
+}
+#push-toggle[aria-pressed=true]::after {
+  background:radial-gradient(circle at 26px center,white 8px,transparent 9px),#158066;
+}
+#push-status {padding:0 0 6px;font-size:13px}
+#push-status.blocker {padding:8px;border-radius:7px;margin:0 0 6px}
+#remote-agents:not(:empty) {
+  display:flex;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;
+  margin-top:9px;padding-bottom:2px;scrollbar-width:thin;
+}
+.remote-agent {
+  display:flex;min-width:0;flex:0 0 auto;max-width:92%;background:var(--paper);align-items:stretch;
+  border:1px solid var(--line);border-radius:11px;scroll-snap-align:start;
+}
+.remote-agent:has([aria-pressed=true]) {border-color:var(--focus)}
+.remote-agent button {background:none;border:0;font-size:13px}
+.remote-agent button:focus-visible {outline-offset:-3px}
+.remote-agent button:hover,.agent-filter[aria-pressed=true] {background:var(--surface)}
+.agent-filter {
+  flex-direction:column;align-items:flex-start;gap:3px;padding:8px 11px;text-align:start;
+  flex:1;min-width:0;overflow:hidden;
+}
+.agent-filter .row {gap:7px;max-width:100%}
+.agent-filter bdi {font-size:14px;max-width:210px;overflow:hidden;text-overflow:ellipsis}
+.agent-filter .pill {flex:none;font-size:11px;padding:1px 6px}
+.agent-filter small {font-size:12px;font-weight:450;white-space:normal;overflow-wrap:anywhere}
+.remote-agent .agent-send {color:var(--focus);border-left:1px solid var(--line);border-radius:0 11px 11px 0;padding-inline:11px;flex:none}
+.agent-send svg {width:14px}
+.phone-actions [data-action=dispatch] {flex-basis:100%;white-space:normal;overflow-wrap:anywhere;padding-block:6px}
+.remote-queued {margin-top:10px}
+#assign-dialog,#dispatch-dialog,#result-dialog {
+  width:min(440px,93vw);max-height:92vh;max-height:92dvh;overflow:auto;overflow-wrap:anywhere;
+  padding:19px;overscroll-behavior:contain;
+}
+#remote-tools dialog h2 {font-size:18px;margin:0 0 8px}
+#remote-tools dialog small {display:block;font-size:13px}
+#remote-tools dialog .row {margin-top:18px;justify-content:flex-end}
+#remote-tools dialog label {display:block;font-weight:600;margin:16px 0 5px}
+#remote-tools dialog button {font-size:14px}
+#assign-to {min-height:46px;width:100%;padding:0 11px;font-size:16px;margin-bottom:8px;background:var(--bg)}
+.dispatch-review {
+  white-space:pre-wrap;background:var(--bg);padding:11px 13px;border-radius:10px;margin:12px 0;
+  max-height:34vh;max-height:34dvh;overflow:auto;
+}
+.dispatch-review code {display:block;margin-top:5px}
+.dispatch-review small {margin-top:10px}
+.dispatch-review p {margin-top:5px}
+@media (max-width:560px) {
+  #pair-notice {padding:18px}
+  .remote-agent {max-width:91%}
+  #remote-tools dialog button {flex:1}
+  #assign-dialog,#dispatch-dialog,#result-dialog {
+    width:100%;margin:auto 0 0;max-width:none;border-radius:18px 18px 0 0;
+    padding:17px 17px max(17px,env(safe-area-inset-bottom));
+  }
+  #remote-tools:not(:empty) + #alert[hidden] + .filters {margin-top:10px}
+}
+#pair-form h1 + .pair-guide {margin:14px 0;padding:12px 14px;background:var(--surface);border:0;border-radius:10px}
+#pair-form h1 + .pair-guide p:last-child {display:none}
+#dispatch-engine {margin-bottom:9px}
+
+#result-dialog > .result-body {
+  white-space:pre-wrap;max-height:58vh;max-height:58dvh;overflow:auto;line-height:1.75;
+  margin:12px 0 16px;
+}
+#result-dialog > .result-body > p {margin-top:10px}
+#result-dialog button {flex:1;min-width:0}

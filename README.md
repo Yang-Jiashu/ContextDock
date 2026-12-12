@@ -1,16 +1,16 @@
 # ContextDock
 
-**Leave a task in Codex, pick it up in Claude Code and check the result on your phone.**
+**Run Codex and Claude Code on your computer. Assign tasks, review results and get completion alerts on your phone.**
 
-ContextDock connects local coding agents to one project journal and task list through MCP or the command line. Record decisions, hand off work and check whether someone has already claimed the files you plan to edit. No account, model key or hosted database is required.
+ContextDock connects coding agents to one project journal and task list over MCP or the command line. The journal lives on your computer. Keep it awake and online to use the same project in your phone browser.
 
-[中文说明](README.zh-CN.md) · [Use your phone](#use-your-phone) · [What's new in 0.4.0](CHANGELOG.md) · [Interactive example](docs/index.html) · [Standalone builds](packaging/README.md) · [Apache 2.0](LICENSE)
+[中文说明](README.zh-CN.md) · [Use your phone](#use-your-phone) · [Setup and troubleshooting](docs/remote.md) · [What's new in 0.5.0](CHANGELOG.md) · [Interactive example](docs/index.html) · [Apache 2.0](LICENSE)
 
 ![Example handoff between three agents in the local dashboard](docs/dashboard.png)
 
 ## Try it in a temporary project
 
-With Python 3.11+ and [uv](https://docs.astral.sh/uv/), run these commands from the extracted source directory.
+On Windows, macOS or Linux with Python 3.11+ and [uv](https://docs.astral.sh/uv/), run these commands from the extracted source directory.
 
 ```sh
 uv tool install .
@@ -19,11 +19,35 @@ contextdock demo
 
 Two MCP clients simulate a handoff, claim and completion using separate server processes. Add `--board` to view the result at the printed local address. No model is called. For a browser-only walkthrough, open `docs/index.html` from the source download.
 
-You can also run `python -m pip install .` in a virtual environment or use a [standalone executable](packaging/README.md). Keep the executable or Python environment in place. Project configurations store absolute paths.
+To upgrade an existing uv install, stop running clients, run `uv tool install --force .` from the new source directory, check `contextdock --version` and restart the clients. If PowerShell cannot find ContextDock, run `uv tool update-shell` and reopen the terminal. See [installation options](docs/remote.md) for virtual environments, wheels and [standalone builds](packaging/README.md).
 
 ## Use your phone
 
-The computer runs ContextDock and the coding agents. Your phone opens the same project journal in a browser, with no app or cloud account. Keep the computer awake and the command running.
+**Your phone can use cellular data or a different Wi-Fi network.** The computer serves the project through a private Tailscale network. For a short session at home, see [Pair on the same Wi-Fi](#pair-on-the-same-wi-fi).
+
+1. [Install Tailscale](https://tailscale.com/download) on both devices, sign in to the same tailnet and stay connected. Enable MagicDNS and HTTPS certificates in [DNS settings](https://login.tailscale.com/admin/dns). Issuing a certificate puts the computer's DNS name in public certificate logs.
+2. **Start the dashboard and two text workers with one command.** Install and sign in to Codex CLI and Claude Code on the computer first. Run this in the working project directory and keep the terminal open.
+
+   ```sh
+   contextdock remote --edit --worker codex --worker claude
+   ```
+
+   Omit either `--worker` pair to use just one model. For task management alone, run `contextdock remote --edit`. For read-only access and notifications, run `contextdock remote`. Stopping the service stops the workers it started.
+
+3. Scan the URL in the terminal. **iPhone** alerts require iOS 16.4 or newer. In Safari, tap **Share → Add to Home Screen**, then open the icon before pairing. **Android** users can open the URL in Chrome or install the web app first.
+4. Within ten minutes of startup, enter a different 10-digit code from the terminal on each phone. Tap **Pair this device**. Under **Task completion alerts**, tap **Enable**, grant permission and tap **Test** to check delivery.
+
+**Manage agents** · Tap an agent card to filter activity. Tap **Handoff** to send a message with an optional follow-up task. In **Tasks**, use **Assign** or **Reassign** on open work. All phones with edit access share the `phone` label. Pair only trusted devices. Cookies are shared across HTTPS ports on the same hostname, so keep untrusted services off that hostname.
+
+**Hand off a result** · Open a completion alert, tap **Hand off result**, review the draft and select the next agent. Sending the handoff does not start a model call.
+
+**Request a model response** · Assignment only changes the intended recipient. With the workers above running, assign an open task to `codex` marked **Worker active**. Tap **Run with codex**, review the payload and tap **Confirm dispatch**. Model usage may incur fees. The worker cannot control an open IDE or edit code. [Set up multiple workers and review data sharing](docs/remote.md#use-two-workers).
+
+**Alerts and expiry** · Once enabled, Web Push can deliver task IDs and completion status even when the page is closed. Delivery depends on OS permissions and the push service. The default session allows two devices and lasts 24 hours from startup. After a server restart, pair again and re-enable alerts.
+
+## Pair on the same Wi-Fi
+
+For a short local session, skip Tailscale and use `phone`. Reassignment, worker dispatch and push alerts require `remote`.
 
 1. Connect both devices to the **same trusted private Wi-Fi**. The default HTTP connection sends credentials and project data in plaintext. Avoid public networks and port forwarding.
 2. On the computer, open the project directory and run `contextdock phone` for read-only access.

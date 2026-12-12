@@ -1,16 +1,16 @@
 # ContextDock
 
-**在 Codex 里留下任务，在 Claude Code 里接手，拿起手机就能查看结果。**
+**在电脑上运行 Codex 和 Claude Code，出门用手机分配任务、查看结果、接收完成通知。**
 
-ContextDock 让同一台电脑上的编程 Agent 通过 MCP 或命令行共用项目记录和任务列表。换工具时可以带走分支信息、测试结果、待办事项和关键决策。开始改代码前，还能查到谁已经认领了同一个文件。
+ContextDock 让多个 Agent 通过 MCP 或命令行共用项目记录和任务列表。记录保存在电脑上。手机通过浏览器操作同一个项目，电脑需要保持唤醒和联网。
 
-[English](README.md) · [手机扫码连接](#手机扫码连接) · [0.4.0 更新记录](CHANGELOG.md) · [浏览器交互演示](docs/index.html) · [独立安装包构建指南](packaging/README.md) · [Apache 2.0](LICENSE)
+[English](README.md) · [手机远程管理](#手机远程管理) · [详细设置与排障](docs/remote.zh-CN.md) · [0.5.0 更新记录](CHANGELOG.md) · [交互演示](docs/index.html) · [Apache 2.0](LICENSE)
 
 ![ContextDock 本地面板中的协作示例](docs/dashboard-zh.png)
 
 ## 一分钟试用
 
-准备 Python 3.11 及以上版本和 [uv](https://docs.astral.sh/uv/)，在解压后的源码目录执行以下命令。
+在 Windows、macOS 或 Linux 电脑上准备 Python 3.11 及以上版本和 [uv](https://docs.astral.sh/uv/)，在解压后的源码目录执行以下命令。
 
 ```bash
 uv tool install .
@@ -19,11 +19,35 @@ contextdock --lang zh demo
 
 演示会在临时项目中启动两个独立的 MCP 服务进程，用模拟任务演示交接、领取和完成。加上 `--board` 后，可以打开终端打印的本机地址查看结果。全程无需调用模型。只想先看效果，也可以直接打开源码包里的 `docs/index.html`。
 
-其他安装方式包括在虚拟环境中执行 `python -m pip install .`、安装 `contextdock-0.4.0-py3-none-any.whl` 或使用[独立可执行文件](packaging/README.md)。配置会记录本机绝对路径，请保留安装环境。安装完成后 ContextDock 可离线运行，无需注册账号或填写模型密钥。
+从旧版升级时，先停止运行中的客户端，在新源码目录执行 `uv tool install --force .`，用 `contextdock --version` 确认版本，再重启客户端。Windows PowerShell 找不到命令时，运行 `uv tool update-shell` 后重开终端。使用虚拟环境、wheel 或[独立可执行文件](packaging/README.md)请参阅[安装说明](docs/remote.zh-CN.md)。
 
-## 手机扫码连接
+## 手机远程管理
 
-电脑运行 ContextDock 和编程 Agent，手机用浏览器打开同一份项目记录，无需安装 App 或注册云账号。使用期间请保持电脑唤醒，终端命令持续运行。
+**手机用 4G、5G 或其他 Wi-Fi 都可以。** 电脑端运行服务，手机通过 Tailscale 私网访问。只想在家里临时查看，可跳到[同一 Wi-Fi 扫码连接](#同一-wi-fi-扫码连接)。
+
+1. 在电脑和手机上[安装 Tailscale](https://tailscale.com/download)，登录同一个私有网络并保持连接。在[管理页的 DNS 设置](https://login.tailscale.com/admin/dns)中开启 MagicDNS 和 HTTPS 证书。申请证书会将电脑域名写入公开证书日志。
+2. **一条命令启动远程面板和两个文本执行器**。先在电脑上安装并登录 Codex CLI 和 Claude Code，再进入实际项目目录运行以下命令，保持终端开启。
+
+   ```bash
+   contextdock --lang zh remote --edit --worker codex --worker claude
+   ```
+
+   只用一个模型时删掉另一组 `--worker` 参数。只管理任务用 `contextdock --lang zh remote --edit`，只查看和接收通知用 `contextdock --lang zh remote`。关闭服务会停止随它启动的执行器。
+
+3. 手机扫描终端里的网址二维码。**iPhone** 要接收通知，请使用 iOS 16.4 或更高版本，在 Safari 点「分享」→「添加到主屏幕」，从主屏幕图标打开后再配对。**安卓**用 Chrome 打开，也可先安装到主屏幕。
+4. 启动后 10 分钟内输入电脑显示的 10 位一次性码，点「配对这台设备」。每台手机用不同的码。点「任务完成提醒」旁的「开启」，允许通知后点「测试」，确认手机收到通知。
+
+**管理多个 Agent** · 点 Agent 卡片筛选进度，点「交接」发送消息并填写后续任务标题。在「协作任务」中可对待领取的工作点「指派」或「改派」。所有可编辑手机都使用同一个 `phone` 身份，请只配对可信设备。浏览器 Cookie 在同一主机名的 HTTPS 端口之间共享，请勿在这个主机名下运行不可信服务。
+
+**接力复核** · 在完成通知打开的结果窗口中点「交接结果」，核对草稿并选择下一个 Agent。发送交接后，仍需单独确认才会调用模型。
+
+**让模型回答** · 指派只更新任务接收人。用上面的命令启动后，把待领取任务指派给显示「执行器在线」的 `codex`，点「交给 codex 执行」，检查将发送的内容，再点「确认派发」。模型调用可能计费。执行器不会接管 IDE 或修改代码。[多执行器与数据范围](docs/remote.zh-CN.md#让两个执行器分工)
+
+**通知与时效** · 订阅后，任务正式完成才触发 Web Push。关闭网页后也可收到提醒，实际送达取决于系统权限和推送服务。通知仅显示任务编号及完成状态。默认可配对两台设备，服务从启动起有效 24 小时。重启服务后需要重新配对并开启通知。
+
+## 同一 Wi-Fi 扫码连接
+
+这是短时局域网模式，无需 Tailscale。任务改派、执行器派发和完成推送请使用上面的 `remote` 模式。
 
 1. 让手机和电脑连上**同一个可信的私人 Wi-Fi**。默认 HTTP 会明文传输访问凭据和项目内容。请避开公共网络，不要把端口映射到公网。
 2. 在电脑上进入项目目录，运行 `contextdock --lang zh phone`，默认只读。

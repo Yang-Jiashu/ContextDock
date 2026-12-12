@@ -18,7 +18,7 @@ def parser() -> argparse.ArgumentParser:
     )
     root.add_argument("--version", action="version", version=f"ContextDock {__version__}")
     root.add_argument(
-        "--lang", choices=["en", "zh"], help="Language used for demo, brief and phone"
+        "--lang", choices=["en", "zh"], help="Language for demo, brief, phone and remote"
     )
     root.add_argument(
         "--project", type=Path, default=Path.cwd(), help="Project or checkout directory"
@@ -58,6 +58,44 @@ def parser() -> argparse.ArgumentParser:
     brief.add_argument("--max-chars", type=int, default=4000, help="Character budget (500..32000)")
     board = commands.add_parser("board", help="Serve a read-only local dashboard")
     board.add_argument("--port", type=int, default=8765, help="Use 0 for an available port")
+    remote = commands.add_parser(
+        "remote", help="Pair phones over private HTTPS with optional Web Push"
+    )
+    remote.add_argument(
+        "--edit",
+        action="store_true",
+        help="Allow handoffs, changes and explicit dispatch to live workers",
+    )
+    remote.add_argument(
+        "--worker",
+        action="append",
+        dest="workers",
+        metavar="ENGINE[=NAME]",
+        help="Start a text worker alongside the private server, e.g. codex or claude=reviewer (repeatable)",
+    )
+    remote.add_argument("--hours", type=int, default=24, help="Foreground duration (1..168 hours)")
+    remote.add_argument("--devices", type=int, default=2, help="One-use pairing codes (1..5)")
+    remote.add_argument("--https-port", type=int, default=8443, help="Private Tailscale Serve port")
+    remote.add_argument(
+        "--origin",
+        help="Dedicated trusted HTTPS reverse proxy instead of automatic Tailscale Serve",
+    )
+    remote.add_argument(
+        "--port", type=int, help="Loopback backend port (automatic, or 8766 for --origin)"
+    )
+    worker = commands.add_parser(
+        "worker", help="Wait for explicitly dispatched text tasks on this computer"
+    )
+    worker.add_argument("engine", choices=["codex", "claude"])
+    worker.add_argument("--name", help="Unique worker name, defaults to engine")
+    worker.add_argument("--interval", type=float, default=4, help="Seconds between checks (1..60)")
+    worker.add_argument(
+        "--timeout",
+        type=int,
+        default=600,
+        help="Time limit for one CLI invocation (1..86400 seconds)",
+    )
+    worker.add_argument("--once", action="store_true", help="Stop after one dispatched task")
     phone = commands.add_parser("phone", help="Pair a phone on a trusted private Wi-Fi network")
     phone.add_argument(
         "--edit", action="store_true", help="Allow handoffs and task actions as phone"
@@ -170,6 +208,39 @@ def run(args) -> dict | None:
             home=args.home,
         )
         return {**result, **resolved}
+    if args.command == "remote":
+        from .remote import serve_remote
+
+        serve_remote(
+            Store(args.project, "phone", home=args.home),
+            origin=args.origin,
+            port=args.port,
+            https_port=args.https_port,
+            edit=args.edit,
+            hours=args.hours,
+            devices=args.devices,
+            workers=args.workers,
+            lang=args.lang,
+        )
+        return None
+    if args.command == "worker":
+        from .language import language
+        from .worker import run_worker
+
+        worker = Store(args.project, args.name or args.engine, home=args.home)
+        print(
+            f"{worker.agent} · {args.engine} · "
+            + (
+                "等待已确认的文本任务。模型调用可能计费，按 Ctrl+C 停止。"
+                if language(args.lang) == "zh"
+                else "Waiting for confirmed text tasks. Model usage may be billed. Ctrl+C to stop."
+            ),
+            flush=True,
+        )
+        run_worker(
+            worker, args.engine, interval=args.interval, timeout=args.timeout, once=args.once
+        )
+        return None
     if args.command == "phone":
         from .phone import serve_phone
 

@@ -19,10 +19,25 @@ def check(binary: Path) -> None:
     assert checksum.strip() == f"{digest}  {binary.name}"
 
     archive = CArchiveReader(str(binary))
-    for name in ("dashboard.html", "phone-client.js", "phone.js", "phone.css"):
+    for name in (
+        "dashboard.html",
+        "phone-client.js",
+        "phone.js",
+        "phone.css",
+        "remote.css",
+        "remote-client.js",
+        "remote-ui.js",
+        "manifest.webmanifest",
+        "sw.js",
+        "icon-192.png",
+        "icon-512.png",
+    ):
         asset = next(k for k in archive.toc if k.replace("\\", "/") == f"contextdock/{name}")
         source = Path(__file__).resolve().parents[1] / "src/contextdock" / name
         assert archive.extract(asset) == source.read_bytes()
+
+    remote = Path(__file__).resolve().parents[1] / "examples/check_remote_cli.py"
+    subprocess.run([sys.executable, str(remote), str(binary)], check=True, timeout=100)
 
     with tempfile.TemporaryDirectory() as work:
         project = Path(work) / "中文 project"
@@ -36,6 +51,8 @@ def check(binary: Path) -> None:
                 [str(binary), *args], cwd=project, env=env, encoding="utf-8", timeout=90
             )
 
+        assert "--worker" in run("remote", "--help")
+        assert "codex" in run("worker", "--help")
         licenses = run("--licenses")
         assert licenses == binary.with_name("LICENSES.txt").read_text(encoding="utf-8")
         for marker in ("ContextDock LICENSE", "Python 3.", "mcp 1.", "Bootloader Exception"):

@@ -220,16 +220,7 @@ class PhoneRequest(BaseHTTPRequestHandler):
             return self._respond(401, {"error": "Pair again"})
         self._respond(200, {**state, "phone": server.settings}, tag=f'"{state["revision"]}"')
 
-    def do_POST(self):
-        server = self.server
-        if not self._same_site(post=True):
-            return self._respond(403, {"error": "Invalid origin"})
-        pair = self.path == "/api/pair"
-        if self.path not in ("/api/pair", "/api/disconnect", "/api/handoff", "/api/task"):
-            return self._respond(404, {"error": "Unknown endpoint"})
-        token = server.code if pair else server.session
-        if server.finished() or not _authorized(self.headers, token):
-            return self._respond(401, {"error": "Pair again"})
+    def _read_json(self):
         if (
             self.headers.get_content_type() != "application/json"
             or len(self.headers.get_all("Content-Type", [])) != 1
@@ -257,6 +248,21 @@ class PhoneRequest(BaseHTTPRequestHandler):
             json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
         except (ValueError, RecursionError):
             return self._respond(400, {"error": "Invalid JSON object"})
+        return data
+
+    def do_POST(self):
+        server = self.server
+        if not self._same_site(post=True):
+            return self._respond(403, {"error": "Invalid origin"})
+        pair = self.path == "/api/pair"
+        if self.path not in ("/api/pair", "/api/disconnect", "/api/handoff", "/api/task"):
+            return self._respond(404, {"error": "Unknown endpoint"})
+        token = server.code if pair else server.session
+        if server.finished() or not _authorized(self.headers, token):
+            return self._respond(401, {"error": "Pair again"})
+        data = self._read_json()
+        if data is None:
+            return
         # Recheck credentials after receiving the body. Concurrent scans can
         # only exchange a pairing code once, even on a threaded HTTP server.
         with server.lock:

@@ -1,0 +1,501 @@
+"""Private HTTPS remote control. All listeners stay on loopback behind the proxy."""
+
+import hashlib
+import json
+import os
+import re
+import secrets
+import sqlite3
+import ssl
+import threading
+import time
+from datetime import UTC, datetime, timedelta
+from http.cookies import CookieError, SimpleCookie
+from http.server import ThreadingHTTPServer
+from importlib.resources import files
+from urllib.parse import urlsplit
+
+from .notifications import Notifications
+from .phone import PhoneRequest, _write
+from .store import Store
+from .webpush import PushSender
+
+_COOKIE = "__Host-contextdock"
+_PUBLIC = {
+    "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
+    "/sw.js": ("sw.js", "text/javascript"),
+    "/icon-192.png": ("icon-192.png", "image/png"),
+    "/icon-512.png": ("icon-512.png", "image/png"),
+}
+_ROUTES = {
+    "/api/pair",
+    "/api/disconnect",
+    "/api/handoff",
+    "/api/task",
+    "/api/assign",
+    "/api/dispatch",
+    "/api/preview",
+    "/api/result",
+    "/api/push/subscribe",
+    "/api/push/unsubscribe",
+    "/api/push/test",
+}
+
+
+def _document():
+    def read(name):
+        return files("contextdock").joinpath(name).read_text(encoding="utf-8")
+
+    return (
+        read("dashboard.html")
+        .replace("/* PHONE_STYLES */", read("phone.css") + "\n" + read("remote.css"))
+        .replace(
+            "/* PHONE_SCRIPT */",
+            "\n".join(
+                read(n) for n in ("phone-client.js", "remote-client.js", "phone.js", "remote-ui.js")
+            ),
+        )
+        .replace('<html lang="zh-CN">', '<html lang="zh-CN" data-phone data-remote>', 1)
+        .replace(
+            "<head>",
+            """<head>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="theme-color" content="#192d29">
+<meta name="apple-mobile-web-app-capable" content="yes">""",
+            1,
+        )
+        .encode("utf-8")
+    )
+
+
+def https_origin(value):
+    parsed = urlsplit(value)
+    if not (
+        parsed.scheme == "https"
+        and parsed.hostname
+        and not parsed.username
+        and not parsed.password
+        and re.fullmatch(r"[a-z0-9.-]+", parsed.hostname)
+        and parsed.port != 0
+    ):
+        raise ValueError("Expected a dedicated HTTPS origin without a path")
+    canonical = "https://" + parsed.hostname
+    if parsed.port and parsed.port != 443:
+        canonical += f":{parsed.port}"
+    if value not in (canonical, canonical + "/"):
+        raise ValueError("Use a canonical HTTPS origin without credentials, path or query")
+    return canonical
+
+
+class RemoteServer(ThreadingHTTPServer):
+    """Sessions and Web Push private keys live only in this process."""
+
+    allow_reuse_address = False
+    tls = None  # TLS is terminated by the local private HTTPS proxy.
+
+    def __init__(self, store, origin, port, edit, hours, devices, sender):
+        if store.agent != "phone":
+            raise ValueError("Remote access requires the dedicated phone agent")
+        if type(port) is not int or not 0 <= port <= 65535:
+            raise ValueError("Use a local port in 0..65535")
+        if type(hours) is not int or not 1 <= hours <= 168:
+            raise ValueError("Use a duration in 1..168 hours")
+        if type(devices) is not int or not 1 <= devices <= 5:
+            raise ValueError("Use 1..5 device slots")
+        self.store = store
+        self.lock = threading.RLock()
+        self.document = _document()
+        self.public = {
+            k: (files("contextdock").joinpath(f).read_bytes(), mime)
+            for k, (f, mime) in _PUBLIC.items()
+        }
+        self.origin = https_origin(origin) if origin else ""
+        self.authority = self.origin.removeprefix("https://")
+        self.edit = edit
+        self.nonce = secrets.token_urlsafe(24)
+        self.sessions = {}
+        self.codes = []
+        while len(self.codes) < devices:
+            candidate = f"{secrets.randbelow(10**10):010d}"
+            if candidate not in self.codes:
+                self.codes.append(candidate)
+        self.failures = []
+        self.pair_until = time.monotonic() + 600
+        self.deadline = time.monotonic() + hours * 3600
+        self.expiry = (datetime.now(UTC) + timedelta(hours=hours)).isoformat(
+            timespec="milliseconds"
+        )
+        self.sender = sender or PushSender("https://github.com/Yang-Jiashu")
+        self.notifications = Notifications(store, self.sender)
+        super().__init__(("127.0.0.1", port), RemoteRequest)
+        self.notifications.start()
+
+    def attach(self, origin):
+        if self.origin:
+            raise ValueError("Already attached")
+        self.origin = https_origin(origin)
+        self.authority = self.origin.removeprefix("https://")
+
+    def finished(self):
+        with self.lock:
+            now = time.monotonic()
+            return now >= self.deadline or (
+                not self.sessions and (not self.codes or now >= self.pair_until)
+            )
+
+    def issue(self, code):
+        now = time.monotonic()
+        self.failures = [t for t in self.failures if now - t < 60]
+        if len(self.failures) >= 8:
+            return 429, None
+        if now >= self.pair_until or now >= self.deadline:
+            return 410, None
+        if not (
+            isinstance(code, str)
+            and re.fullmatch("[0-9]{10}", code)
+            and any(secrets.compare_digest(code, c) for c in self.codes)
+        ):
+            self.failures.append(now)
+            return 401, None
+        self.codes.remove(code)
+        token = secrets.token_urlsafe(32)
+        self.sessions[_digest(token)] = secrets.token_hex(16)
+        return 200, token
+
+    def forget(self, digest):
+        device = self.sessions.get(digest)
+        if device:
+            # Leave revocation retryable when SQLite is temporarily busy.
+            self.store.revoke_dispatches(device)
+            self.notifications.unsubscribe(device)
+            del self.sessions[digest]
+
+    def server_close(self):
+        super().server_close()
+        try:
+            with self.lock:
+                self.deadline = 0
+                self.codes.clear()
+                for digest in list(self.sessions):
+                    self.forget(digest)
+        finally:
+            self.notifications.stop()
+
+
+def _digest(token):
+    return hashlib.sha256(token.encode("ascii")).digest()
+
+
+class RemoteRequest(PhoneRequest):
+    server: RemoteServer
+
+    def _same_site(self, post=False):
+        if not self.server.origin or not super()._same_site(post):
+            return False
+        for key, value in (
+            ("X-Forwarded-Proto", "https"),
+            ("X-Forwarded-Host", self.server.authority),
+        ):
+            if key in self.headers and self.headers.get_all(key) != [value]:
+                return False
+        return True
+
+    @property
+    def _cookie(self):
+        # Cookies are shared across ports. Keep independent project sessions on
+        # separate HTTPS ports from overwriting one another on the same host.
+        return _COOKIE + "-" + str(urlsplit(self.server.origin).port or 443)
+
+    def _credential(self):
+        raw = self.headers.get_all("Cookie", [])
+        if len(raw) != 1 or raw[0].count(self._cookie + "=") != 1:
+            return None
+        try:
+            jar = SimpleCookie(raw[0])
+            if self._cookie in jar and re.fullmatch("[A-Za-z0-9_-]{43}", jar[self._cookie].value):
+                return _digest(jar[self._cookie].value)
+        except CookieError:
+            pass
+        return None
+
+    def _respond(self, status, data, *, mime="application/json", cookie=None, tag=None):
+        body = data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", mime)
+        if status != 304:
+            self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; "
+            "img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self'; "
+            "base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+        )
+        if tag:
+            self.send_header("ETag", tag)
+        if cookie is not None:
+            age = max(0, int(self.server.deadline - time.monotonic())) if cookie else 0
+            self.send_header(
+                "Set-Cookie",
+                f"{self._cookie}={cookie}; Path=/; Max-Age={age}; Secure; HttpOnly; SameSite=Strict",
+            )
+        self.end_headers()
+        if status != 304:
+            self.wfile.write(body)
+
+    def _session(self, digest):
+        if time.monotonic() < self.server.deadline:
+            return self.server.sessions.get(digest)
+        return None
+
+    def do_GET(self):
+        s = self.server
+        if not self._same_site():
+            return self._respond(403, {"error": "Invalid origin"})
+        if self.path == "/":
+            return self._respond(200, s.document, mime="text/html; charset=utf-8")
+        if self.path == "/health":
+            return self._respond(200, {"challenge": s.nonce})
+        if self.path in s.public:
+            data, mime = s.public[self.path]
+            return self._respond(200, data, mime=mime)
+        if self.path != "/api/board":
+            return self._respond(404, {"error": "Unknown endpoint"})
+        digest = self._credential()
+        device = self._session(digest)
+        if not device:
+            return self._respond(401, {"error": "Pair this browser"})
+        subscribed = s.notifications.subscribed(device)
+        try:
+
+            def tag(key):
+                return f'"{key}-{int(subscribed)}"'
+
+            if self.headers.get("If-None-Match") == tag(s.store.remote_tag()):
+                return self._respond(304, b"")
+            state = s.store.read(limit=300, board=True, remote=True)
+        except sqlite3.Error:
+            return self._respond(503, {"error": "Project temporarily unavailable"})
+        if not self._session(digest):
+            return self._respond(401, {"error": "Pair this browser"})
+        state["phone"] = {
+            "agent": "phone",
+            "edit": s.edit,
+            "expires_at": s.expiry,
+            "push_key": s.sender.public_key,
+            "subscribed": subscribed,
+        }
+        self._respond(200, state, tag=tag(state.pop("remote_tag")))
+
+    def do_POST(self):
+        s = self.server
+        if not self._same_site(post=True):
+            return self._respond(403, {"error": "Invalid origin"})
+        if self.path not in _ROUTES:
+            return self._respond(404, {"error": "Unknown endpoint"})
+        digest = self._credential()
+        if self.path != "/api/pair" and not self._session(digest):
+            return self._respond(401, {"error": "Pair this browser"})
+        data = self._read_json()
+        if data is None:
+            return
+        try:
+            with s.lock:
+                if self.path == "/api/pair":
+                    if set(data) != {"code"} or self._session(digest):
+                        return self._respond(400, {"error": "Expected a new pairing"})
+                    status, token = s.issue(data["code"])
+                    if not token:
+                        return self._respond(status, {"error": "Pairing unavailable"})
+                    return self._respond(200, {"paired": True}, cookie=token)
+                device = self._session(digest)
+                if not device:
+                    return self._respond(401, {"error": "Pair this browser"})
+                if self.path == "/api/disconnect" and not data:
+                    s.forget(digest)
+                    return self._respond(200, {"disconnected": True}, cookie="")
+                if self.path == "/api/push/subscribe" and set(data) == {"subscription", "lang"}:
+                    s.notifications.subscribe(device, data["subscription"], data["lang"])
+                    return self._respond(200, {"subscribed": True})
+                if self.path == "/api/push/unsubscribe" and not data:
+                    s.notifications.unsubscribe(device)
+                    return self._respond(200, {"subscribed": False})
+                if (
+                    self.path == "/api/result"
+                    and set(data) == {"task_id"}
+                    and type(data["task_id"]) is int
+                ):
+                    task = s.store.get("task", data["task_id"])["task"]
+                    if task["status"] != "done":
+                        raise ValueError("This task has no completed result")
+                    return self._respond(200, task)
+                if self.path != "/api/push/test" or data:
+                    if not s.edit:
+                        return self._respond(403, {"error": "Read-only session"})
+                    result = self._edit(data, device)
+                    return self._respond(200, result)
+            # Do not keep the session lock while waiting for a push provider.
+            status = s.notifications.test(device)
+            if status != "sent":
+                return self._respond(502, {"error": "Push service did not accept the test"})
+            return self._respond(200, {"status": "sent"})
+        except ValueError as exc:
+            self._respond(409, {"error": str(exc)})
+        except sqlite3.Error:
+            self._respond(503, {"error": "Project temporarily unavailable"})
+
+    def _edit(self, data, device):
+        store = self.server.store
+        keys = {"task_id", "revision"}
+        if self.path == "/api/preview" and set(data) == keys:
+            return store.preview_dispatch(**data)
+        if self.path == "/api/assign" and set(data) == keys | {"to_agent"}:
+            return store.route_task(**data)
+        if self.path == "/api/dispatch" and set(data) == keys | {"engine"}:
+            if data["engine"] not in ("codex", "claude"):
+                raise ValueError("Select the current worker engine")
+            return store.route_task(**data, device=device)
+        return _write(store, self.path, data)
+
+
+def make_remote_server(
+    store: Store,
+    origin: str | None = None,
+    port: int = 0,
+    *,
+    edit: bool = False,
+    hours: int = 24,
+    devices: int = 2,
+    sender=None,
+):
+    return RemoteServer(store, origin, port, edit, hours, devices, sender)
+
+
+def _check_route(server, alive, lang):
+    """Check that the HTTPS proxy actually reaches this process before pairing."""
+    import httpx
+
+    from .language import language
+
+    end = time.monotonic() + 35
+    ca = os.getenv("SSL_CERT_FILE")
+    verify = ssl.create_default_context(cafile=ca) if ca else True
+    with httpx.Client(timeout=3, verify=verify, trust_env=False, follow_redirects=False) as client:
+        while alive() and time.monotonic() < end:
+            try:
+                reply = client.get(server.origin + "/health")
+                if reply.status_code == 200 and reply.json() == {"challenge": server.nonce}:
+                    return
+            except (httpx.HTTPError, ValueError):
+                pass
+            time.sleep(1)
+    raise ValueError(
+        "电脑无法通过 HTTPS 访问自己的配对页面。请检查 Tailscale 的 MagicDNS、HTTPS 证书和 Serve 转发。"
+        if language(lang) == "zh"
+        else "The HTTPS check failed. Verify the computer's DNS, TLS certificate and proxy route."
+    )
+
+
+def _print_access(server, hours, lang):
+    from .language import language
+    from .pairing import _can_print, _terminal_qr
+
+    zh = language(lang) == "zh" and _can_print("手机远程配对")
+    codes = list(server.codes)
+    if zh:
+        mode = "允许编辑与派发" if server.edit else "只读"
+        print(f"ContextDock 远程连接 · {mode} · 最多 {hours} 小时")
+        print("保持电脑唤醒和此窗口运行，Ctrl+C 停止。用手机打开私网地址。")
+        print("iPhone 请先用 Safari 添加到主屏幕，从图标启动后再配对。安卓可用 Chrome。")
+        print("每台设备使用一个不同的配对码，10 分钟内有效。请勿分享配对码或终端截图。")
+    else:
+        mode = "edit and dispatch" if server.edit else "read only"
+        print(f"ContextDock remote | {mode} | up to {hours} h")
+        print("Keep this computer awake and the command running. Ctrl+C stops sharing.")
+        print(
+            "On iPhone add the page to the Home Screen, then pair from the icon. On Android use Chrome."
+        )
+        print(
+            "Use a different code per device within 10 minutes. Keep codes and screenshots private."
+        )
+    print(server.origin + "/", flush=True)
+    qr = _terminal_qr(server.origin + "/")
+    if qr:
+        print(qr)
+    for i, code in enumerate(codes, 1):
+        print(("设备" if zh else "Device") + f" {i}    {code[:5]} {code[5:]}", flush=True)
+    print(
+        "配对后开启完成通知并发送测试通知。"
+        if zh
+        else "Enable task notifications and send a test after pairing.",
+        flush=True,
+    )
+
+
+def serve_remote(
+    store,
+    *,
+    origin=None,
+    port=None,
+    https_port=8443,
+    edit=False,
+    hours=24,
+    devices=2,
+    lang=None,
+    workers=None,
+):
+    """Keep the loopback backend and the private proxy in the same foreground lifetime."""
+    from contextlib import nullcontext
+
+    from .language import language
+    from .tailnet import private_https
+
+    if workers and not edit:
+        raise ValueError("Use --edit to enable remote workers")
+
+    if origin is not None and (not origin or port == 0 or https_port != 8443):
+        raise ValueError("For --origin use a fixed local --port and omit --https-port")
+    if port is None:
+        port = 8766 if origin else 0
+    zh = language(lang) == "zh"
+    with make_remote_server(store, origin, port, edit=edit, hours=hours, devices=devices) as server:
+        if not origin:
+            print(
+                "正在检查 Tailscale 私网 HTTPS。证书的主机名会进入公开证书透明度日志。"
+                if zh
+                else "Checking private Tailscale HTTPS. The certificate hostname appears in public CT logs.",
+                flush=True,
+            )
+        proxy = (
+            nullcontext((server.origin, lambda: True))
+            if origin
+            else private_https(server.server_port, https_port, lang=lang)
+        )
+        with proxy as (external, alive):
+            if not origin:
+                server.attach(external)
+            thread = threading.Thread(target=server.serve_forever, args=(0.2,), daemon=True)
+            thread.start()
+            try:
+                _check_route(server, alive, lang)
+                from .worker import worker_group
+
+                with worker_group(store, workers or []) as running:
+                    _print_access(server, hours, lang)
+                    while not server.finished():
+                        if not alive() or not thread.is_alive() or not running():
+                            raise ValueError(
+                                "远程转发或执行器已停止，请检查后重新运行。"
+                                if zh
+                                else "Remote proxy or worker stopped. Check the computer and start a new session."
+                            )
+                        time.sleep(0.5)
+            except KeyboardInterrupt:
+                pass
+            finally:
+                server.shutdown()
+                thread.join()

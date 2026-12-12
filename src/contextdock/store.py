@@ -6,6 +6,7 @@ import os
 import re
 import sqlite3
 import subprocess
+import time
 import unicodedata
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -181,6 +182,10 @@ class Store:
                 "CREATE UNIQUE INDEX IF NOT EXISTS task_retries ON tasks(created_by,request_id)"
             )
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS task_handoffs ON tasks(handoff_id)")
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS dispatches (task_id INTEGER PRIMARY KEY REFERENCES tasks(id), "
+                "revision INTEGER NOT NULL, device TEXT NOT NULL, expires REAL NOT NULL)"
+            )
 
     @contextmanager
     def _transaction(self, *, write=False):
@@ -257,7 +262,14 @@ class Store:
         with self._transaction() as db:
             return db.execute("SELECT COALESCE(MAX(id),0) FROM notes").fetchone()[0]
 
-    def read(self, after: int | None = None, limit: int = 20, *, board: bool = False) -> dict:
+    def read(
+        self,
+        after: int | None = None,
+        limit: int = 20,
+        *,
+        board: bool = False,
+        remote: bool = False,
+    ) -> dict:
         incremental = after is not None
         if after is None:
             after = 0
@@ -288,6 +300,15 @@ class Store:
             from .transfer import annotate_origins
 
             annotate_origins(db, notes)
+            if remote:
+                from .worker import active_workers
+
+                workers = active_workers(db)
+                pending = self._pending(db)
+                result["agents"] = self._roster(db, workers)
+                for task in result["tasks"]:
+                    task["dispatched"] = task["id"] in pending
+                result["remote_tag"] = self._remote_tag(revision, workers, pending)
             if not incremental and not board:
                 # Look behind the latest page. A burst of general decisions must
                 # never crowd all earlier messages to this particular agent out.
@@ -547,30 +568,184 @@ class Store:
                 raise ValueError(f"Task #{task_id} not found")
             if expected_revision is not None and row["revision"] != expected_revision:
                 raise ValueError("Task changed. Refresh and check its latest state.")
-            paths = json.loads(row["files"])
-            if action == "claim":
-                if row["status"] != "open":
-                    raise ValueError(f"Task #{task_id} is {row['status']} by {row['owner']}")
-                collisions = self._conflicts(db, paths)
-                if collisions and not allow_overlap:
-                    first = collisions[0]
-                    raise ValueError(
-                        f"{first['files'][0]} overlaps task #{first['id']} claimed by {first['owner']}. "
-                        "Coordinate before setting allow_overlap=true."
-                    )
-                status, owner = "claimed", self.agent
+            return self._transition(db, row, action, summary, allow_overlap)
+
+    def _transition(self, db, row, action, summary=None, allow_overlap=False):
+        task_id = row["id"]
+        db.execute("DELETE FROM dispatches WHERE task_id=?", (task_id,))
+        paths = json.loads(row["files"])
+        if action == "claim":
+            if row["status"] != "open":
+                raise ValueError(f"Task #{task_id} is {row['status']} by {row['owner']}")
+            collisions = self._conflicts(db, paths)
+            if collisions and not allow_overlap:
+                first = collisions[0]
+                raise ValueError(
+                    f"{first['files'][0]} overlaps task #{first['id']} claimed by {first['owner']}. "
+                    "Coordinate before setting allow_overlap=true."
+                )
+            status, owner = "claimed", self.agent
+        else:
+            if row["status"] != "claimed" or row["owner"] != self.agent:
+                raise ValueError(
+                    "Only the current owner of a claimed task can release or finish it"
+                )
+            status, owner = ("done", self.agent) if action == "finish" else ("open", None)
+        body = f"Task #{task_id} {status} · {row['title']}"
+        if summary:
+            body += f"\n{summary}"
+        note = self._add(db, body, "progress", paths)
+        db.execute(
+            "UPDATE tasks SET status=?,owner=?,updated_at=?,summary=?,revision=? WHERE id=?",
+            (status, owner, note["created_at"], summary, note["id"], task_id),
+        )
+        return _task(db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone())
+
+    @staticmethod
+    def _pending(db):
+        rows = db.execute(
+            "SELECT d.task_id FROM dispatches d JOIN tasks t ON t.id=d.task_id "
+            "WHERE d.expires>? AND d.revision=t.revision AND t.status='open' ORDER BY d.task_id",
+            (time.time(),),
+        )
+        return [r[0] for r in rows]
+
+    @staticmethod
+    def _remote_tag(revision, workers, pending):
+        inputs = json.dumps([revision, sorted(workers), pending]).encode()
+        return hashlib.sha256(inputs).hexdigest()[:32]
+
+    def remote_tag(self):
+        from .worker import active_workers
+
+        with self._transaction() as db:
+            revision = db.execute("SELECT COALESCE(MAX(id),0) FROM notes").fetchone()[0]
+            return self._remote_tag(revision, active_workers(db), self._pending(db))
+
+    @staticmethod
+    def _roster(db, workers):
+        agents = {}
+
+        def entry(agent):
+            if agent not in agents:
+                agents[agent] = {
+                    "name": agent,
+                    "open": 0,
+                    "claimed": 0,
+                    "done": 0,
+                    "last_at": None,
+                    "worker": agent in workers,
+                }
+            return agents[agent]
+
+        for worker in workers:
+            entry(worker)
+        for agent, last in db.execute("SELECT agent, MAX(created_at) FROM notes GROUP BY agent"):
+            entry(agent)["last_at"] = last
+        for agent, status, count in db.execute(
+            "SELECT COALESCE(owner,to_agent), status, COUNT(*) FROM tasks "
+            "GROUP BY COALESCE(owner,to_agent), status"
+        ):
+            if agent:
+                entry(agent)[status] = count
+        return sorted(
+            agents.values(), key=lambda a: (not a["worker"], -a["claimed"], -a["open"], a["name"])
+        )
+
+    @staticmethod
+    def _open_task(db, task_id, revision):
+        if any(type(n) is not int or not 1 <= n < 2**63 for n in (task_id, revision)):
+            raise ValueError("Invalid task ID or revision")
+        row = db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+        if not row or row["status"] != "open" or row["revision"] != revision:
+            raise ValueError("Task changed. Refresh and check its latest state.")
+        return row
+
+    @staticmethod
+    def _dispatch_note(db, task):
+        if task["created_by"] != "phone" or not task["handoff_id"]:
+            return None
+        row = db.execute(
+            "SELECT * FROM notes WHERE id=? AND agent='phone' AND kind='handoff'",
+            (task["handoff_id"],),
+        ).fetchone()
+        return _note(row) if row else None
+
+    @staticmethod
+    def _engine(db, agent):
+        from .worker import active_workers
+
+        if not agent or agent not in active_workers(db):
+            raise ValueError("Worker is offline. Start it on the computer.")
+        return db.execute("SELECT engine FROM worker_leases WHERE agent=?", (agent,)).fetchone()[0]
+
+    def preview_dispatch(self, task_id, revision):
+        with self._transaction() as db:
+            row = self._open_task(db, task_id, revision)
+            return {
+                "task": _task(row),
+                "note": self._dispatch_note(db, row),
+                "engine": self._engine(db, row["to_agent"]),
+            }
+
+    def route_task(self, task_id, revision, *, to_agent=None, device=None, engine=None):
+        """Reassign open work, or explicitly authorize one short-lived worker run."""
+
+        with self._transaction(write=True) as db:
+            row = self._open_task(db, task_id, revision)
+            if device is not None:
+                target = row["to_agent"]
+                current_engine = self._engine(db, target)
+                if engine is not None and current_engine != engine:
+                    raise ValueError("Worker changed. Preview the task again.")
+                if task_id in self._pending(db):
+                    raise ValueError("Task is already waiting for this worker")
+                verb = "dispatched to"
             else:
-                if row["status"] != "claimed" or row["owner"] != self.agent:
-                    raise ValueError(
-                        "Only the current owner of a claimed task can release or finish it"
-                    )
-                status, owner = ("done", self.agent) if action == "finish" else ("open", None)
-            body = f"Task #{task_id} {status} · {row['title']}"
-            if summary:
-                body += f"\n{summary}"
-            note = self._add(db, body, "progress", paths)
-            db.execute(
-                "UPDATE tasks SET status=?,owner=?,updated_at=?,summary=?,revision=? WHERE id=?",
-                (status, owner, note["created_at"], summary, note["id"], task_id),
+                target = name(to_agent)
+                verb = "assigned to"
+            note = self._add(
+                db,
+                f"Task #{task_id} {verb} {target} · {row['title']}",
+                "progress",
+                json.loads(row["files"]),
+                target,
             )
+            db.execute(
+                "UPDATE tasks SET to_agent=?,updated_at=?,revision=? WHERE id=?",
+                (target, note["created_at"], note["id"], task_id),
+            )
+            db.execute("DELETE FROM dispatches WHERE task_id=?", (task_id,))
+            if device is not None:
+                db.execute(
+                    "INSERT INTO dispatches(task_id,revision,device,expires) VALUES (?,?,?,?)",
+                    (task_id, note["id"], device, time.time() + 120),
+                )
             return _task(db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone())
+
+    def revoke_dispatches(self, device):
+        with self._transaction(write=True) as db:
+            db.execute("DELETE FROM dispatches WHERE device=? OR expires<=?", (device, time.time()))
+
+    def claim_dispatch(self, *, token=None):
+        """Only explicit phone dispatches qualify. Normal task routing never runs a CLI."""
+        with self._transaction(write=True) as db:
+            if (
+                token is not None
+                and not db.execute(
+                    "SELECT 1 FROM worker_leases WHERE agent=? AND token=? AND expires>?",
+                    (self.agent, token, time.time()),
+                ).fetchone()
+            ):
+                raise ValueError("Worker lease expired")
+            for row in db.execute(
+                "SELECT t.* FROM dispatches d JOIN tasks t ON t.id=d.task_id "
+                "WHERE t.status='open' AND t.revision=d.revision AND t.to_agent=? AND d.expires>? "
+                "ORDER BY d.revision",
+                (self.agent, time.time()),
+            ):
+                if self._conflicts(db, json.loads(row["files"])):
+                    continue
+                note = self._dispatch_note(db, row)
+                return {"task": self._transition(db, row, "claim"), "note": note}
+        return None

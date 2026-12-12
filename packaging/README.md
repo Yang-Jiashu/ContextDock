@@ -8,9 +8,9 @@ python packaging/freeze.py
 python packaging/smoke.py dist/contextdock-linux-x86_64
 ```
 
-Reinstall the package after source changes before rebuilding. The smoke check verifies the checksum and dashboard asset, creates a temporary Codex config, reads a Unicode handoff across processes and runs two MCP clients against the bundled server. It requires no API key.
+Reinstall the package after source changes before rebuilding. The smoke check verifies the checksum and dashboard asset, creates a temporary Codex config, reads a Unicode handoff across processes and runs two MCP clients against the bundled server. It also starts the bundled remote server with a temporary loopback HTTPS proxy. Two test clients pair, share a task and sign out. No API key, Tailscale login or external notification is required.
 
-GitHub Actions tests the installed wheel on Python 3.11–3.13. A manual run or a pushed `v*` tag also builds these downloads under **Artifacts** after the tests pass.
+GitHub Actions tests the installed wheel on Linux with Python 3.11–3.13 and runs remote access tests on Windows and macOS with Python 3.12. A manual run or a pushed `v*` tag also builds these downloads under **Artifacts** after the tests pass.
 
 | Runner | File |
 | --- | --- |

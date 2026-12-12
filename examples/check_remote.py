@@ -1,0 +1,250 @@
+"""Remote dashboard smoke check using a temporary HTTPS origin on loopback.
+
+    uv run --with playwright playwright install chromium webkit
+    uv run --with playwright python examples/check_remote.py
+    uv run --with playwright python examples/check_remote.py --browser webkit
+
+Set CONTEXTDOCK_CHROMIUM to use a locally installed Chromium executable.
+The browser loads the real service worker. Notification permission, PushManager
+and external delivery are simulated, so nothing is sent to a phone or provider.
+"""
+
+import argparse
+import json
+import os
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from queue import Queue
+from tempfile import TemporaryDirectory
+
+from loopback_https import HOST, Proxy, certificate, running
+from playwright.sync_api import Browser, Page, expect, sync_playwright
+
+from contextdock.remote import make_remote_server
+from contextdock.store import Store
+from contextdock.webpush import PushSender
+from contextdock.worker import _lease
+
+NOTE = "分页回归测试，请用测试环境。"
+
+
+class Recorder:
+    """Replace network delivery while retaining real key and subscription validation."""
+
+    validate = staticmethod(PushSender.validate)
+
+    def __init__(self):
+        self.public_key = PushSender("https://example.invalid").public_key
+        self.messages = Queue()
+
+    def send(self, subscription, payload, *, ttl=300):
+        assert subscription["endpoint"] == "https://fcm.googleapis.com/fcm/send/synthetic"
+        self.messages.put(payload)
+        return "sent"
+
+
+# Install the two browser API stubs before any page script can request permission.
+MOCK = """
+() => {
+  if (location.protocol !== "https:") return;
+  Object.defineProperty(navigator, "standalone", {value:true});
+  class Permission {
+    static permission = "default";
+    static async requestPermission() {
+      Permission.permission = "granted";
+      return Permission.permission;
+    }
+  }
+  class LocalPush {
+    async getSubscription() { return this.current || null; }
+    async subscribe(options) {
+      if (!options.userVisibleOnly || options.applicationServerKey?.byteLength!==65)
+        throw Error("Invalid Web Push options");
+      this.current={
+        options,
+        unsubscribe: async () => {this.current=null; return true;},
+        toJSON: () => ({endpoint:"https://fcm.googleapis.com/fcm/send/synthetic",
+          keys:{p256dh:"PUBLIC_KEY",auth:"AAAAAAAAAAAAAAAAAAAAAA"}})
+      };
+      return this.current;
+    }
+  }
+  Object.defineProperty(window,"Notification",{value:Permission});
+  Object.defineProperty(window,"PushManager",{value:LocalPush});
+  Object.defineProperty(ServiceWorkerRegistration.prototype,"pushManager",{value:new LocalPush()});
+}
+"""
+
+
+def pair(page: Page, url: str, code: str) -> None:
+    page.goto(url)
+    expect(page.locator("#pair-code")).to_be_visible()
+    expect(page.locator("body")).not_to_contain_text(NOTE)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator("#pair-code").fill(code)
+    page.locator("#pair-submit").tap()
+    expect(page.locator("#phone-disconnect")).to_be_visible()
+    expect(page.locator("#notes")).to_contain_text(NOTE)
+    assert page.evaluate("document.cookie === '' && window.isSecureContext")
+    cookies = page.context.cookies(url)
+    assert len(cookies) == 1
+    assert cookies[0]["secure"] and cookies[0]["httpOnly"] and cookies[0]["sameSite"] == "Strict"
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def manage(page: Page, desktop: Store, reviewer: Store, lease: str):
+    page.locator('[data-filter-agent="codex"]').tap()
+    expect(page.locator("#agent")).to_have_value("codex")
+    expect(page.locator("#notes")).not_to_contain_text("Ready for review")
+    page.locator('[data-filter-agent="codex"]').tap()
+    expect(page.locator("#notes")).to_contain_text("Ready for review")
+    page.locator('[data-send-agent="claude"]').tap()
+    expect(page.locator("#phone-to")).to_have_value("claude")
+    page.locator("#phone-cancel").tap()
+    page.locator("#tasks-tab").tap()
+    page.locator('[data-action="assign"][data-task-id="1"]').tap()
+    page.locator("#assign-to").fill("claude")
+    page.locator("#assign-submit").tap()
+    expect(page.locator("#assign-dialog")).to_be_hidden()
+    assert desktop.get("task", 1)["task"]["to_agent"] == "claude"
+    assert reviewer.claim_dispatch(token=lease) is None
+    page.locator('[data-action="dispatch"][data-task-id="1"]').tap()
+    expect(page.locator("#dispatch-submit")).to_be_enabled()
+    expect(page.locator("#dispatch-engine")).to_contain_text("claude")
+    expect(page.locator("#dispatch-dialog")).to_contain_text("Check pagination")
+    # This task originated on the desktop, so the preview must not forward its note.
+    expect(page.locator("#dispatch-dialog")).not_to_contain_text(NOTE)
+    page.locator("#dispatch-submit").tap()
+    expect(page.locator("#dispatch-dialog")).to_be_hidden()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def verify(browser: Browser, url: str, codes, desktop: Store, reviewer: Store, sender: Recorder):
+    errors = []
+
+    def device(locale, width):
+        context = browser.new_context(
+            is_mobile=True,
+            has_touch=True,
+            locale=locale,
+            ignore_https_errors=True,
+            viewport={"width": width, "height": 780},
+        )
+        context.set_default_timeout(10000)
+        context.add_init_script("(" + MOCK.replace("PUBLIC_KEY", sender.public_key) + ")()")
+        context.on("page", lambda page: page.on("pageerror", lambda e: errors.append(str(e))))
+        return context
+
+    # Register a local reviewer without launching a model or client.
+    with (
+        _lease(reviewer, "claude") as (_, lease),
+        device("zh-CN", 390) as first,
+        device("en-US", 320) as second,
+    ):
+        primary = first.new_page()
+        pair(primary, url, codes[0])
+        alternate = second.new_page()
+        alternate.goto(url)
+        alternate.locator("#pair-code").fill(codes[0])
+        with alternate.expect_response("**/api/pair") as replay:
+            alternate.locator("#pair-submit").tap()
+        assert 400 <= replay.value.status < 500
+        expect(alternate.locator("#pair-error")).to_be_visible()
+        expect(alternate.locator("body")).not_to_contain_text(NOTE)
+        pair(alternate, url, codes[1])
+        manage(alternate, desktop, reviewer, lease)
+        expect(primary.locator("#push-toggle")).to_be_enabled()
+        assert primary.evaluate(
+            "Notification.name === 'Permission' && PushManager.name === 'LocalPush'"
+        )
+        assert primary.evaluate("Notification.permission") == "default"
+        primary.locator("#push-toggle").tap()
+        expect(primary.locator("#push-test")).to_be_visible(timeout=12000)
+        assert primary.evaluate("navigator.serviceWorker.ready.then(r => !!r.active)")
+        with primary.expect_response("**/api/push/test") as test_response:
+            primary.locator("#push-test").tap()
+        assert test_response.value.ok
+        assert not sender.messages.get(timeout=10).get("task_id")
+        primary.close()
+
+        # The computer should enqueue a generic notification with the subscribed tab closed.
+        job = reviewer.claim_dispatch(token=lease)
+        assert job["task"]["id"] == 1 and job["note"] is None
+        reviewer.change_task(1, "finish", "Sensitive finish details")
+        payload = sender.messages.get(timeout=12)
+        assert payload["task_id"] == 1 and "Sensitive finish details" not in json.dumps(payload)
+
+        # Open the same deep link that notificationclick uses for a closed app.
+        primary = first.new_page()
+        primary.goto(url + "#task=" + str(payload["task_id"]))
+        expect(primary.locator("#result-dialog")).to_contain_text("Sensitive finish details")
+        primary.locator("#result-handoff").tap()
+        expect(primary.locator("#phone-body")).to_have_value(
+            "任务 #1 · claude\nCheck pagination\n\nSensitive finish details"
+        )
+        expect(primary.locator("#phone-to")).to_have_value("")
+        expect(primary.locator("#phone-files")).to_have_value("")
+        expect(primary.locator("#phone-task")).to_have_value("复核任务 #1 的结果")
+        primary.locator("#phone-to").fill("codex")
+        primary.locator("#phone-body").fill("Review only this text")
+        primary.locator("#phone-submit").tap()
+        expect(primary.locator("#phone-dialog")).to_be_hidden()
+        followup = desktop.get("task", 2)
+        assert followup["task"]["to_agent"] == "codex"
+        assert followup["note"]["body"] == "Review only this text"
+        assert desktop.claim_dispatch() is None
+        expect(primary.locator("#notes")).to_contain_text(NOTE)
+        expect(primary.locator("#push-test")).to_be_visible()
+        primary.locator("#push-toggle").tap()
+        expect(primary.locator("#push-test")).to_be_hidden()
+        primary.locator("#phone-disconnect").tap()
+        primary.locator("#phone-submit").tap()
+        expect(primary.locator("#pair-code")).to_be_visible()
+        primary.reload()
+        expect(primary.locator("#pair-code")).to_be_visible()
+        expect(primary.locator("body")).not_to_contain_text(NOTE)
+        alternate.reload()
+        expect(alternate.locator("#notes")).to_contain_text("Sensitive finish details")
+        expect(alternate.locator("#push-test")).to_be_hidden()
+        assert not errors, errors
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--browser", choices=("chromium", "webkit"), default="chromium")
+    engine = parser.parse_args().browser
+    with TemporaryDirectory() as work, ThreadingHTTPServer((HOST, 0), Proxy) as proxy:
+        root = Path(work)
+        desktop, reviewer, phone = (
+            Store(root, name, home=root / "journal") for name in ("codex", "claude", "phone")
+        )
+        desktop.handoff(NOTE, task_title="Check pagination", to_agent="codex")
+        reviewer.write("Ready for review")
+        tls, pin = certificate(root)
+        proxy.socket = tls.wrap_socket(
+            proxy.socket, server_side=True, do_handshake_on_connect=False
+        )
+        origin = f"https://{HOST}:{proxy.server_port}"
+        sender = Recorder()
+        with make_remote_server(
+            phone, origin=origin, port=0, edit=True, hours=24, devices=2, sender=sender
+        ) as server:
+            proxy.backend_port = server.server_port
+            with running(server), running(proxy), sync_playwright() as pw:
+                options = {}
+                if engine == "chromium":
+                    options.update(
+                        executable_path=os.getenv("CONTEXTDOCK_CHROMIUM") or None,
+                        args=["--ignore-certificate-errors-spki-list=" + pin],
+                    )
+                with getattr(pw, engine).launch(**options) as browser:
+                    verify(browser, origin + "/", list(server.codes), desktop, reviewer, sender)
+                    print(
+                        f"Remote dashboard passed on {engine} {browser.version} with simulated push delivery."
+                    )
+
+
+if __name__ == "__main__":
+    main()

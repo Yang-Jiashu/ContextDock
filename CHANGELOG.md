@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0
+
+- Use `contextdock remote` to reach a computer over cellular data or Wi-Fi. Pair each browser with a separate 10-digit code over private HTTPS via Tailscale Serve or a protected reverse proxy. The regular `board` and short-lived `phone` modes remain available.
+- Filter by agent, review task counts and opt into Web Push alerts for new completions. Notifications omit project names and task text. Pair again and re-enable alerts after restarting the service.
+- Add `--edit` to send handoffs and assign or reassign open tasks. Confirm dispatch separately to request a text response from a named Codex or Claude CLI worker. Model charges may apply.
+- Start an editable follow-up draft from a completed task or its notification, then choose the next agent. Drafts leave out original handoff text and file paths.
+- Launch both workers with `contextdock remote --edit --worker codex --worker claude` and stop them with the service. Claude Code disables tools and MCP. Codex runs in a read-only sandbox with shell, browser and plugins disabled.
+
+See [remote setup](docs/remote.md) or the [中文指南](docs/remote.zh-CN.md) for upgrades, browser requirements and limits.
+
 ## 0.4.0
 
 - Pair a phone browser with `contextdock phone` on a trusted private Wi-Fi network. The computer hosts the journal and must stay awake. The usual `board` command remains local to the computer.

@@ -119,7 +119,9 @@ function openPhoneDialog(action,task) {
   fields.id="phone-fields";
   const heading=el("h2","",t(title)+(task?" #"+task.id:""));
   heading.id="phone-title";
-  const help=el("p","",t(hint));
+  const help=el("p","",remoteMode && action==="disconnect"
+    ? (zh()?"这台设备将停止接收提醒。再次连接需要新的配对码。":"This device will stop receiving alerts. Reconnecting requires a new pairing code.")
+    : t(hint));
   help.id="phone-hint";
   fields.append(heading);
   if (task) fields.append(el("p","phone-target",task.title));
@@ -141,6 +143,15 @@ function openPhoneDialog(action,task) {
     to=field("to","phoneTo",64);
     to.autocapitalize="off";
     to.placeholder=zh()?"例如 codex":"e.g. codex";
+    if (remoteMode) {
+      const agents=el("datalist");
+      agents.id="handoff-agents";
+      for (const agent of agentList()) {
+        if (agent.name!==phone.agent) agents.append(new Option(agent.name,agent.name));
+      }
+      fields.append(agents);
+      to.setAttribute("list",agents.id);
+    }
     followup=field("task","phoneTask",240);
     files=field("files","phoneFiles",0,2);
     files.autocapitalize="off";

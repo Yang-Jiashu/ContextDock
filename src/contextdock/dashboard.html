@@ -186,6 +186,7 @@ textarea {width:100%; height:43vh; resize:vertical; margin-top:15px; font:13px/1
 #pair-notice p {margin:10px 0 16px}
 #pair-notice code {font-size:15px}
 html[data-phone] main:not([data-ready]) {display:none}
+#result-dialog p {overflow-wrap:anywhere;white-space:pre-wrap;margin:12px 0}
 /* PHONE_STYLES */
 </style>
 </head>
@@ -220,6 +221,7 @@ html[data-phone] main:not([data-ready]) {display:none}
     <button id="copy" class="primary" disabled data-title="copyHint"><svg aria-hidden="true"><use href="#i-copy"/></svg><span data-i18n="copy"></span></button>
   </div>
   <div id="mobile-tools"></div>
+  <div id="remote-tools"></div>
   <div id="alert" role="alert" hidden></div>
   <div class="row filters">
     <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="query" type="search" data-label="search" autocomplete="off"></label>
@@ -250,6 +252,7 @@ html[data-phone] main:not([data-ready]) {display:none}
 <dialog id="manual"><div class="row split"><h2 data-i18n="manual"></h2><button id="close" data-i18n="close"></button></div><textarea readonly data-label="clipboard"></textarea></dialog>
 <script>
 "use strict";
+const remoteMode=document.documentElement.hasAttribute("data-remote");
 const mobileMode=document.documentElement.hasAttribute("data-phone");
 const $ = id => document.getElementById(id);
 const messages = {
@@ -497,6 +500,7 @@ function taskView(task) {
   }
   item.append(meta);
   if (mobileMode) phoneTaskActions(item,task);
+  if (remoteMode) remoteTaskAction(item,task);
   return item;
 }
 function empty(name) {
@@ -592,6 +596,7 @@ function readSnapshot(snapshot) {
 function updateBoard(data) {
   const selection = $("agent").value;
   const names = new Set();
+  if (remoteMode) for (const agent of data.agents || []) names.add(agent.name);
   for (const note of data.notes) {
     names.add(note.agent);
     if (note.to_agent) names.add(note.to_agent);
@@ -622,6 +627,10 @@ function updateBoard(data) {
     ? `${names.size} 个 Agent · ${data.notes.length} 条动态 · ${data.tasks.length} 个任务`
     : [count(names.size,"agent"),count(data.notes.length,"note"),count(data.tasks.length,"task")].join(" · ");
   render();
+  if (remoteMode) {
+    renderRemoteUI();
+    showResult();
+  }
 }
 async function copyText(value,message) {
   try {
@@ -686,11 +695,11 @@ async function refresh() {
   try {
     const headers={};
     if (mobileMode) {
-      headers.Authorization="Bearer "+phone.token;
+      if (!remoteMode) headers.Authorization="Bearer "+phone.token;
       if (phone.tag) headers["If-None-Match"]=phone.tag;
     }
     const response=await fetch("/api/board",{
-      cache:"no-store",signal:controller.signal,headers,credentials:"omit",redirect:"error"
+      cache:"no-store",signal:controller.signal,headers,credentials:remoteMode?"same-origin":"omit",redirect:"error"
     });
     if (mobileMode && response.status===401) { lockPhone(); return; }
     if (!response.ok && response.status!==304) throw new Error("unavailable");
@@ -700,6 +709,10 @@ async function refresh() {
       if (snapshot!==lastSnapshot) {
         const data=readSnapshot(snapshot);
         if (mobileMode) {
+          if (remoteMode) {
+            phone.pushKey=data.phone.push_key;
+            phone.subscribed=data.phone.subscribed;
+          }
           if (!phone.connected) setPhoneSession(data.phone,response.headers.get("Date"));
           phone.tag=response.headers.get("ETag");
         }
@@ -742,7 +755,8 @@ for (const id of ["en","zh"]) $(id).onclick=()=>{
 };
 /* PHONE_SCRIPT */
 setLanguage(lang);
-if (mobileMode) startPhone();
+if (remoteMode) startRemote();
+else if (mobileMode) startPhone();
 else refresh();
 setInterval(()=>{if (!document.hidden) refresh();},4000);
 </script>

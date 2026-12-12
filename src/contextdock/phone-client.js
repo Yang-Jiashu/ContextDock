@@ -1,4 +1,4 @@
-// Only embedded by the opt-in LAN server. A code is exchanged once for a
+// Embedded by opt-in phone servers. A code is exchanged once for a
 // separate session credential. Neither value belongs in an HTTP URL.
 const phone = {connected:false, edit:false, token:"", tag:"", expiresAt:null, agent:""};
 const sessionKey="contextdock.phone";
@@ -15,7 +15,9 @@ function pairingNotice() {
     if (phone.token) {
       panel.replaceChildren(
         el("h2","",zh()?"正在重新连接电脑":"Reconnecting to your computer"),
-        el("p","",zh()?"请检查 Wi-Fi 和电脑上的共享命令。":"Check Wi-Fi and the sharing command on your computer.")
+        el("p","",remoteMode
+          ? (zh()?"请检查手机网络、私网连接和电脑上的远程服务。":"Check mobile data, the private network and the remote service on your computer.")
+          : (zh()?"请检查 Wi-Fi 和电脑上的共享命令。":"Check Wi-Fi and the sharing command on your computer."))
       );
       return;
     }
@@ -33,6 +35,7 @@ function pairingNotice() {
       $("refresh").hidden=true;
       return;
     }
+    if (remoteMode) return remotePairing();
     panel.replaceChildren(
       el("h2","",zh()?"需要重新配对":"Pair this phone"),
       el("p","",zh()?"在电脑的项目目录重新运行以下命令，再用手机扫描新二维码。每个码只能使用一次。"
@@ -65,6 +68,7 @@ function lockPhone() {
   $("tasks").replaceChildren();
   $("toast").hidden=true;
   renderPhoneTools();
+  if (remoteMode) cleanupRemoteUI();
   pairingNotice();
 }
 
@@ -95,12 +99,13 @@ async function sendPhone(url, data, token) {
 
 async function phonePost(path,data) {
   if (!phone.connected || !phone.edit) throw Error(t("phoneRead"));
-  const result=await sendPhone(path,data,phone.token);
+  const result=remoteMode ? await sendRemote(path,data) : await sendPhone(path,data,phone.token);
   await refresh();
   return result;
 }
 
 async function disconnectPhone() {
+  if (remoteMode) return disconnectRemote();
   const token=phone.token;
   revoking=true;
   lockPhone();
