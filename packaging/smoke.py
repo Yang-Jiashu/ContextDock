@@ -1,0 +1,56 @@
+"""Verify the bundled assets, generated MCP launch command and two-agent demo."""
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import tomllib
+from pathlib import Path
+
+from PyInstaller.archive.readers import CArchiveReader
+
+
+def check(binary: Path) -> None:
+    with binary.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    checksum = binary.with_name(binary.name + ".sha256").read_text(encoding="ascii")
+    assert checksum.strip() == f"{digest}  {binary.name}"
+
+    archive = CArchiveReader(str(binary))
+    asset = next(k for k in archive.toc if k.replace("\\", "/") == "contextdock/dashboard.html")
+    source = Path(__file__).resolve().parents[1] / "src/contextdock/dashboard.html"
+    assert archive.extract(asset) == source.read_bytes()
+
+    with tempfile.TemporaryDirectory() as work:
+        project = Path(work) / "中文 project"
+        project.mkdir()
+        state = Path(work) / "state"
+        env = dict(os.environ, CONTEXTDOCK_HOME=str(state), CONTEXTDOCK_LANG="zh")
+        env.pop("PYTHONPATH", None)
+
+        def run(*args):
+            return subprocess.check_output(
+                [str(binary), *args], cwd=project, env=env, encoding="utf-8", timeout=90
+            )
+
+        licenses = run("--licenses")
+        assert licenses == binary.with_name("LICENSES.txt").read_text(encoding="utf-8")
+        for marker in ("ContextDock LICENSE", "Python 3.", "mcp 1.", "Bootloader Exception"):
+            assert marker in licenses, marker
+        run("init", "codex")
+        config = tomllib.loads((project / ".codex/config.toml").read_text(encoding="utf-8"))
+        server = config["mcp_servers"]["contextdock"]
+        assert Path(server["command"]).samefile(binary)
+        assert server["args"][-1] == "serve" and "-m" not in server["args"]
+        run("--agent", "codex", "write", "请继续", "--kind", "handoff")
+        notes = json.loads(run("--agent", "claude", "read"))["notes"]
+        assert notes[0]["body"] == "请继续" and notes[0]["agent"] == "codex"
+        demo = run("demo")
+        assert "codex" in demo and "claude" in demo and "done" in demo, demo
+        print(f"Passed standalone CLI, Unicode, dashboard and MCP smoke tests: {binary.name}")
+
+
+if __name__ == "__main__":
+    check(Path(sys.argv[1]).resolve(strict=True))

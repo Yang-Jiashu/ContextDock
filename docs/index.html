@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Try a local project handoff between Codex, Claude Code and Cursor. ContextDock gives MCP clients shared notes and tasks.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>ContextDock · Try a handoff</title>
+<style>
+:root{--ink:#172e29;--soft:#596e68;--line:#d8e0db;--green:#00694f;--yellow:#ffcf61;--mono:ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:20px}
+body{margin:0;color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI","Noto Sans CJK SC",sans-serif;background:#f7f8f4}
+[hidden]{display:none!important}
+button,input,textarea,select{font:inherit;color:inherit;min-width:0}
+button,select{cursor:pointer}
+a{color:inherit;text-decoration:none}
+button{border:none;padding:0;background:none;display:inline-flex;gap:8px;align-items:center;justify-content:center}
+button,a{touch-action:manipulation;transition:background .16s,color .16s}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #229b7b;outline-offset:3px}
+button:disabled{opacity:.5;cursor:default}
+svg{display:block;width:17px;height:17px;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;fill:none;flex:none}
+h1,h2,h3,p{margin:0}
+.wrap{max-width:1120px;width:92%;margin-inline:auto}
+.row{display:flex;align-items:center;gap:10px}
+.split{justify-content:space-between}
+header{border-bottom:1px solid var(--line);background:#fff}
+header .wrap{height:68px}
+.brand{font-size:20px;font-weight:750;letter-spacing:-.7px}
+.brand svg{height:34px;width:34px}
+nav{font-size:14px;font-weight:550;gap:24px!important}
+nav a:hover,#reset:hover,.text-button:hover{color:var(--green);text-decoration:underline;text-underline-offset:4px}
+#language{font-size:13px;border:1px solid var(--line);padding:7px 12px;border-radius:20px;min-height:36px}
+#language:hover{background:#edf1ed}
+.hero{text-align:center;padding:clamp(34px,5vh,68px) 0 34px}
+h1{font-size:clamp(32px,4.7vw,62px);font-weight:690;letter-spacing:-.058em;line-height:1.14;text-wrap:balance}
+h1 em{font-family:Georgia,"Times New Roman",serif;font-weight:400;color:var(--green);letter-spacing:-.046em}
+:lang(zh) h1{letter-spacing:-.035em;font-weight:740}
+:lang(zh) h1 em{font:inherit;color:var(--green)}
+.hero p{font-size:clamp(15px,1.35vw,18px);max-width:705px;margin:17px auto 0;color:var(--soft);text-wrap:balance;line-height:1.5}
+.trial{font-size:13px;color:var(--soft);margin-bottom:13px}
+.trial strong{color:var(--green);font-weight:650;display:inline-flex;align-items:center;gap:8px}
+.trial strong:before{content:"";width:7px;height:7px;display:inline-block;background:var(--green);border-radius:50%}
+#reset{padding:5px 0;white-space:nowrap}
+#reset svg{width:15px}
+.panel{display:grid;grid-template-columns:58fr 42fr;overflow:hidden;border:1px solid #d2dcd6;background:white;border-radius:21px;box-shadow:0 12px 32px #263e3410,0 1px 3px #1a3b2b08}
+.work,.memory{min-width:0}
+.work{display:flex;flex-direction:column}
+.tabs{display:grid;grid-template-columns:1fr 1.3fr 1fr;border-bottom:1px solid var(--line);padding:0 25px;gap:15px}
+.tabs button{height:66px;color:var(--soft);font-size:15px;font-weight:600;position:relative}
+.tabs button:hover{color:var(--ink);background:#f8faf8}
+.tabs button[aria-pressed=true]{color:var(--ink)}
+.tabs button[aria-pressed=true]::after{content:"";height:3px;border-radius:3px 3px 0 0;background:var(--green);position:absolute;bottom:-1px;left:0;right:0}
+.tabs button[data-new=true]::before{content:"";position:absolute;right:6px;top:17px;background:#d78c07;border-radius:50%;width:7px;height:7px}
+.agent-icon{width:23px;height:23px}
+.icon-codex{color:#177454}
+.icon-claude{color:#bd5e3d}
+.icon-cursor{color:#202c2a}
+.stage{display:flex;flex-direction:column;flex:1;padding:29px 35px 30px}
+#step{font:600 12px/1.5 var(--mono);letter-spacing:.055em;text-transform:uppercase;color:var(--green)}
+h2{font-size:clamp(22px,2.1vw,28px);font-weight:670;letter-spacing:-.035em;line-height:1.24}
+.stage h2{margin:7px 0 8px;overflow-wrap:anywhere}
+:lang(zh) h2{letter-spacing:0}
+#hint{font-size:14px;color:var(--soft);margin-bottom:22px}
+.entry{display:grid;gap:14px}
+label,.label{font-weight:600;font-size:13px;letter-spacing:.004em}
+label{display:grid;gap:6px;min-width:0}
+input,textarea,select{background:#fcfdfc;border:1px solid #cfdad3;border-radius:9px;font-weight:400;font-size:15px;width:100%;padding:10px 12px;line-height:1.55}
+textarea{resize:vertical;min-height:80px}
+select{max-width:100%;text-overflow:ellipsis}
+.task-fields{display:grid;grid-template-columns:minmax(0,1fr) 145px;gap:14px}
+.actions{margin-top:auto;display:flex;justify-content:flex-end;align-items:center;gap:20px;padding-top:23px}
+.primary{padding:12px 18px;font-size:15px;color:white;background:var(--green);font-weight:600;border-radius:10px;border:1px solid #005840}
+.primary:hover:not(:disabled){background:#004e3d}
+.text-button{font-size:14px;color:var(--soft)}
+#message{font-size:16px;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 0 14px}
+#who{color:var(--green)}
+#receipt{background:#edf6ed;border-radius:10px;padding:14px 16px;margin-top:8px;font-size:15px;overflow-wrap:anywhere;white-space:pre-wrap}
+#receipt strong{display:block;font-size:13px;color:var(--green);margin-bottom:5px}
+.memory{position:relative;background:#152f2b;color:#f8fffb;padding:0 32px 28px;display:flex;flex-direction:column}
+.memory-head{height:67px;border-bottom:1px solid #38504c;font-weight:600}
+.memory-head svg{color:var(--yellow);width:21px;height:21px}
+#revision{font:13px var(--mono);color:#bfcec7}
+.route{position:relative;display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;min-height:128px;width:100%;background-image:radial-gradient(#87a99336 .75px,transparent 1px);background-size:12px 12px;background-position:50% 50%;mask-image:linear-gradient(transparent,black 16%,black 84%,transparent)}
+.stop{position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:7px;font:12px/1.2 var(--mono);color:#c3d6cf}
+.stop svg{background:#223f38;border:1px solid #4d7064;color:#c4ddd3;width:40px;height:40px;padding:8px;border-radius:12px;z-index:1}
+.stop:not(:last-child)::after{content:"";position:absolute;top:calc(50% - 10px);left:50%;width:100%;height:1px;background:repeating-linear-gradient(90deg,#7f9d91 0 6px,transparent 6px 10px)}
+.stop.current{color:var(--yellow)}
+.stop.current svg{background:var(--yellow);color:#18302c;border-color:var(--yellow);box-shadow:0 0 0 4px #ffcf611a}
+#project-label{font:12px/1.6 var(--mono);color:#b4ccc3;border-top:1px solid #38504c;padding-top:16px}
+#journal{margin:0;padding:0;list-style:none}
+#journal li{padding-left:17px;position:relative;margin-top:17px}
+#journal li:before{content:"";position:absolute;left:0;top:6px;width:6px;height:6px;border-radius:50%;background:#7fa197}
+#journal li:first-child:before{background:var(--yellow)}
+#journal b{display:block;font:550 12px/1.5 var(--mono);color:#a7d6c6;margin-bottom:4px}
+#journal p{font-size:14px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;max-height:120px;overflow:auto}
+#journal li:first-child b{color:var(--yellow)}
+#memory-note{margin-top:auto;padding-top:22px;font-size:13px;color:#b1c9bf}
+#memory-note svg{width:15px;height:15px}
+.warning{margin:15px auto 0;display:flex;align-items:center;justify-content:center;gap:7px;text-align:center;color:var(--soft);font-size:13px}
+.warning svg{width:15px;height:15px}
+#install{border-top:1px solid var(--line);margin:52px auto 38px;padding-top:35px;display:grid;grid-template-columns:36fr 64fr;gap:34px}
+#install>div{min-width:0}
+#install h2{margin-bottom:12px}
+.detail{color:var(--soft);font-size:15px;line-height:1.63}
+.commands{padding:0;margin:0;list-style:none;display:grid;gap:17px}
+.commands li{display:grid;gap:6px;min-width:0}
+.commands span{font-size:14px;color:var(--soft)}
+.snippet{display:flex;align-items:center;gap:16px;justify-content:space-between;border:1px solid var(--line);background:white;padding:6px 6px 6px 14px;border-radius:10px}
+.snippet code{font:13px/1.6 var(--mono);overflow-wrap:anywhere;min-width:0}
+.copy{display:flex;flex:none;font-size:13px;font-weight:550;color:var(--green);padding:9px;border-radius:7px;background:#f1f5f2}
+.copy:hover{background:#dfebe2}
+footer{display:flex;gap:12px;justify-content:space-between;font-size:13px;color:var(--soft);padding:22px 0;border-top:1px solid var(--line)}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:20px;background:#172e29;color:#fff;padding:11px 20px;box-shadow:0 5px 18px #0001;border-radius:12px;z-index:2;text-align:center}
+@media(max-width:940px){
+  .stage{padding:24px}.tabs{gap:4px;padding:0 10px}.tabs button{font-size:14px}.memory{padding:0 24px 24px}.task-fields{grid-template-columns:minmax(0,1fr) 126px;gap:10px}
+  #install{grid-template-columns:1fr;gap:23px}
+}
+@media(max-width:760px){
+  header .wrap{height:60px}.brand{font-size:17px;gap:7px}.brand svg{width:29px;height:29px}nav{gap:13px!important;font-size:13px}
+  #language{padding:6px 9px;min-height:34px}.hero{padding:29px 0 24px}.hero p{margin-top:11px}.trial{font-size:12px;margin-bottom:7px}
+  .panel{grid-template-columns:minmax(0,1fr);border-radius:16px}.tabs button{height:55px}.stage{padding:21px 20px;min-height:330px}
+  #hint{margin-bottom:16px}.actions{padding-top:18px}.primary{width:100%}.actions:has(.text-button:not([hidden])){flex-wrap:wrap-reverse;gap:12px;justify-content:center}
+  .memory-head{height:52px}.memory{padding:0 20px 21px}.route{min-height:104px}
+  #install{margin:36px 0 26px;padding-top:30px}
+  .warning{font-size:12px}.warning svg{display:none}
+}
+@media(max-width:470px){
+  .brand{font-size:16px}.tabs button{font-size:12px;gap:5px}.tabs button[data-new=true]::before{right:1px;top:10px}
+  .tabs .agent-icon{width:17px;height:17px}#language svg{display:none}
+  .task-fields{grid-template-columns:minmax(0,1fr) 124px}.stage{padding:18px 16px}
+  input,textarea,select{font-size:16px;padding:8px}.task-fields select{font-size:13px;height:43px}
+  .stop{font-size:11px}.memory-head{font-size:15px}.hero h1{font-size:clamp(30px,8.8vw,40px)}
+  .snippet{padding-left:10px;gap:6px}.snippet code{font-size:12px}nav{gap:8px!important}.copy{padding:9px 7px}
+  footer{flex-direction:column}
+}
+@media(max-width:370px){.task-fields{grid-template-columns:minmax(0,1fr)}.tabs .agent-icon{display:none}nav a{font-size:12px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true">
+  <symbol id="stack" viewBox="0 0 24 24"><path d="m3 7 9-5 9 5-9 5zM3 12l9 5 9-5M3 17l9 5 9-5"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+  <symbol id="again" viewBox="0 0 24 24"><path d="M3 5v6h6M3 11a9 9 0 1 1 2 7"/></symbol>
+  <symbol id="terminal" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="m6 9 3 3-3 3m6 0h5"/></symbol>
+  <symbol id="spark" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M5 5l14 14m0-14L5 19M8 3l8 18M3 8l18 8M16 3 8 21M3 16l18-8"/></symbol>
+  <symbol id="pointer" viewBox="0 0 24 24"><path d="M4 3l16 10-7 1-3 7z"/></symbol>
+  <symbol id="language-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M5 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2"/></symbol>
+</svg>
+<header><div class="wrap row split">
+  <a href="#top" class="brand row"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" stroke="none" fill="#192d29"/><path d="m8 13 10-5 10 5-10 5z" fill="#ffd364" stroke="#ffd364"/><path d="m8 18 10 5 10-5M8 23l10 5 10-5" stroke="#fff" stroke-width="2.35"/></svg>ContextDock</a>
+  <nav class="row"><a href="#install" data-t="jump"></a><button id="language"><svg aria-hidden="true"><use href="#language-icon"/></svg><span></span></button></nav>
+</div></header>
+<main id="top" class="wrap">
+  <div class="hero">
+    <h1><span data-t="intro"></span> <em data-t="payoff"></em></h1>
+    <p data-t="description"></p>
+  </div>
+  <div class="trial row split"><strong data-t="demo"></strong><button id="reset"><svg aria-hidden="true"><use href="#again"/></svg><span data-t="reset"></span></button></div>
+  <div class="panel">
+    <section class="work">
+      <div class="tabs" role="group" id="agents"></div>
+      <div class="stage">
+        <div id="step"></div>
+        <div aria-live="polite" aria-atomic="true"><h2 id="heading"></h2><p id="hint"></p></div>
+        <div class="entry" id="draft">
+          <label><span data-t="summary"></span><textarea rows="2" maxlength="480" id="body" autocomplete="off"></textarea></label>
+          <div class="task-fields">
+            <label><span data-t="taskTitle"></span><input id="task" maxlength="120" autocomplete="off"></label>
+            <label><span data-t="to"></span><select id="target"></select></label>
+          </div>
+        </div>
+        <div id="record" hidden>
+          <div class="label" id="who"></div>
+          <p id="message"></p>
+          <label id="reply" hidden><span data-t="outcome"></span><textarea rows="2" id="result" autocomplete="off" maxlength="480"></textarea></label>
+          <div id="receipt" hidden><strong id="replyBy"></strong><span id="replyBody"></span></div>
+        </div>
+        <div class="actions">
+          <button class="text-button" id="release" hidden data-t="release"></button>
+          <button id="primary" class="primary"><span></span><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+        </div>
+      </div>
+    </section>
+    <aside class="memory">
+      <div class="memory-head row split"><span class="row"><svg aria-hidden="true"><use href="#stack"/></svg><span data-t="memory"></span></span><span id="revision"></span></div>
+      <div class="route" id="route" aria-hidden="true"></div>
+      <div id="project-label">atlas / search-api</div>
+      <ol id="journal"></ol>
+      <div class="row" id="memory-note"><svg aria-hidden="true"><use href="#lock"/></svg><span data-t="private"></span></div>
+    </aside>
+  </div>
+  <p class="warning"><svg aria-hidden="true"><use href="#lock"/></svg><span data-t="warning"></span></p>
+  <section id="install">
+    <div><h2 data-t="install"></h2><p class="detail" data-t="requirements"></p></div>
+    <ol class="commands">
+      <li><span data-t="first"></span><div class="snippet"><code>uv tool install .</code></div></li>
+      <li><span data-t="second"></span><div class="snippet"><code>contextdock demo</code></div></li>
+      <li><span data-t="third"></span><div class="snippet"><code>contextdock init codex claude cursor --instructions</code></div></li>
+    </ol>
+  </section>
+</main>
+<footer class="wrap"><span>ContextDock</span><a href="#top" data-t="back"></a></footer>
+<div id="toast" role="status" hidden></div>
+<noscript>Enable JavaScript to run this local demo. 请启用 JavaScript 体验本地演示。</noscript>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const labels={
+  en:{
+    title:"ContextDock · Try a handoff",jump:"Quick start",
+    intro:"Switch agents.",payoff:"Keep your progress.",
+    description:"ContextDock lets MCP clients share project notes and tasks on your computer. Pick up in Claude Code or Cursor where Codex left off.",
+    demo:"Interactive demo · 30 seconds",reset:"Start over",memory:"Shared context",
+    private:"This sample exists only in this tab.",
+    warning:"A simulation with no AI calls. Use sample text only. Never paste secrets.",
+    install:"Try it on your machine",requirements:"These commands use Python 3.11+ and uv. ContextDock uses local SQLite storage. No model key is needed for the demo.",
+    first:"1. Unpack the source and run this in the folder containing pyproject.toml.",
+    second:"2. Try a handoff through two local MCP processes.",
+    third:"3. In your own project root, configure the clients you use. This updates project files and adds handoff instructions. Reopen your clients and review any trust prompts.",
+    copy:"Copy",copied:"Command copied",manual:"Command selected. Use your keyboard to copy.",back:"Back to demo ↑",
+    step:"Step",tab:"Choose a client",summary:"Handoff note",taskTitle:"Next task",to:"Send to",outcome:"What did you check?",
+    body:"Pagination is ready in api/search.py. Please check for duplicate results on page two.",
+    task:"Test the second page",result:"Added a regression test. Page two has no duplicates.",
+    write:"Write a handoff in {agent}",draft:"Try the example or edit it. Keep private details out of the demo.",
+    send:"Share note & task",switch:"Switch to {agent}",sent:"Your handoff is in the project",
+    sentHint:"Open {agent} to see what the next agent can read. No need to paste the conversation again.",
+    from:"Handoff",claim:"Claim task",claimHint:"You’re in {agent}. Check the shared note before picking up this task.",
+    finish:"Finish task",release:"Release task",finishHint:"You own this task. Leave the result for the others to read.",
+    busy:"{agent} claimed this task",busyHint:"Only the owner can finish it or release it. Switch clients to continue.",
+    finished:"The result is shared",returnHint:"Go back to {agent} and check the result in the original session.",
+    done:"Handoff complete",doneHint:"{agent} finished the task. Everyone in the project can now read the result.",
+    receipt:"Result from {agent}",again:"Try another handoff",decision:"Decision",file:"File reference",
+    source:"Branch feature/search · api/search.py",choice:"Keep the existing response format and use cursor-based pagination.",
+    open:"Open task",owned:"Claimed by {agent}",resolved:"Done · {agent}"
+  },
+  zh:{
+    title:"ContextDock · 体验任务交接",jump:"快速开始",
+    intro:"换个 Agent，",payoff:"接着上次做。",
+    description:"ContextDock 让支持 MCP 的客户端在本机共享项目记录和任务。Codex 做到一半的工作，Claude Code 或 Cursor 可以接着做。",
+    demo:"交互演示 · 约 30 秒",reset:"重新开始",memory:"共享上下文",
+    private:"演示记录仅保存在当前标签页的内存中。",
+    warning:"本页模拟交接，不调用真实 AI。请使用示例文字，切勿粘贴隐私信息或密钥。",
+    install:"在自己的电脑上试试",requirements:"以下命令需要 Python 3.11 或以上版本和 uv。ContextDock 使用本机 SQLite 存储，演示无需模型密钥。",
+    first:"1. 解压源码，在含有 pyproject.toml 的目录中安装。",
+    second:"2. 用两个本地 MCP 进程体验交接。",
+    third:"3. 在实际项目根目录运行，只保留自己使用的客户端。此命令会更新项目配置并添加交接指令。重新打开客户端，根据提示确认项目可信。",
+    copy:"复制",copied:"命令已复制",manual:"命令已选中，请用键盘复制。",back:"返回演示 ↑",
+    step:"第",tab:"选择客户端",summary:"交接记录",taskTitle:"下一步任务",to:"交给",outcome:"你验证了什么？",
+    body:"api/search.py 的分页功能已写好，请检查第二页有没有重复的搜索结果。",
+    task:"测试第二页搜索结果",result:"已补充回归测试，第二页没有重复结果。",
+    write:"在 {agent} 写一条交接",draft:"可以直接发送示例，也可以自己改写。请勿填写隐私信息。",
+    send:"共享记录并创建任务",switch:"切换到 {agent}",sent:"交接记录已写入项目",
+    sentHint:"打开 {agent} 看看接手的 Agent 能读到什么。无需重新粘贴上一段对话。",
+    from:"交接",claim:"领取任务",claimHint:"当前客户端是 {agent}。先核对交接记录，再领取任务。",
+    finish:"完成任务",release:"释放任务",finishHint:"这项任务由你负责。写下验证结果，让其他 Agent 也能看到。",
+    busy:"{agent} 已经领取任务",busyHint:"只有领取者可以完成或释放任务。切换客户端继续体验。",
+    finished:"结果已共享",returnHint:"切回 {agent}，在最初的会话里查看结果。",
+    done:"交接完成",doneHint:"{agent} 已经完成任务。现在项目中的所有参与者都能读到结果。",
+    receipt:"{agent} 的结果",again:"再试一次",decision:"决策",file:"相关文件",
+    source:"分支 feature/search · api/search.py",choice:"沿用当前的响应格式，使用游标分页。",
+    open:"待领取",owned:"{agent} 已领取",resolved:"已完成 · {agent}"
+  }
+};
+const agents=["Codex","Claude Code","Cursor"];
+const symbols=["terminal","spark","pointer"];
+const fields=["task","body","result"];
+const custom=new Set();
+let lang=navigator.language.toLowerCase().startsWith("zh")?"zh":"en";
+let active,sender,target,owner,complete,revision,timer;
+const tr=(key,agent)=>labels[lang][key].replace("{agent}",()=>agents[agent]);
+function element(tag,text){
+  const node=document.createElement(tag);
+  if(text!==undefined) node.textContent=text;
+  return node;
+}
+function icon(name){
+  const ns="http://www.w3.org/2000/svg";
+  const svg=document.createElementNS(ns,"svg"),use=document.createElementNS(ns,"use");
+  use.setAttribute("href","#"+name);
+  svg.setAttribute("aria-hidden","true");
+  svg.append(use);
+  return svg;
+}
+function switchAgent(id){
+  active=id;
+  if(sender===null&&target===id) target=(active+1)%agents.length;
+  render();
+}
+for(const [i,name] of agents.entries()){
+  const button=element("button"),tabIcon=icon(symbols[i]);
+  tabIcon.classList.add("agent-icon","icon-"+name.split(" ")[0].toLowerCase());
+  button.append(tabIcon,name);
+  button.onclick=()=>switchAgent(i);
+  $("agents").append(button);
+  const stop=element("div");
+  stop.className="stop";
+  stop.append(icon(symbols[i]),name);
+  $("route").append(stop);
+}
+function localize(){
+  document.documentElement.lang=lang==="zh"?"zh-CN":"en";
+  document.title=tr("title");
+  $("language").querySelector("span").textContent=lang==="zh"?"English":"中文";
+  $("agents").setAttribute("aria-label",tr("tab"));
+  document.querySelectorAll("[data-t]").forEach(node=>node.textContent=tr(node.dataset.t));
+  for(const field of fields) if(!custom.has(field)) $(field).value=tr(field);
+  render();
+}
+function reset(){
+  active=0;target=1;sender=null;owner=null;complete=false;revision=2;
+  custom.clear();
+  for(const id of ["receipt","record"]) $(id).hidden=true;
+  for(const id of ["message","replyBody","replyBy","who"]) $(id).textContent="";
+  localize();
+}
+function note(heading,text){
+  const item=element("li");
+  item.append(element("b",heading),element("p",text));
+  $("journal").append(item);
+}
+function journal(){
+  $("revision").textContent="r"+revision;
+  $("journal").replaceChildren();
+  if(complete) note(tr("resolved",owner),$("result").value);
+  if(sender!==null){
+    const status=owner===null?tr("open"):tr(complete?"resolved":"owned",owner);
+    note("#1 · "+status,$("task").value);
+    note(agents[sender]+" → "+agents[target],$("body").value);
+  }else{
+    note(tr("file"),tr("source"));
+  }
+  note(tr("decision"),tr("choice"));
+}
+function validate(){
+  $("primary").disabled=(sender===null&&(!$("body").value.trim()||!$("task").value.trim()))||
+    (owner===active&&!complete&&!$("result").value.trim());
+}
+function display(step,heading,hint,button,action){
+  $("step").textContent=lang==="zh"?"第 "+step+" / 4 步":tr("step")+" "+step+" / 4";
+  $("heading").textContent=heading;
+  $("hint").textContent=hint;
+  $("primary").querySelector("span").textContent=button;
+  $("primary").onclick=action;
+}
+function render(){
+  const drafting=sender===null;
+  const next=complete?sender:(owner??target);
+  for(const [i,button] of [...$("agents").children].entries()){
+    button.setAttribute("aria-pressed",String(i===active));
+    button.dataset.new=String(!drafting&&next!==active&&i===next);
+    $("route").children[i].classList.toggle("current",i===active);
+  }
+  $("draft").hidden=!drafting;
+  $("record").hidden=drafting;
+  $("reply").hidden=$("release").hidden=owner!==active||complete;
+  $("receipt").hidden=!complete;
+  if(drafting){
+    $("target").replaceChildren();
+    agents.forEach((name,i)=>{if(i!==active) $("target").add(new Option(name,String(i)));});
+    $("target").value=String(target);
+    display(1,tr("write",active),tr("draft"),tr("send"),()=>{
+      sender=active;
+      revision+=2;
+      render();
+    });
+  }else{
+    $("who").textContent=tr("from")+" · "+agents[sender]+" → "+agents[target];
+    $("message").textContent=$("body").value;
+    if(complete){
+      $("replyBy").textContent=tr("receipt",owner);
+      $("replyBody").textContent=$("result").value;
+      if(active===sender){
+        display(4,tr("done"),tr("doneHint",owner),tr("again"),reset);
+      }else{
+        display(4,tr("finished"),tr("returnHint",sender),tr("switch",sender),()=>switchAgent(sender));
+      }
+    }else if(owner===active){
+      display(3,$("task").value,tr("finishHint"),tr("finish"),()=>{
+        complete=true;
+        revision++;
+        render();
+      });
+    }else if(owner!==null){
+      display(3,tr("busy",owner),tr("busyHint"),tr("switch",owner),()=>switchAgent(owner));
+    }else if(sender===active){
+      display(2,tr("sent"),tr("sentHint",target),tr("switch",target),()=>switchAgent(target));
+    }else{
+      display(2,$("task").value,tr("claimHint",active),tr("claim"),()=>{
+        owner=active;
+        revision++;
+        render();
+      });
+    }
+  }
+  validate();
+  journal();
+}
+for(const field of fields) $(field).oninput=()=>{custom.add(field);validate();};
+$("target").onchange=()=>{target=Number($("target").value);};
+$("release").onclick=()=>{
+  owner=null;
+  revision++;
+  custom.delete("result");
+  $("result").value=tr("result");
+  render();
+  $("primary").focus();
+};
+$("language").onclick=()=>{lang=lang==="zh"?"en":"zh";localize();};
+$("reset").onclick=reset;
+for(const snippet of document.querySelectorAll(".snippet")){
+  const button=element("button");
+  button.className="copy";
+  const label=element("span");
+  label.dataset.t="copy";
+  button.append(icon("copy"),label);
+  snippet.append(button);
+  button.onclick=async()=>{
+    const code=snippet.querySelector("code");
+    let copied=false;
+    try{
+      await navigator.clipboard.writeText(code.textContent);
+      copied=true;
+    }catch{
+      const range=document.createRange(),selection=window.getSelection();
+      range.selectNodeContents(code);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      try{copied=document.execCommand("copy");}catch{}
+    }
+    $("toast").textContent=tr(copied?"copied":"manual");
+    $("toast").hidden=false;
+    clearTimeout(timer);
+    timer=setTimeout(()=>$("toast").hidden=true,2400);
+  };
+}
+reset();
+</script>
+</body>
+</html>

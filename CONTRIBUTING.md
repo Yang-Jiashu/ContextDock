@@ -1,0 +1,27 @@
+# Contributing to ContextDock
+
+A useful change starts with a handoff you can reproduce. Include the operating system, client version and expected result. Use synthetic data. Avoid sharing transcripts, private repository paths, project configurations or exported journals in issues.
+
+## Run locally
+
+Use Python 3.11 or newer and uv in a fresh checkout.
+
+```sh
+uv sync --locked
+uv run pytest -q
+uv run ruff check .
+uv run ruff format --check .
+uv run contextdock demo
+uv build
+```
+
+With a compatible Codex CLI and Git installed, `uv run python examples/check_codex.py` starts a temporary signed-out Codex app-server. It checks project configuration, tool discovery, a two-way exchange and MCP resource reads. It does not start a model turn.
+
+## What to test
+
+- For a new client, show the configuration shape and cover conflicts, idempotency, whitespace in paths and standalone launches.
+- For a storage change, exercise two independent clients, rollback on failure and reopening a journal from the previous release.
+- For UI changes, verify English and Chinese, narrow screens, keyboard controls and untrusted text.
+- For a new distribution target, include a clean install and `contextdock demo` on that platform. See the [build guide](packaging/README.md).
+
+Keep unrelated formatting changes out of a pull request. State which clients you actually ran and which configurations you only inspected.

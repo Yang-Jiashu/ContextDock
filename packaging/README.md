@@ -1,0 +1,31 @@
+# Standalone CLI
+
+Build on the OS and architecture that will run the executable. From the repository root in a fresh Python 3.12 environment, run these commands. Replace the filename for your platform.
+
+```sh
+python -m pip install . pyinstaller==6.22.3
+python packaging/freeze.py
+python packaging/smoke.py dist/contextdock-linux-x86_64
+```
+
+Reinstall the package after source changes before rebuilding. The smoke check verifies the checksum and dashboard asset, creates a temporary Codex config, reads a Unicode handoff across processes and runs two MCP clients against the bundled server. It requires no API key.
+
+GitHub Actions tests the installed wheel on Python 3.11–3.13. A manual run or a pushed `v*` tag also builds these downloads under **Artifacts** after the tests pass.
+
+| Runner | File |
+| --- | --- |
+| Ubuntu 22.04 x64 | `contextdock-linux-x86_64` |
+| macOS 15 Apple silicon | `contextdock-macos-arm64` |
+| Windows Server 2022 x64 | `contextdock-windows-x86_64.exe` |
+
+Each artifact includes `LICENSES.txt` with the project notice and license, Python license and dependency notices. The standalone executable also prints this file with `--licenses`. Keep the notices when redistributing the binary.
+
+Unzip the artifact and check its SHA-256 digest in the extracted directory. The executable contains its Python runtime. Git must be available on PATH for linked Git worktrees to share a journal.
+
+- Linux — `sha256sum -c contextdock-linux-x86_64.sha256`
+- macOS — `shasum -a 256 -c contextdock-macos-arm64.sha256`
+- Windows PowerShell — compare `(Get-FileHash .\\contextdock-windows-x86_64.exe -Algorithm SHA256).Hash` with the first field of `Get-Content .\\contextdock-windows-x86_64.exe.sha256`.
+
+Artifacts may lose Unix executable permissions. On Linux or macOS run `chmod +x <filename>`. Move the verified binary to a permanent location before running `init` because MCP clients store the absolute path. Run `demo` to check the installation.
+
+These builds have no publisher signature or notarization. A digest distributed beside a binary detects corruption but cannot authenticate its author. Use a trusted workflow run or build from source. This workflow does not publish releases.

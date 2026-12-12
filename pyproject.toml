@@ -1,0 +1,38 @@
+[build-system]
+requires = ["hatchling>=1.26,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "contextdock"
+version = "0.2.0"
+description = "Share project decisions, tasks and handoffs between coding agents over MCP or the command line."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{name = "ContextDock contributors"}]
+requires-python = ">=3.11"
+dependencies = ["mcp>=1.26,<2"]
+keywords = ["mcp", "codex", "claude-code", "cursor", "agent", "handoff"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Software Development",
+]
+
+[project.scripts]
+contextdock = "contextdock.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/contextdock"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/", "tests/", "examples/", "docs/", "packaging/", "LICENSE", "NOTICE", "README.zh-CN.md", "CONTRIBUTING.md", "README.md", "pyproject.toml", "uv.lock"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.11"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

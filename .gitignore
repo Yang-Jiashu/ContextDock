@@ -1,0 +1,16 @@
+.venv/
+dist/
+build/
+*.egg-info/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.sqlite*
+.mcp.json
+.codex/
+.cursor/
+.gemini/
+.vscode/
+opencode.json
+*.contextdock.json

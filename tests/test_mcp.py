@@ -1,0 +1,165 @@
+"""Integration tests against real stdio servers, isolated from the user's database."""
+
+import asyncio
+import sys
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+
+@asynccontextmanager
+async def connect(home: Path, project: Path, agent: str):
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "contextdock", "--project", str(project), "--agent", agent, "serve"],
+        env={"CONTEXTDOCK_HOME": str(home), "PYTHONUTF8": "1"},
+    )
+    async with stdio_client(params) as streams, ClientSession(*streams) as session:
+        await session.initialize()
+        yield session
+
+
+async def call(session, name, **args):
+    result = await session.call_tool(name, args)
+    assert not result.isError, (name, result.content)
+    assert isinstance(result.structuredContent, dict), (name, result.content)
+    return result.structuredContent
+
+
+def test_context_shared_persistent_and_scoped(tmp_path):
+    home = tmp_path / "store"
+    project = tmp_path / "one" / "same name"
+    other = tmp_path / "two" / "same name"
+    for path in (project, other):
+        path.mkdir(parents=True)
+
+    async def scenario():
+        async with (
+            connect(home, project, "codex") as writer,
+            connect(home, project, "claude") as reader,
+        ):
+            available = {tool.name for tool in (await reader.list_tools()).tools}
+            assert {
+                "context_read",
+                "context_write",
+                "context_search",
+                "task_create",
+                "task_claim",
+                "task_release",
+                "task_finish",
+            } <= available
+            first = await call(writer, "context_write", body="旧记录")
+            checkpoint = await call(reader, "context_read")
+            assert first["id"] in {note["id"] for note in checkpoint["notes"]}
+            payload = {
+                "kind": "handoff",
+                "body": "修改完成。\n请验证中文检索与迁移。",
+                "files": ["src/index.py"],
+                "to_agent": "claude",
+            }
+            written = await call(writer, "context_write", **payload)
+            assert written["agent"] == "codex"
+            delta = await call(reader, "context_read", after=checkpoint["revision"])
+            assert delta["revision"] > checkpoint["revision"]
+            assert [note["id"] for note in delta["notes"]] == [written["id"]]
+            for key, value in payload.items():
+                assert delta["notes"][0][key] == value
+            hits = await call(reader, "context_search", query="中文检索")
+            assert [note["id"] for note in hits["notes"]] == [written["id"]]
+            await call(reader, "task_create", title="迁移校验")
+
+        # No server stays alive between sessions. A new process must read durable data.
+        async with connect(home, project, "claude") as restored:
+            state = await call(restored, "context_read")
+            assert written["id"] in {note["id"] for note in state["notes"]}
+            assert [task["title"] for task in state["tasks"]] == ["迁移校验"]
+
+        # Projects can have the same basename and agent, and use the same store root.
+        async with connect(home, other, "claude") as isolated:
+            state = await call(isolated, "context_read")
+            assert state["notes"] == []
+            assert state["tasks"] == []
+            assert (await call(isolated, "context_search", query="迁移"))["notes"] == []
+
+    asyncio.run(scenario())
+
+
+def test_claim_race_and_failed_operations(tmp_path):
+    project = tmp_path / "project"
+    project.mkdir()
+    home = tmp_path / "store"
+
+    async def scenario():
+        async with (
+            connect(home, project, "codex") as codex,
+            connect(home, project, "claude") as claude,
+        ):
+            bad = await codex.call_tool("context_write", {"kind": "invalid", "body": "rejected"})
+            assert bad.isError
+            assert (await call(claude, "context_read"))["notes"] == []
+
+            task = await call(codex, "task_create", title="同步接口文档")
+            assert task["status"] == "open"
+            args = {"task_id": task["id"]}
+            sessions = {"codex": codex, "claude": claude}
+            claims = await asyncio.gather(
+                *(client.call_tool("task_claim", args) for client in sessions.values())
+            )
+            assert sum(not result.isError for result in claims) == 1
+            (owner,) = (name for name, result in zip(sessions, claims) if not result.isError)
+            (next_owner,) = (name for name in sessions if name != owner)
+            winner, loser = sessions[owner], sessions[next_owner]
+            snapshot = await call(loser, "context_read")
+            assert snapshot["tasks"][0]["owner"] == owner
+            assert snapshot["tasks"][0]["status"] == "claimed"
+            assert (await loser.call_tool("task_release", args)).isError
+            assert (await loser.call_tool("task_finish", {**args, "summary": "错误提交"})).isError
+            released = await call(winner, "task_release", **args)
+            assert released["status"] == "open"
+            assert (await call(loser, "task_claim", **args))["owner"] == next_owner
+            await call(loser, "task_finish", **args, summary="接口文档已同步")
+            current = (await call(winner, "context_read"))["tasks"][0]
+            assert current["status"] == "done"
+            assert current["summary"] == "接口文档已同步"
+
+    asyncio.run(scenario())
+
+
+def test_wait_resource_and_retries(tmp_path):
+    import json
+
+    home = tmp_path / "state"
+
+    async def scenario():
+        async with (
+            connect(home, tmp_path, "codex") as writer,
+            connect(home, tmp_path, "cursor") as reader,
+        ):
+            wait = asyncio.create_task(call(reader, "context_wait", after=0, timeout_seconds=5))
+            await asyncio.sleep(0.2)
+            payload = {"body": "重试只写一次", "kind": "decision", "request_id": "retry-1"}
+            original = await call(writer, "context_write", **payload)
+            assert original == await call(writer, "context_write", **payload)
+            assert (await wait)["notes"] == [original]
+            brief = await reader.read_resource("contextdock://project/brief")
+            assert json.loads(brief.contents[0].text)["notes"] == [original]
+            task = await call(writer, "task_create", title="分页查询任务")
+            assert (await call(reader, "task_list", status="open"))["tasks"] == [task]
+
+    asyncio.run(scenario())
+
+
+def test_short_context_tool(tmp_path):
+    async def scenario():
+        async with connect(tmp_path / "data", tmp_path, "codex") as client:
+            await call(
+                client, "context_write", body="Keep the pagination cursor stable.", kind="decision"
+            )
+            result = await client.call_tool("context_brief", {"max_chars": 500})
+            assert not result.isError
+            assert "pagination" in result.content[0].text
+            assert len(result.content[0].text) <= 500
+
+    asyncio.run(scenario())
