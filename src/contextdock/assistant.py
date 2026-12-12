@@ -1,0 +1,84 @@
+"""One private workspace by default, optionally attached to an existing project."""
+
+import hashlib
+import json
+import os
+import time
+from pathlib import Path
+
+from .store import Store
+
+_ASK = {"agent", "text", "thread_id", "memory_ids", "lang"}
+_FIELDS = {
+    "parse": {"text", "now"},
+    "remember": {"body", "request_id"},
+    "forget": {"memory_id"},
+    "add": {"title", "due_at", "request_id"},
+    "set_done": {"item_id", "done"},
+    "remove": {"item_id"},
+    "preview": _ASK,
+    "send": _ASK | {"digest", "request_id"},
+}
+ROUTES = {"/api/personal/" + action for action in _FIELDS}
+
+
+def workspace(project, home):
+    if project is not None:
+        return Store(project, "phone", home=home)
+    root = Path(home or os.getenv("CONTEXTDOCK_HOME") or Path.home() / ".contextdock")
+    private = root.expanduser().resolve() / "personal"
+    private.mkdir(parents=True, mode=0o700, exist_ok=True)
+    # Never let a Git repository containing the home directory select the workspace.
+    return Store(private, "phone", home=private, isolated=True)
+
+
+def snapshot(store, phone):
+    from . import conversations, personal, reminders
+    from .worker import active_workers
+
+    with store._transaction() as db:
+        active = active_workers(db)
+        workers = (
+            [
+                {"name": row[0], "engine": row[1]}
+                for row in db.execute(
+                    "SELECT agent,engine FROM worker_leases WHERE expires>? ORDER BY agent",
+                    (time.time(),),
+                )
+            ]
+            if active
+            else []
+        )
+    state = {
+        "project": store.project,
+        "isolated": store.isolated,
+        "phone": phone,
+        "workers": workers,
+        "threads": conversations.history(store),
+        "todos": reminders.list_items(store),
+        "memories": personal.memories(store),
+    }
+    # The task revision alone excludes memories, reminders and worker expiry.
+    body = json.dumps(state, ensure_ascii=False, separators=(",", ":")).encode()
+    return body, '"' + hashlib.sha256(body).hexdigest() + '"'
+
+
+def mutate(store, path, data, device):
+    from . import conversations, personal, reminders
+
+    key = path.removeprefix("/api/personal/")
+    if key not in _FIELDS or set(data) != _FIELDS[key]:
+        raise ValueError("Unexpected or missing fields")
+    if key == "parse":
+        return personal.parse(**data)
+    if key == "send":
+        return conversations.send(store, device=device, **data)
+    operations = {
+        "preview": conversations.preview,
+        "remember": personal.remember,
+        "forget": personal.forget,
+        "add": reminders.add,
+        "set_done": reminders.set_done,
+        "remove": reminders.remove,
+    }
+    return operations[key](store, **data)

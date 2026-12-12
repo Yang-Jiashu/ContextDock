@@ -12,16 +12,26 @@ from .setup_clients import CLIENTS
 from .store import KINDS, Store
 
 
+class _Project(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        setattr(namespace, self.dest, values)
+        namespace.explicit_project = True
+
+
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(
         prog="contextdock", description="Shared project memory for MCP agents."
     )
     root.add_argument("--version", action="version", version=f"ContextDock {__version__}")
     root.add_argument(
-        "--lang", choices=["en", "zh"], help="Language for demo, brief, phone and remote"
+        "--lang", choices=["en", "zh"], help="Language for demo, brief, phone, remote and personal"
     )
     root.add_argument(
-        "--project", type=Path, default=Path.cwd(), help="Project or checkout directory"
+        "--project",
+        type=Path,
+        action=_Project,
+        default=Path.cwd(),
+        help="Project or checkout directory",
     )
     root.add_argument(
         "--agent", default=os.getenv("CONTEXTDOCK_AGENT", "human"), help="Writer / task owner"
@@ -58,6 +68,29 @@ def parser() -> argparse.ArgumentParser:
     brief.add_argument("--max-chars", type=int, default=4000, help="Character budget (500..32000)")
     board = commands.add_parser("board", help="Serve a read-only local dashboard")
     board.add_argument("--port", type=int, default=8765, help="Use 0 for an available port")
+    personal = commands.add_parser(
+        "personal", help="Personal assistant with private memory, reminders and optional AI chat"
+    )
+    personal.add_argument("--remote", action="store_true", help="Connect over private HTTPS")
+    personal.add_argument(
+        "--open", action="store_true", help="Open the local one-use link in a browser"
+    )
+    personal.add_argument(
+        "--worker",
+        action="append",
+        dest="workers",
+        metavar="ENGINE[=NAME]",
+        help="Start a text worker, e.g. codex or claude=reviewer (repeatable)",
+    )
+    personal.add_argument("--hours", type=int, default=24, help="Session duration (1..168 hours)")
+    personal.add_argument(
+        "--devices", type=int, help="Pairing codes (default 1 locally, 3 remotely)"
+    )
+    personal.add_argument("--port", type=int, help="Loopback backend port")
+    personal.add_argument(
+        "--https-port", type=int, default=8443, help="Private Tailscale Serve port"
+    )
+    personal.add_argument("--origin", help="With --remote, use an existing private HTTPS proxy")
     remote = commands.add_parser(
         "remote", help="Pair phones over private HTTPS with optional Web Push"
     )
@@ -208,6 +241,30 @@ def run(args) -> dict | None:
             home=args.home,
         )
         return {**result, **resolved}
+    if args.command == "personal":
+        from .assistant import workspace
+        from .remote import serve_remote
+
+        if not args.remote and (args.origin is not None or args.https_port != 8443):
+            raise ValueError("Use --remote with --origin or --https-port")
+        if args.remote and args.open:
+            raise ValueError("--open is for the local assistant only")
+        explicit = getattr(args, "explicit_project", False)
+        serve_remote(
+            workspace(args.project if explicit else None, args.home),
+            origin=args.origin,
+            port=args.port,
+            https_port=args.https_port,
+            edit=True,
+            hours=args.hours,
+            lang=args.lang,
+            workers=args.workers,
+            devices=args.devices if args.devices is not None else (3 if args.remote else 1),
+            personal=True,
+            local=not args.remote,
+            launch=args.open,
+        )
+        return None
     if args.command == "remote":
         from .remote import serve_remote
 

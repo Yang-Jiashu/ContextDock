@@ -24,6 +24,10 @@ def check(binary: Path) -> None:
         "phone-client.js",
         "phone.js",
         "phone.css",
+        "personal.css",
+        "personal.js",
+        "personal-push.js",
+        "personal.html",
         "remote.css",
         "remote-client.js",
         "remote-ui.js",
@@ -53,6 +57,7 @@ def check(binary: Path) -> None:
 
         assert "--worker" in run("remote", "--help")
         assert "codex" in run("worker", "--help")
+        assert "--remote" in run("personal", "--help")
         licenses = run("--licenses")
         assert licenses == binary.with_name("LICENSES.txt").read_text(encoding="utf-8")
         for marker in ("ContextDock LICENSE", "Python 3.", "mcp 1.", "Bootloader Exception"):

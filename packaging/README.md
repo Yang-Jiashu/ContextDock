@@ -29,3 +29,14 @@ Unzip the artifact and check its SHA-256 digest in the extracted directory. The 
 Artifacts may lose Unix executable permissions. On Linux or macOS run `chmod +x <filename>`. Move the verified binary to a permanent location before running `init` because MCP clients store the absolute path. Run `demo` to check the installation.
 
 These builds have no publisher signature or notarization. A digest distributed beside a binary detects corruption but cannot authenticate its author. Use a trusted workflow run or build from source. This workflow does not publish releases.
+
+## Personal launcher
+
+Build the launcher from a clean checkout with Python 3.11 or later. These commands produce a ZIP containing the wheel, launch scripts, user guide and license files. The first run downloads dependencies after confirmation. The launcher does not need a global ContextDock installation.
+
+```sh
+python -m pip wheel --no-deps . --wheel-dir dist
+python packaging/build_quickstart.py
+```
+
+See the [Windows, macOS and Linux instructions](quickstart/README.md). Extract the entire launcher ZIP and keep the wheel in the same folder as the scripts.

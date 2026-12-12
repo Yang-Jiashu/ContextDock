@@ -15,6 +15,7 @@ from http.server import ThreadingHTTPServer
 from importlib.resources import files
 from urllib.parse import urlsplit
 
+from . import assistant
 from .notifications import Notifications
 from .phone import PhoneRequest, _write
 from .store import Store
@@ -42,12 +43,22 @@ _ROUTES = {
 }
 
 
-def _document():
+def _document(personal=False):
     def read(name):
         return files("contextdock").joinpath(name).read_text(encoding="utf-8")
 
     return (
         read("dashboard.html")
+        .replace(
+            '<div class="languages"',
+            (
+                '<a id="personal-link" href="/" style="color:inherit" aria-label="Personal">← Personal</a>'
+                if personal
+                else ""
+            )
+            + '<div class="languages"',
+            1,
+        )
         .replace("/* PHONE_STYLES */", read("phone.css") + "\n" + read("remote.css"))
         .replace(
             "/* PHONE_SCRIPT */",
@@ -94,7 +105,19 @@ class RemoteServer(ThreadingHTTPServer):
     allow_reuse_address = False
     tls = None  # TLS is terminated by the local private HTTPS proxy.
 
-    def __init__(self, store, origin, port, edit, hours, devices, sender):
+    def __init__(
+        self,
+        store,
+        origin,
+        port,
+        edit,
+        hours,
+        devices,
+        sender,
+        personal=False,
+        local=False,
+        lang=None,
+    ):
         if store.agent != "phone":
             raise ValueError("Remote access requires the dedicated phone agent")
         if type(port) is not int or not 0 <= port <= 65535:
@@ -105,11 +128,31 @@ class RemoteServer(ThreadingHTTPServer):
             raise ValueError("Use 1..5 device slots")
         self.store = store
         self.lock = threading.RLock()
-        self.document = _document()
+        if local and (not personal or origin is not None):
+            raise ValueError("Loopback-only sessions require the local personal assistant")
+        self.personal = personal
+        self.local = local
+        self.lang = lang
+        self.document = _document(personal)
         self.public = {
             k: (files("contextdock").joinpath(f).read_bytes(), mime)
             for k, (f, mime) in _PUBLIC.items()
         }
+        if personal:
+            for name in ("personal.html", "personal.css", "personal.js", "personal-push.js"):
+                mime = {
+                    "html": "text/html; charset=utf-8",
+                    "css": "text/css",
+                    "js": "text/javascript",
+                }[name.split(".")[-1]]
+                content = files("contextdock").joinpath(name).read_bytes()
+                if name == "personal.html":
+                    content = content.replace(
+                        b'lang="zh-CN"',
+                        b'lang="zh-CN" data-language="' + (lang or "auto").encode() + b'"',
+                        1,
+                    )
+                self.public["/" if name == "personal.html" else "/" + name] = (content, mime)
         self.origin = https_origin(origin) if origin else ""
         self.authority = self.origin.removeprefix("https://")
         self.edit = edit
@@ -127,8 +170,11 @@ class RemoteServer(ThreadingHTTPServer):
             timespec="milliseconds"
         )
         self.sender = sender or PushSender("https://github.com/Yang-Jiashu")
-        self.notifications = Notifications(store, self.sender)
+        self.notifications = Notifications(store, self.sender, reminders_enabled=personal)
         super().__init__(("127.0.0.1", port), RemoteRequest)
+        if local:
+            self.authority = f"127.0.0.1:{self.server_port}"
+            self.origin = "http://" + self.authority
         self.notifications.start()
 
     def attach(self, origin):
@@ -208,6 +254,12 @@ class RemoteRequest(PhoneRequest):
         return _COOKIE + "-" + str(urlsplit(self.server.origin).port or 443)
 
     def _credential(self):
+        if self.server.local:
+            # Browser cookies cross port boundaries. Loopback uses a tab-scoped bearer.
+            values = self.headers.get_all("Authorization", [])
+            if len(values) == 1 and re.fullmatch("Bearer [A-Za-z0-9_-]{43}", values[0]):
+                return _digest(values[0][7:])
+            return None
         raw = self.headers.get_all("Cookie", [])
         if len(raw) != 1 or raw[0].count(self._cookie + "=") != 1:
             return None
@@ -229,15 +281,18 @@ class RemoteRequest(PhoneRequest):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        sources = (
+            "'self'" if self.server.personal and self.path != "/board" else "'self' 'unsafe-inline'"
+        )
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; "
+            f"default-src 'none'; script-src {sources}; style-src {sources}; "
             "img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self'; "
             "base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
         )
         if tag:
             self.send_header("ETag", tag)
-        if cookie is not None:
+        if cookie is not None and not self.server.local:
             age = max(0, int(self.server.deadline - time.monotonic())) if cookie else 0
             self.send_header(
                 "Set-Cookie",
@@ -256,14 +311,14 @@ class RemoteRequest(PhoneRequest):
         s = self.server
         if not self._same_site():
             return self._respond(403, {"error": "Invalid origin"})
-        if self.path == "/":
+        if self.path == ("/board" if s.personal else "/"):
             return self._respond(200, s.document, mime="text/html; charset=utf-8")
         if self.path == "/health":
             return self._respond(200, {"challenge": s.nonce})
         if self.path in s.public:
             data, mime = s.public[self.path]
             return self._respond(200, data, mime=mime)
-        if self.path != "/api/board":
+        if self.path != "/api/board" and not (s.personal and self.path == "/api/personal"):
             return self._respond(404, {"error": "Unknown endpoint"})
         digest = self._credential()
         device = self._session(digest)
@@ -271,6 +326,23 @@ class RemoteRequest(PhoneRequest):
             return self._respond(401, {"error": "Pair this browser"})
         subscribed = s.notifications.subscribed(device)
         try:
+            if self.path == "/api/personal":
+                body, etag = assistant.snapshot(
+                    s.store,
+                    {
+                        "agent": "phone",
+                        "edit": s.edit,
+                        "local": s.local,
+                        "expires_at": s.expiry,
+                        "push_key": s.sender.public_key,
+                        "subscribed": subscribed,
+                    },
+                )
+                if not self._session(digest):
+                    return self._respond(401, {"error": "Pair this browser"})
+                if self.headers.get("If-None-Match") == etag:
+                    return self._respond(304, b"")
+                return self._respond(200, body, tag=etag)
 
             def tag(key):
                 return f'"{key}-{int(subscribed)}"'
@@ -295,7 +367,7 @@ class RemoteRequest(PhoneRequest):
         s = self.server
         if not self._same_site(post=True):
             return self._respond(403, {"error": "Invalid origin"})
-        if self.path not in _ROUTES:
+        if self.path not in _ROUTES and not (s.personal and self.path in assistant.ROUTES):
             return self._respond(404, {"error": "Unknown endpoint"})
         digest = self._credential()
         if self.path != "/api/pair" and not self._session(digest):
@@ -311,6 +383,8 @@ class RemoteRequest(PhoneRequest):
                     status, token = s.issue(data["code"])
                     if not token:
                         return self._respond(status, {"error": "Pairing unavailable"})
+                    if s.local:
+                        return self._respond(200, {"paired": True, "session": token})
                     return self._respond(200, {"paired": True}, cookie=token)
                 device = self._session(digest)
                 if not device:
@@ -350,6 +424,8 @@ class RemoteRequest(PhoneRequest):
 
     def _edit(self, data, device):
         store = self.server.store
+        if self.server.personal and self.path in assistant.ROUTES:
+            return assistant.mutate(store, self.path, data, device)
         keys = {"task_id", "revision"}
         if self.path == "/api/preview" and set(data) == keys:
             return store.preview_dispatch(**data)
@@ -371,8 +447,11 @@ def make_remote_server(
     hours: int = 24,
     devices: int = 2,
     sender=None,
+    personal=False,
+    local=False,
+    lang=None,
 ):
-    return RemoteServer(store, origin, port, edit, hours, devices, sender)
+    return RemoteServer(store, origin, port, edit, hours, devices, sender, personal, local, lang)
 
 
 def _check_route(server, alive, lang):
@@ -436,6 +515,27 @@ def _print_access(server, hours, lang):
     )
 
 
+def _print_local(server, hours, zh, launch):
+    print(
+        f"ContextDock · 个人助理 · 仅限本机 · {hours} 小时"
+        if zh
+        else f"ContextDock · Personal assistant · Local only · {hours} hours"
+    )
+    print(
+        "请在这台电脑打开一次性链接。10 分钟内有效，勿转发。Ctrl+C 结束。"
+        if zh
+        else "Open a one-use link on this computer within 10 minutes. Keep it private. Ctrl+C to stop."
+    )
+    urls = [server.origin + "/#pair=" + code for code in server.codes]
+    for url in urls:
+        print(url, flush=True)
+    if launch and urls:
+        import webbrowser
+
+        if not webbrowser.open(urls[0]):
+            print("请手动打开上面的链接。" if zh else "Open the link above manually.", flush=True)
+
+
 def serve_remote(
     store,
     *,
@@ -447,6 +547,9 @@ def serve_remote(
     devices=2,
     lang=None,
     workers=None,
+    personal=False,
+    local=False,
+    launch=False,
 ):
     """Keep the loopback backend and the private proxy in the same foreground lifetime."""
     from contextlib import nullcontext
@@ -462,8 +565,29 @@ def serve_remote(
     if port is None:
         port = 8766 if origin else 0
     zh = language(lang) == "zh"
-    with make_remote_server(store, origin, port, edit=edit, hours=hours, devices=devices) as server:
-        if not origin:
+    with make_remote_server(
+        store,
+        origin,
+        port,
+        edit=edit,
+        hours=hours,
+        devices=devices,
+        personal=personal,
+        local=local,
+        lang=lang,
+    ) as server:
+        if personal:
+            print(
+                ("个人空间" if store.isolated else "共享项目，派发内容将写入项目记录")
+                if zh
+                else (
+                    "Personal space"
+                    if store.isolated
+                    else "Shared project. Dispatches enter the project journal."
+                ),
+                flush=True,
+            )
+        if not origin and not local:
             print(
                 "正在检查 Tailscale 私网 HTTPS。证书的主机名会进入公开证书透明度日志。"
                 if zh
@@ -472,20 +596,24 @@ def serve_remote(
             )
         proxy = (
             nullcontext((server.origin, lambda: True))
-            if origin
+            if origin or local
             else private_https(server.server_port, https_port, lang=lang)
         )
         with proxy as (external, alive):
-            if not origin:
+            if not origin and not local:
                 server.attach(external)
             thread = threading.Thread(target=server.serve_forever, args=(0.2,), daemon=True)
             thread.start()
             try:
-                _check_route(server, alive, lang)
+                if not local:
+                    _check_route(server, alive, lang)
                 from .worker import worker_group
 
                 with worker_group(store, workers or []) as running:
-                    _print_access(server, hours, lang)
+                    if local:
+                        _print_local(server, hours, zh, launch)
+                    else:
+                        _print_access(server, hours, lang)
                     while not server.finished():
                         if not alive() or not thread.is_alive() or not running():
                             raise ValueError(

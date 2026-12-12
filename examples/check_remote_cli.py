@@ -78,6 +78,42 @@ def verify(binary, root, port, origin):
                 process.kill()
 
 
+def personal(binary, root, *, initial):
+    """Check local auth and persistence across two real CLI runs."""
+    args = [str(binary), "--home", str(root / "assistant test"), "--lang", "zh", "personal"]
+    with subprocess.Popen(args, cwd=root, stdout=subprocess.PIPE, encoding="utf-8") as process:
+        timer = Timer(30, process.kill)
+        timer.start()
+        try:
+            link = next(
+                (line.strip() for line in process.stdout if line.startswith("http://127.0.0.1:")),
+                "",
+            )
+            origin, sep, code = link.partition("/#pair=")
+            assert sep and re.fullmatch(r"[0-9]{10}", code)
+            with httpx.Client(base_url=origin, headers={"Origin": origin}, trust_env=False) as tab:
+                assert "personal.js" in tab.get("/").raise_for_status().text
+                assert tab.get("/api/personal").status_code == 401
+                key = (
+                    tab.post("/api/pair", json={"code": code}).raise_for_status().json()["session"]
+                )
+                tab.headers["Authorization"] = "Bearer " + key
+                snapshot = tab.get("/api/personal").raise_for_status().json()
+                assert snapshot["isolated"] and snapshot["phone"]["local"]
+                if initial:
+                    assert not snapshot["memories"]
+                    payload = {"body": "我偏好简短答复", "request_id": "one"}
+                    tab.post("/api/personal/remember", json=payload).raise_for_status()
+                else:
+                    assert snapshot["memories"][0]["body"] == "我偏好简短答复"
+                tab.post("/api/disconnect", json={}).raise_for_status()
+            assert process.wait(timeout=12) == 0
+        finally:
+            timer.cancel()
+            if process.poll() is None:
+                process.kill()
+
+
 def check(binary):
     with TemporaryDirectory() as work, ThreadingHTTPServer((HOST, 0), Proxy) as proxy:
         root = Path(work)
@@ -89,8 +125,10 @@ def check(binary):
             proxy.backend_port = sock.getsockname()[1]
         with running(proxy):
             verify(binary, root, proxy.backend_port, origin)
+        personal(binary, root, initial=True)
+        personal(binary, root, initial=False)
     print(
-        f"Passed loopback HTTPS, two-device pairing, handoff and sign-out checks for {binary.name}"
+        f"Passed personal restart, loopback HTTPS, two-device pairing, handoff and sign-out checks for {binary.name}"
     )
 
 

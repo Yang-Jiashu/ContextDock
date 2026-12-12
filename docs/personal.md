@@ -1,0 +1,70 @@
+# Plan your day with ContextDock
+
+[中文说明](personal.zh-CN.md) · [Home](../README.md) · [Manage a coding project](remote.md)
+
+Your computer stores your records. Local to-dos and preferences work without a phone, Tailscale or an AI account. Connect Codex or Claude when you want a model response.
+
+Local-only mode keeps its access key in the current tab. Keep the tab open or restart the service for a new one-use link. For the Quickstart ZIP, see the [launcher guide](../packaging/quickstart/README.md#english).
+
+## Install or upgrade
+
+Use Python 3.11+ on Windows, macOS or Linux. Before upgrading, stop running services and clients and back up your data directory. The default is `~/.contextdock`, usually `%USERPROFILE%\.contextdock` on Windows. The backup may contain personal data. Keep it private.
+
+| Installation | On your computer |
+| --- | --- |
+| [uv](https://docs.astral.sh/uv/) | Run `uv tool install .` in the extracted source directory. Use `uv tool install --force .` for upgrades. |
+| Virtual environment | Activate it and run `python -m pip install --upgrade ./contextdock-0.6.0-py3-none-any.whl`, or run `python -m pip install --upgrade .` from source. |
+| Standalone | [Choose a build for your OS and CPU](../packaging/README.md). Keep the original path or update existing MCP client configurations. |
+
+Check `contextdock --version` for 0.6.0. If Windows PowerShell cannot find a uv installation, run `uv tool update-shell` and reopen the terminal. For a standalone build, use your actual path, for example `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" personal --open`.
+
+## Get started on your computer
+
+Run `contextdock personal` in a terminal and open the one-time link on this computer within ten minutes. Add `--open` to open the browser automatically. Local mode defaults to one link and a 24-hour session. By default, the service only listens on `127.0.0.1`. Keep the terminal open. Press Ctrl+C to stop.
+
+| Try typing | What you can do |
+| --- | --- |
+| Remember I prefer short answers | Review the draft and save a preference. |
+| Remind me tomorrow at 3 pm to pick up a parcel | Check the date and time, then save the to-do. Enable notifications to receive the reminder. |
+| What do I have today? | Review today's overview. |
+
+Local rules prepare drafts for review. AI replies require a connected model. Time parsing uses your browser's current UTC offset. Check dates and times carefully around daylight saving transitions and when travelling. For alerts on the computer, open the settings in the top right of the page, choose **Enable alerts**, grant permission and select **Send test**.
+
+## Continue a conversation with another model
+
+Install and sign in to Codex CLI or Claude Code on the computer. Make sure the commands are available in your terminal. Stop the previous service and run the command below. For Codex alone, omit `--worker claude`.
+
+```sh
+contextdock personal --worker codex --worker claude
+```
+
+1. Select Codex and ask “I have 30 minutes. Give me a checklist before I leave home.” Select any memories you want to share, such as a preference for short replies.
+2. Review the preview before confirming. Calls to the model provider may incur fees. Workers give text replies and cannot operate your other apps.
+3. After the reply arrives, switch to Claude in the same conversation. Ask “Pick the three most important things from that list.” Preview and confirm again. Each model gets only the context you send it.
+
+Use up to 2,000 characters for your message and up to 500 characters per memory. Select at most 20 memories. The combined message has a 4,000-character limit and includes up to four recent completed exchanges that fit in full. Shorten the message or select fewer memories if needed. Previews expire after five minutes. Preview again after a worker change or if you remove a selected memory. The interface shows the latest 20 conversations with up to 30 turns each. Check the preview to see exactly which parts will be sent.
+
+## Pair a phone and enable alerts
+
+1. [Install Tailscale](https://tailscale.com/download) on both devices, connect to the same tailnet and enable MagicDNS and HTTPS certificates in [DNS settings](https://login.tailscale.com/admin/dns). The computer's DNS name appears in public certificate logs. Avoid sensitive names.
+2. On the computer, press Ctrl+C to stop the local service, then run the command below. For to-dos, the daily overview and memories alone, run `contextdock personal --remote`. Keep the computer awake, online and running the service.
+
+   ```sh
+   contextdock personal --remote --worker codex --worker claude
+   ```
+
+3. Scan the QR code or open the private URL in the terminal. For iPhone notifications on iOS 16.4+, open the page in Safari, tap **Share → Add to Home Screen**, then open the icon before pairing. On Android use Chrome.
+4. Enter a different 10-digit code on each phone within ten minutes of startup. Keep any leading zeros. To use the computer at the same time, open the same private URL in its browser and enter a different code. The default is three codes and 24 hours of access from startup. Adjust these with `--devices` (1–5) and `--hours` (1–168). Keep links, codes and terminal screenshots private.
+5. Open settings in the top right of the page. Tap **Enable alerts**, grant permission and tap **Send test**. Before leaving home, turn off Wi-Fi on the phone and refresh the page over cellular data.
+
+After subscription, alerts cover due to-dos and task completions. Open the page for the details. Notifications omit message text. Subscribe before the due time. Completed or deleted items no longer trigger reminders. A sleeping computer can miss an alert. Reminders more than five minutes overdue are not sent later. Set a separate alarm for critical events. Pair again and re-enable alerts after restarting the service. [Private HTTPS proxy and troubleshooting](remote.md#existing-private-https-proxy)
+
+## Who can see your data
+
+- **Default personal space**. Your current coding project stays separate by default. Personal data lives in `personal/assistant.sqlite3` under the data directory. ContextDock uses the global `--home` directory first, then `CONTEXTDOCK_HOME`, then `~/.contextdock`. Changing directories here opens a different set of records.
+- **All paired devices** can view and edit personal data in this space. Pair only your own trusted devices. Browsers share cookies across HTTPS ports on the same hostname. Keep untrusted services off that hostname.
+- **Explicit project selection**. For example, `contextdock --project . personal --worker codex` uses the current project. Messages you confirm for dispatch and copies of selected memories enter the shared handoff and task records. Other agents and users with access to that journal can read these copies. Keep private details out of shared projects.
+- **Sharing and backups**. Ordinary project note exports omit private to-dos and standalone memories. Sent conversation handoffs can appear in exported project notes. For a full backup, stop the service and copy the data directory.
+- **Deleting a memory** leaves existing copies in conversation, handoff and task history. It cannot retract data already sent to a model provider. Check the preview for copies in recent exchanges too.
+
+To open the current space's task dashboard, visit `/board` at the paired address. The original `remote`, `phone`, `board` and MCP interfaces remain available.

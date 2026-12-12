@@ -1,10 +1,11 @@
-"""Transient Web Push subscriptions. Only task IDs leave the local journal."""
+"""Transient Web Push subscriptions. Task and reminder messages omit user-provided text."""
 
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from threading import Event, Lock, Thread, current_thread
 from time import monotonic
 
+from . import reminders
 from .store import Store
 
 _INTERVAL = 2
@@ -18,9 +19,21 @@ class _Destination:
     cursor: int
     retries: int = 0
     due: float = 0
+    reminder_after: str = field(default_factory=reminders.now_utc)
+    # Each alarm retries independently of task completions and other alarms.
+    alarms: dict[int, tuple[int, float]] = field(default_factory=dict)
 
 
-def _payload(lang: str, task_id: int | None = None) -> dict:
+def _payload(lang: str, task_id: int | None = None, todo_id: int | None = None) -> dict:
+    if todo_id is not None:
+        return {
+            "title": "ContextDock",
+            "body": "待办提醒，点按查看。"
+            if lang == "zh"
+            else "A reminder is due. Tap to view it.",
+            "tag": f"contextdock-todo-{todo_id}",
+            "todo_id": todo_id,
+        }
     if task_id is None:
         return {
             "title": "ContextDock",
@@ -42,9 +55,10 @@ def _payload(lang: str, task_id: int | None = None) -> dict:
 class Notifications:
     """Track one completion cursor per endpoint for the life of a remote server."""
 
-    def __init__(self, store: Store, sender):
+    def __init__(self, store: Store, sender, *, reminders_enabled: bool = False):
         self._store = store
         self._sender = sender
+        self._reminders_enabled = reminders_enabled
         self._devices: dict[str, _Destination] = {}
         self._lock = Lock()
         self._polling = Lock()
@@ -83,15 +97,22 @@ class Notifications:
             target = self._devices.get(device_id)
         return self._send(target) if target else "gone"
 
-    def _send(self, target: _Destination, task_id: int | None = None) -> str:
+    def _send(
+        self,
+        target: _Destination,
+        task_id: int | None = None,
+        *,
+        todo_id: int | None = None,
+        ttl: int = 300,
+    ) -> str:
         # Never hold the registry lock or a SQLite transaction during network I/O.
         with self._lock:
             if target not in self._devices.values():
                 return "gone"
             subscription = target.subscription
-            payload = _payload(target.lang, task_id)
+            payload = _payload(target.lang, task_id, todo_id)
         try:
-            result = self._sender.send(subscription, payload, ttl=300)
+            result = self._sender.send(subscription, payload, ttl=ttl)
         except OSError:
             return "retry"
         except ValueError:
@@ -102,14 +123,37 @@ class Notifications:
                     self._devices = {k: v for k, v in self._devices.items() if v is not target}
         return result
 
+    def _remind(self, targets: list[_Destination]) -> None:
+        through, rows = reminders.due_since(self._store, min(t.reminder_after for t in targets))
+        for target in targets:
+            for item_id, due_at in rows:
+                if due_at > target.reminder_after:
+                    target.alarms[item_id] = (0, 0)
+            target.reminder_after = max(through, target.reminder_after)
+            for item_id, (retries, due) in list(target.alarms.items()):
+                if due > monotonic():
+                    continue
+                ttl = reminders.ttl_remaining(self._store, item_id)
+                if ttl:
+                    result = self._send(target, todo_id=item_id, ttl=ttl)
+                    if result == "gone":
+                        break
+                    if result == "retry" and retries < len(_BACKOFF):
+                        target.alarms[item_id] = (retries + 1, monotonic() + _BACKOFF[retries])
+                        continue
+                del target.alarms[item_id]
+
     def poll(self) -> None:
         """Deliver in revision order. A retry stalls only the affected endpoint."""
         if not self._polling.acquire(blocking=False):
             return
         try:
             with self._lock:
-                now = monotonic()
-                targets = list(dict.fromkeys(t for t in self._devices.values() if t.due <= now))
+                targets = list(dict.fromkeys(self._devices.values()))
+            if targets and self._reminders_enabled:
+                self._remind(targets)
+            now = monotonic()
+            targets = [t for t in targets if t.due <= now]
             if not targets:
                 return
             # A completed task's revision is its unique, immutable completion

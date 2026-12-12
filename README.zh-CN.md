@@ -1,27 +1,50 @@
 # ContextDock
 
-**在电脑上运行 Codex 和 Claude Code，出门用手机分配任务、查看结果、接收完成通知。**
+**在电脑上记待办，出门用手机查安排。想听听不同看法时，换个 AI 接着聊。**
 
-ContextDock 让多个 Agent 通过 MCP 或命令行共用项目记录和任务列表。记录保存在电脑上。手机通过浏览器操作同一个项目，电脑需要保持唤醒和联网。
+[English](README.md) · [个人版指南](docs/personal.zh-CN.md) · [项目看板](#手机远程管理) · [0.6.0 更新记录](CHANGELOG.md) · [Apache 2.0](LICENSE)
 
-[English](README.md) · [手机远程管理](#手机远程管理) · [详细设置与排障](docs/remote.zh-CN.md) · [0.5.0 更新记录](CHANGELOG.md) · [交互演示](docs/index.html) · [Apache 2.0](LICENSE)
+![个人助理的桌面端，使用示例任务和模拟对话](docs/personal-desktop-zh.png)
 
-![ContextDock 本地面板中的协作示例](docs/dashboard-zh.png)
+## 在电脑上开始
 
-## 一分钟试用
+下载了 Quickstart 快速启动包时，先安装 Python 3.11 或更高版本并完整解压。打开与你电脑匹配的启动文件，按菜单选择本机或手机，再选择是否接入 AI。首次安装会下载依赖。[快速启动说明](packaging/quickstart/README.md)
 
-在 Windows、macOS 或 Linux 电脑上准备 Python 3.11 及以上版本和 [uv](https://docs.astral.sh/uv/)，在解压后的源码目录执行以下命令。
+
+如果下载的是源码，请在 Windows、macOS 或 Linux 电脑准备好 Python 3.11 及以上版本和 [uv](https://docs.astral.sh/uv/)，在解压后的源码目录打开终端。第一次安装执行第一行，之后只需执行第二行。
 
 ```bash
 uv tool install .
-contextdock --lang zh demo
+contextdock --lang zh personal --open
 ```
 
-演示会在临时项目中启动两个独立的 MCP 服务进程，用模拟任务演示交接、领取和完成。加上 `--board` 后，可以打开终端打印的本机地址查看结果。全程无需调用模型。只想先看效果，也可以直接打开源码包里的 `docs/index.html`。
+保持终端开启。浏览器未自动打开时，用这台电脑打开终端显示的一次性链接，别把链接发给别人。已有旧版时用 `uv tool install --force .` 升级。[其他安装方式和备份](docs/personal.zh-CN.md)
 
-从旧版升级时，先停止运行中的客户端，在新源码目录执行 `uv tool install --force .`，用 `contextdock --version` 确认版本，再重启客户端。Windows PowerShell 找不到命令时，运行 `uv tool update-shell` 后重开终端。使用虚拟环境、wheel 或[独立可执行文件](packaging/README.md)请参阅[安装说明](docs/remote.zh-CN.md)。
+**无需模型就能试** · 输入“记住我喜欢简短回答”或“明天下午3点提醒我取快递”，核对草稿后保存。输入“今天有什么安排”查看今日概览。这里用本地规则识别常见说法。没有连接模型时不会生成 AI 回复。
+
+**想让 AI 接力** · 在电脑上安装并登录 Codex CLI 和 Claude Code，按 Ctrl+C 停止原命令，再运行下面这条。如果只用一个模型，删掉另一组 `--worker` 参数。
+
+```bash
+contextdock --lang zh personal --worker codex --worker claude
+```
+
+在对话中选择模型，勾选想分享的记忆，检查将发出的最近问答和本次内容，确认后才发送。下一轮可换模型继续。模型调用可能计费，执行器只回复文字。
+
+## 在手机上继续
+
+手机与电脑都连接同一个 [Tailscale 私网](https://tailscale.com/download)，开启 MagicDNS 和 HTTPS 证书。在电脑上运行以下命令，保持电脑唤醒。只需要待办和记忆时可去掉两组 `--worker` 参数。
+
+```bash
+contextdock --lang zh personal --remote --worker codex --worker claude
+```
+
+用手机扫码。iPhone 需要通知时，请先用 iOS 16.4 或以上版本的 Safari 将网页添加到主屏幕，从图标启动后再配对。安卓可用 Chrome。输入电脑上的一次性码，再点「开启通知」和「发送测试」。[手机设置与提醒](docs/personal.zh-CN.md#手机配对和提醒)
+
+**只配对自己的可信设备**。个人空间默认与当前项目分开，所有配对设备都能查看和编辑空间内的个人数据。明确加上全局 `--project` 指定已有项目时，确认发给模型的内容和所选记忆副本会进入该项目共享的交接及任务记录。删除记忆不会删除历史副本。[了解数据范围](docs/personal.zh-CN.md#谁能看到记录)
 
 ## 手机远程管理
+
+仅管理编程项目时，原有的 `remote`、`phone`、`board` 和 MCP 仍可使用。在个人版页面的同一网址打开 `/board` 可进入所在空间的管理页。想体验两个 Agent 交接，可运行 `contextdock --lang zh demo`，它使用临时项目，无需模型。也可以打开[浏览器交互演示](docs/index.html)。
 
 **手机用 4G、5G 或其他 Wi-Fi 都可以。** 电脑端运行服务，手机通过 Tailscale 私网访问。只想在家里临时查看，可跳到[同一 Wi-Fi 扫码连接](#同一-wi-fi-扫码连接)。
 
@@ -47,7 +70,7 @@ contextdock --lang zh demo
 
 ## 同一 Wi-Fi 扫码连接
 
-这是短时局域网模式，无需 Tailscale。任务改派、执行器派发和完成推送请使用上面的 `remote` 模式。
+这是编程项目的短时局域网模式，无需 Tailscale。项目任务改派、执行器派发和完成推送请使用上面的 `remote` 模式。
 
 1. 让手机和电脑连上**同一个可信的私人 Wi-Fi**。默认 HTTP 会明文传输访问凭据和项目内容。请避开公共网络，不要把端口映射到公网。
 2. 在电脑上进入项目目录，运行 `contextdock --lang zh phone`，默认只读。
@@ -65,6 +88,8 @@ contextdock --lang zh demo
 </p>
 
 ## 接入实际项目
+
+![ContextDock 本地项目面板中的协作示例](docs/dashboard-zh.png)
 
 进入**几个 Agent 共同工作的项目根目录**，选择要使用的客户端。先预览，再写入，最后检查。
 

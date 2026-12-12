@@ -1,27 +1,50 @@
 # ContextDock
 
-**Run Codex and Claude Code on your computer. Assign tasks, review results and get completion alerts on your phone.**
+**Capture a to-do on your computer, check your day on your phone and ask a second AI to continue the conversation.**
 
-ContextDock connects coding agents to one project journal and task list over MCP or the command line. The journal lives on your computer. Keep it awake and online to use the same project in your phone browser.
+[中文说明](README.zh-CN.md) · [Personal guide](docs/personal.md) · [Project dashboard](#use-your-phone) · [What's new in 0.6.0](CHANGELOG.md) · [Apache 2.0](LICENSE)
 
-[中文说明](README.zh-CN.md) · [Use your phone](#use-your-phone) · [Setup and troubleshooting](docs/remote.md) · [What's new in 0.5.0](CHANGELOG.md) · [Interactive example](docs/index.html) · [Apache 2.0](LICENSE)
+## Start on your computer
 
-![Example handoff between three agents in the local dashboard](docs/dashboard.png)
+With the Quickstart ZIP and Python 3.11 or later, extract everything and start the launcher for your operating system. Choose local or phone access, then optional AI providers. The first run downloads dependencies. [Launcher guide](packaging/quickstart/README.md#english)
 
-## Try it in a temporary project
+To install from source, follow the steps below.
 
-On Windows, macOS or Linux with Python 3.11+ and [uv](https://docs.astral.sh/uv/), run these commands from the extracted source directory.
+
+On Windows, macOS or Linux, install Python 3.11+ and [uv](https://docs.astral.sh/uv/). Open a terminal in the extracted source directory. Run the first command once to install, then use the second to start ContextDock.
 
 ```sh
 uv tool install .
-contextdock demo
+contextdock personal --open
 ```
 
-Two MCP clients simulate a handoff, claim and completion using separate server processes. Add `--board` to view the result at the printed local address. No model is called. For a browser-only walkthrough, open `docs/index.html` from the source download.
+Keep the terminal open. If the browser does not open, use the one-time link in the terminal on this computer. Keep that link private. To upgrade an existing uv install, use `uv tool install --force .`. [Other installation methods and backup](docs/personal.md)
 
-To upgrade an existing uv install, stop running clients, run `uv tool install --force .` from the new source directory, check `contextdock --version` and restart the clients. If PowerShell cannot find ContextDock, run `uv tool update-shell` and reopen the terminal. See [installation options](docs/remote.md) for virtual environments, wheels and [standalone builds](packaging/README.md).
+**Without a model** · Try “Remember I prefer short answers”, “Remind me tomorrow at 3 pm to pick up a parcel” or “What do I have today?” Local rules turn familiar phrases into drafts for you to review. AI replies require a connected model.
+
+**Continue with another AI** · Install and sign in to Codex CLI and Claude Code on the computer. Press Ctrl+C to stop the previous command and start again below. Remove either `--worker` pair if you only use one model.
+
+```sh
+contextdock personal --worker codex --worker claude
+```
+
+Choose a model, select any memories to share and review which recent exchanges and new text will be sent. Confirm to send. Choose another model for the next turn. Workers give text replies and model usage may incur fees.
+
+## Continue on your phone
+
+Connect the phone and computer to the same [Tailscale network](https://tailscale.com/download). Enable MagicDNS and HTTPS certificates. Run the command below on the computer and keep it awake. Omit both `--worker` pairs if you just want to-dos and memories.
+
+```sh
+contextdock personal --remote --worker codex --worker claude
+```
+
+Scan the QR code. For iPhone notifications on iOS 16.4+, add the page to the Home Screen in Safari and open the icon before pairing. On Android use Chrome. Enter a one-time code from the computer, then enable and test alerts on the page. [Phone setup and alerts](docs/personal.md#pair-a-phone-and-enable-alerts)
+
+**Pair only your own trusted devices.** Your personal space is separate from the current project by default. Every paired device can view and edit personal data in the space. If you explicitly select an existing project with the global `--project` option, confirmed messages and copies of selected memories enter the shared handoff and task history. Deleting a memory leaves historical copies intact. [Who can see your data](docs/personal.md#who-can-see-your-data)
 
 ## Use your phone
+
+For a coding project, the original `remote`, `phone`, `board` and MCP interfaces remain available. To see the dashboard for the current space, open `/board` at the same address as the personal page. To try two-agent handoffs without a model, run `contextdock demo` to create a temporary project or open the [interactive example](docs/index.html).
 
 **Your phone can use cellular data or a different Wi-Fi network.** The computer serves the project through a private Tailscale network. For a short session at home, see [Pair on the same Wi-Fi](#pair-on-the-same-wi-fi).
 
@@ -47,7 +70,7 @@ To upgrade an existing uv install, stop running clients, run `uv tool install --
 
 ## Pair on the same Wi-Fi
 
-For a short local session, skip Tailscale and use `phone`. Reassignment, worker dispatch and push alerts require `remote`.
+For a short local project session, skip Tailscale and use `phone`. For project reassignment, worker dispatch and push alerts, use `remote`.
 
 1. Connect both devices to the **same trusted private Wi-Fi**. The default HTTP connection sends credentials and project data in plaintext. Avoid public networks and port forwarding.
 2. On the computer, open the project directory and run `contextdock phone` for read-only access.
@@ -60,6 +83,8 @@ For a short local session, skip Tailscale and use `phone`. Reassignment, worker 
 - **HTTPS** · Add `--cert cert.pem --key key.pem` to use a certificate trusted by the phone. Its subject alternative names must include the computer's selected IP address.
 
 ## Connect a project
+
+![Example handoff between three agents in the local dashboard](docs/dashboard.png)
 
 From the **root of your working project**, choose your clients. Preview the changes, apply them and verify local settings.
 

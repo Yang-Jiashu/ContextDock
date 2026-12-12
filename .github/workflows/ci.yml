@@ -31,6 +31,16 @@ jobs:
           python -m pytest -q
           python examples/check_remote_cli.py
 
+      - name: Package the cross-platform launcher
+        if: matrix.python == '3.12'
+        run: python packaging/build_quickstart.py
+      - uses: actions/upload-artifact@v4
+        if: matrix.python == '3.12'
+        with:
+          name: ContextDock-Quickstart
+          path: dist/ContextDock-*-Quickstart.zip
+          if-no-files-found: error
+
   remote:
     strategy:
       fail-fast: false

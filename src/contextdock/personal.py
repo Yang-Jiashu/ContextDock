@@ -1,0 +1,266 @@
+"""Private memory and deterministic suggestions. Parsing never performs an action."""
+
+import hashlib
+import re
+from datetime import UTC, datetime, timedelta
+
+from .store import Store, _now, clean
+
+_MEMORY = """
+CREATE TABLE IF NOT EXISTS personal_memories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, body TEXT NOT NULL, created_at TEXT NOT NULL
+)
+"""
+# Keep only an opaque retry key after deletion. A request delivered late must
+# never restore a forgotten memory, even if the device reused its original text.
+_RETRIES = """
+CREATE TABLE IF NOT EXISTS personal_memory_requests (
+    request_hash BLOB PRIMARY KEY NOT NULL,
+    memory_id INTEGER REFERENCES personal_memories(id) ON DELETE SET NULL
+)
+"""
+_CREDENTIAL = re.compile(
+    r"(?<![a-zA-Z0-9_])(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-)[a-zA-Z0-9_-]{20,}|"
+    r"(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{35}|"
+    r"(?i:bearer\s+\S{12,}|(?:password|passwd|api[_ -]?key|access[_ -]?token|"
+    r"secret[_ -]?key|密码|密钥|令牌)[\x22\x27]?\s*(?:[:：=]|是|\bis\b)\s*\S+)"
+)
+
+
+def _checked(text, field, limit):
+    value = clean(text, field, limit)
+    if _CREDENTIAL.search(value):
+        raise ValueError(f"Possible credential in {field}. Remove it before saving.")
+    return value
+
+
+def memories(store: Store) -> list[dict]:
+    with store._transaction() as db:
+        if not db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='personal_memories'"
+        ).fetchone():
+            return []
+        rows = db.execute("SELECT id,body,created_at FROM personal_memories ORDER BY id DESC")
+        return [dict(row) for row in rows]
+
+
+def remember(store: Store, *, body: str, request_id: str) -> dict:
+    body = _checked(body, "memory", 500)
+    key = hashlib.sha256(_checked(request_id, "request_id", 128).encode()).digest()
+    with store._transaction(write=True) as db:
+        db.execute(_MEMORY)
+        db.execute(_RETRIES)
+        old = db.execute(
+            "SELECT m.* FROM personal_memory_requests r "
+            "LEFT JOIN personal_memories m ON m.id=r.memory_id WHERE r.request_hash=?",
+            (key,),
+        ).fetchone()
+        if old is not None:
+            if old["body"] != body:
+                raise ValueError(
+                    "request_id has already been used for a different or deleted memory"
+                )
+            return {"id": old["id"], "created_at": old["created_at"]}
+        created = _now()
+        item = db.execute(
+            "INSERT INTO personal_memories(body,created_at) VALUES (?,?)", (body, created)
+        ).lastrowid
+        db.execute(
+            "INSERT INTO personal_memory_requests(request_hash,memory_id) VALUES (?,?)", (key, item)
+        )
+        return {"id": item, "created_at": created}
+
+
+def forget(store: Store, *, memory_id: int) -> dict:
+    if type(memory_id) is not int or not 1 <= memory_id < 2**63:
+        raise ValueError("Invalid memory ID")
+    with store._transaction(write=True) as db:
+        db.execute(_MEMORY)
+        db.execute("PRAGMA secure_delete=ON")
+        deleted = db.execute("DELETE FROM personal_memories WHERE id=?", (memory_id,)).rowcount
+        return {"id": memory_id, "deleted": bool(deleted)}
+
+
+# Recognize only explicit requests. Unsupported dates, repeated reminders and
+# past times fall through to a question with the original wording intact.
+_BRIEF = re.compile(
+    r"(?:(?:我?今天|今日)我?(?:(?:有(?:什么|哪些)|的|要做哪些)?"
+    r"(?:安排|日程|计划|待办(?:事项)?|任务)|要做什么)|(?:查看)?(?:今日|今天|每日)简报|"
+    r"(?:show(?: me)? |what(?:'s| is| are) (?:on )?)?(?:my )?"
+    r"(?:today['’]s |daily )?(?:agenda|schedule|tasks|brief|to-?dos?)(?: for today| today)?|"
+    r"what (?:do i have|should i do) today)[?？。.!！]?",
+    re.IGNORECASE,
+)
+_MEMORY_PREFIX = re.compile(r"^(?:记住|remember(?:\s+that)?\b)[\s:：,，]*", re.IGNORECASE)
+_TODO_PREFIX = re.compile(
+    r"^(?:(?:添加|新建|新增|创建)(?:一[个条项])?(?:待办(?:事项)?|任务)|待办(?=[\s:：])|"
+    r"(?:add|create)\s+(?:(?:a|new|a new)\s+)?(?:to-?do|task)\b|to-?do(?=[\s:]))[\s:：,，]*",
+    re.IGNORECASE,
+)
+
+_DIGIT = "零一二三四五六七八九"
+_NUMBER = r"(?:[0-9]{1,6}|[一二两三四五六七八九]?十[一二三四五六七八九]?|[零一二两三四五六七八九])"
+_ZH = re.compile(
+    rf"(?P<count>{_NUMBER}|半)\s*个?(?P<unit>分钟|小时|天|秒)(?:之|以)?后|"
+    r"(?:在\s*)?(?:(?P<day>今天|明天|后天|\d{4}-\d{2}-\d{2})\s*)?"
+    r"(?:(?P<period>凌晨|早上|早晨|上午|中午|下午|傍晚|晚上)\s*)?"
+    rf"(?P<hour>{_NUMBER})(?:[:：](?P<colon>\d{{2}})|[点时](?:钟|(?P<minute>半|{_NUMBER}分|[0-9]{{2}}))?)"
+)
+_EN = (
+    r"in\s+(?P<count>[0-9]{1,6}|half an|an?|one)\s*(?P<unit>hours?|hrs?|minutes?|mins?|days?|seconds?)|"
+    r"(?:(?P<day>today|tomorrow|(?:on )?\d{4}-\d{2}-\d{2})\s+)?(?:at\s+)?"
+    r"(?P<hour>\d{1,2})(?::(?P<minute>\d{2}))?(?:\s*(?P<period>am|pm))?"
+    r"(?:\s+(?P<after>today|tomorrow))?"
+)
+_EN_SUFFIX = re.compile(r"\s+(?:" + _EN + r")$", re.IGNORECASE)
+_UNITS = {
+    "分钟": 60,
+    "小时": 3600,
+    "天": 86400,
+    "秒": 1,
+    "minute": 60,
+    "min": 60,
+    "hour": 3600,
+    "hr": 3600,
+    "day": 86400,
+    "second": 1,
+}
+
+
+def _number(value):
+    if value.isdecimal():
+        return int(value)
+    if value in ("a", "an", "one"):
+        return 1
+    if value in ("半", "half an"):
+        return 0.5
+    value = value.replace("两", "二")
+    if "十" in value:
+        tens, ones = value.split("十")
+        return 10 * _DIGIT.index(tens or "一") + _DIGIT.index(ones or "零")
+    return _DIGIT.index(value)
+
+
+def _due(match, now):
+    if match["count"]:
+        count = _number(match["count"].lower())
+        seconds = _UNITS[match["unit"].lower().removesuffix("s")]
+        return now + timedelta(seconds=count * seconds)
+    parts = match.groupdict()
+    if parts.get("after") and match["day"]:
+        raise ValueError
+    day = (match["day"] or parts.get("after") or "today").lower().removeprefix("on ")
+    if "-" in day:
+        date = datetime.strptime(day, "%Y-%m-%d").date()
+    else:
+        date = now.date() + timedelta(days={"明天": 1, "tomorrow": 1, "后天": 2}.get(day, 0))
+    hour = _number(match["hour"])
+    minute = match["minute"] or parts.get("colon") or "0"
+    minute = 30 if minute == "半" else _number(minute.removesuffix("分"))
+    period = (match["period"] or "").lower()
+    if period in ("am", "pm", "下午", "晚上", "傍晚", "中午"):
+        if (
+            not 1 <= hour <= 12
+            or (period in ("下午", "晚上", "傍晚") and hour == 12)
+            or (period == "中午" and hour not in (1, 12))
+        ):
+            raise ValueError
+        hour = hour % 12 + (0 if period == "am" else 12)
+    elif (period and hour >= 12) or ("after" in parts and not period and not match["minute"]):
+        raise ValueError
+    return now.replace(
+        year=date.year,
+        month=date.month,
+        day=date.day,
+        hour=hour,
+        minute=minute,
+        second=0,
+        microsecond=0,
+    )
+
+
+def _reminder(command, now):
+    if command.count("提醒我") == 1:
+        before, after = (x.strip(" ，,") for x in command.split("提醒我"))
+        when = _ZH.fullmatch(before) if before else _ZH.match(after)
+        if not when:
+            return None
+        body = after if before else after[when.end() :].lstrip(" ，,")
+        if re.match(
+            r"(?:[点时:：多后\d]|到\d|每[天周月]|下[周月]|[今明后]天|上午|下午|晚上)", body
+        ):
+            return None
+    elif re.search(r"\bremind me\b", command, re.IGNORECASE):
+        before, after = (
+            x.strip(" ,")
+            for x in re.split(r"\bremind me\b", command, maxsplit=1, flags=re.IGNORECASE)
+        )
+        if before:
+            when = re.fullmatch(_EN, before, re.IGNORECASE)
+            body = re.sub(r"^to\s+", "", after, flags=re.IGNORECASE)
+        elif re.match(r"^to\s+", after, re.IGNORECASE):
+            when = _EN_SUFFIX.search(after.rstrip(".!"))
+            body = after[3 : when.start()].strip() if when else ""
+        else:
+            marker = re.fullmatch(r"(.+?)\s+to\s+(.+)", after, re.IGNORECASE)
+            if not marker:
+                return None
+            when = re.fullmatch(_EN, marker[1], re.IGNORECASE)
+            body = marker[2]
+        if not when or re.search(
+            r"\b(?:every|tomorrow|today|remind me|next|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b",
+            body,
+            re.IGNORECASE,
+        ):
+            return None
+    else:
+        return None
+    if not body or len(body) > 240:
+        return None
+    due = _due(when, now)
+    if due > now:
+        return body, due.astimezone(UTC).isoformat(timespec="milliseconds")
+    return None
+
+
+def parse(*, text: str, now: str) -> dict:
+    """Propose one action using the supplied clock and its fixed UTC offset."""
+    text = _checked(text, "text", 2000)
+    if (
+        not isinstance(now, str)
+        or len(now) > 50
+        or not re.search(r"(?:Z|[+-][0-9]{2}:?[0-5][0-9])$", now)
+    ):
+        raise ValueError("Expected an ISO time with UTC offset")
+    try:
+        local = datetime.fromisoformat(now)
+    except ValueError:
+        raise ValueError("Expected an ISO time with UTC offset") from None
+    if local.tzinfo is None:
+        raise ValueError("Expected an ISO time with UTC offset")
+
+    def suggestion(kind, body, due=None):
+        return {"kind": kind, "text": body, "due_at": due}
+
+    command = re.sub(r"^(?:请(?:帮我)?|帮我|please\s+)\s*", "", text, flags=re.IGNORECASE)
+    if _BRIEF.fullmatch(command):
+        return suggestion("brief", text)
+    if not text.endswith(("?", "？")):
+        for pattern, kind, limit in ((_MEMORY_PREFIX, "memory", 500), (_TODO_PREFIX, "todo", 240)):
+            match = pattern.match(command)
+            if match:
+                body = command[match.end() :].strip()
+                if (
+                    body
+                    and len(body) <= limit
+                    and not re.match(r"^(?:to\s+|提醒我|了吗)", body, re.IGNORECASE)
+                ):
+                    return suggestion(kind, body)
+                return suggestion("ask", text)
+        try:
+            task = _reminder(command, local)
+        except (ValueError, OverflowError):
+            task = None
+        if task:
+            return suggestion("todo", *task)
+    return suggestion("ask", text)

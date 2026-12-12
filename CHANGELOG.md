@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+- Start a separate personal space with `contextdock personal` on the local computer. View today, manage to-dos and reminders, and save memories. Local rules prepare drafts without a model.
+- Start optional Codex and Claude workers, switch models between turns and preview each request before sending. Only manually selected memories and a limited amount of recent conversation accompany the current message.
+- Pair trusted devices with `personal --remote` for full access to the space. Subscribe to due reminders and completion alerts. Notifications omit message text.
+- The previous dashboard is available at `/board`. Existing project commands and MCP remain available. With an explicit `--project`, confirmed requests and copies of selected memories become part of the project's shared journal. Deleting a memory leaves historical copies intact.
+
+See the [personal guide](docs/personal.md) or [中文指南](docs/personal.zh-CN.md) for installation, upgrades and privacy.
+
 ## 0.5.0
 
 - Use `contextdock remote` to reach a computer over cellular data or Wi-Fi. Pair each browser with a separate 10-digit code over private HTTPS via Tailscale Serve or a protected reverse proxy. The regular `board` and short-lived `phone` modes remain available.

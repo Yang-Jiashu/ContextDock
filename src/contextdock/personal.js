@@ -1,0 +1,563 @@
+"use strict";
+const $=id=>document.getElementById(id);
+const local=location.protocol==="http:";
+const key="contextdock.personal", locked="contextdock.remote.signedOut";
+const fragment=new URLSearchParams(location.hash.slice(1));
+if(location.hash) history.replaceState(null,"",location.pathname);
+let language=document.documentElement.dataset.language;
+try {language=localStorage.getItem("contextdock.language")||language;} catch {}
+if (!["zh","en"].includes(language)) language=navigator.language.startsWith("zh")?"zh":"en";
+const zh=()=>language==="zh";
+const tr=(a,b)=>zh()?a:b;
+const copy={
+  pair:["连接个人助理","Pair your assistant"],code:["一次性配对码","One-time pairing code"],
+  connect:["连接这台设备","Connect this device"],today:["今天","Today"],chat:["对话","Chats"],
+  todos:["待办","To-dos"],memory:["记忆","Memory"],settings:["设置","Settings"],
+  recent:["最近对话","Recent chats"],new:["新对话","New chat"],board:["协作面板","Agent dashboard"],
+  send:["继续","Continue"],yourDay:["今日安排","Your day"],all:["全部待办","All to-dos"],
+  addTodo:["添加待办","Add to-do"],addMemory:["添加记忆","Add memory"],
+  todoNote:["时间以当前设备为准。开启通知后，到点会提醒你。","Times are local to this device. Enable alerts for scheduled reminders."],
+  memoryNote:["这里的偏好由你保存。发送消息前，可选择本次要附上的记忆。","Save preferences here. You choose which memories to include with each message."],
+  due:["提醒时间（选填）","Remind me at (optional)"],cancel:["取消","Cancel"],confirm:["确认发送","Confirm and send"],
+  save:["保存","Save"],language:["语言","Language"],notifications:["到期和任务完成提醒","Reminders and task alerts"],
+  disconnect:["断开这台设备","Disconnect this device"],offline:["连接中断，正在重试。请检查电脑上的服务。","Offline. Retrying. Check the service on your computer."],
+  previous:["已完成","Completed"],later:["之后","Upcoming"],unscheduled:["未设时间","Anytime"],overdue:["已逾期","Overdue"],
+  empty:["暂无待办","No to-dos yet"],nomem:["还没有记忆，可以先记下一条偏好。","No memories yet. Save a preference to get started."],
+  delete:["删除","Delete"],nochat:["还没有对话","No chats yet"],local:["个人空间","Personal space"],
+  localOnly:["仅限本机","Local access"],secure:["私网连接","Private network"],
+  prompt:["想让我帮你做什么？","What can I help with?"],ask:["问问助理","Ask the assistant"],
+  reminder:["设个提醒","Set a reminder"],remember:["记住偏好","Save a preference"],brief:["今天有什么安排？","What's on today?"],
+  answers:["对话回复","Chat replies"],expired:["已停止或未被领取。可在协作面板查看详情。","Stopped or unclaimed. Check the agent dashboard."],
+  open:["等待接单…","Queued…"],claimed:["正在处理…","Working…"],me:["我","You"],
+  setup:["还没有在线的执行器。你可以先保存待办和记忆，或在电脑启动服务时加上 --worker codex 或 --worker claude。","No worker is online. You can save to-dos and memories or start the computer service with --worker codex or --worker claude."],
+  failed:["连接失败，请检查网络和电脑服务。","Could not connect. Check the network and computer service."],
+};
+const t=k=>copy[k][zh()?0:1];
+function el(tag,cls,text) {
+  const x=document.createElement(tag);
+  if(cls) x.className=cls;
+  if(text!==undefined) x.textContent=text;
+  return x;
+}
+function icon(name){
+  const n="http://www.w3.org/2000/svg";
+  const s=document.createElementNS(n,"svg"), u=document.createElementNS(n,"use");
+  s.setAttribute("aria-hidden","true"); u.setAttribute("href","#i-"+name); s.append(u); return s;
+}
+function button(cls,label,click,art){
+  const b=el("button",cls);
+  if(art) b.append(icon(art));
+  if(label) b.append(el("span","",label));
+  b.onclick=click; return b;
+}
+const label=(b,text)=>{b.setAttribute("aria-label",text);b.title=text;};
+let noticeTimer;
+function toast(message){
+  clearTimeout(noticeTimer);
+  (document.querySelector("dialog[open]") || document.body).append($("toast"));
+  $("toast").textContent=message;
+  $("toast").hidden=false;
+  noticeTimer=setTimeout(()=>$("toast").hidden=true,4800);
+}
+const pad=x=>String(x).padStart(2,"0");
+function localTime(d){
+  return [d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join("-")+"T"+pad(d.getHours())+":"+pad(d.getMinutes());
+}
+function clock(){
+  const d=new Date(), offset=-d.getTimezoneOffset(), n=Math.abs(offset);
+  return localTime(d)+":"+pad(d.getSeconds())+(offset<0?"-":"+")+pad(Math.floor(n/60))+":"+pad(n%60);
+}
+function when(s){
+  const d=new Date(s);
+  return d.toLocaleString(zh()?"zh-CN":"en-US",{month:"short",day:"numeric",year:d.getFullYear()===new Date().getFullYear()?undefined:"numeric",hour:"2-digit",minute:"2-digit",hour12:false});
+}
+let state=null, tag="", view="today", current=null, selected=new Set(), pending=null;
+let bearer="", revoking=false, busy=false, fresh=0, expireTimer, lastMinute="", newChat=false;
+let target={todo:Number(fragment.get("todo")),task:Number(fragment.get("task"))};
+const pages=["today","chat","todos","memory"];
+function translate(){
+  document.documentElement.lang=zh()?"zh-CN":"en";
+  for(const node of document.querySelectorAll("[data-t]")) node.textContent=t(node.dataset.t);
+  for(const node of document.querySelectorAll(".language")) {
+    node.textContent=tr("English","中文");
+    node.onclick=()=>{
+      language=tr("en","zh");
+      try {localStorage.setItem("contextdock.language",language);}catch{}
+      translate();
+      if(state) render();
+    };
+  }
+  $("pair-help").textContent=local?tr("请从电脑终端打开新的个人助理链接。","Open a new assistant link from your terminal."):
+    tr("输入电脑上显示的 10 位配对码，每台设备用不同的码。","Enter the ten digits on your computer. Each device needs its own code.");
+  $("pair-tip").textContent=local?tr("链接 10 分钟内有效。若已用完，请重启服务。","Links last ten minutes. Restart the service if all links were used."):
+    tr("iPhone 请先在 Safari 选择「分享」→「添加到主屏幕」，从图标启动后再配对。安卓可用 Chrome。","On iPhone, use Safari → Share → Add to Home Screen and pair from the icon. On Android use Chrome.");
+  for(const [id,title] of Object.entries({bell:t("notifications"),settings:t("settings"),"settings-close":tr("关闭","Close"),worker:tr("执行器","Worker"),composer:t("prompt"),"thread-select":t("recent"),"draft-text":tr("内容","Content")})) label($(id),title);
+  $("nav").replaceChildren(...pages.map(id=>{
+    const nav=button("",t(id),()=>show(id),id);nav.id="nav-"+id;return nav;
+  }));
+  $("shortcuts").replaceChildren(
+    button("light",t("reminder"),()=>draft("todo",""),"time"),
+    button("light",t("remember"),()=>draft("memory",""),"memory"),
+    button("light",t("brief"),brief,"today")
+  );
+}
+function errorText(e){
+  const m=e?.message||"";
+  if(!zh())return m||t("failed");
+  if(m.startsWith("Possible credential"))return "内容看起来包含密钥或密码，请先移除。";
+  if(/expired|changed|unavailable|preview|offline|already sent/i.test(m))return "内容或执行器已变化，请刷新后重新预览。";
+  if(/current reply/i.test(m))return "上一条请求还在处理，请稍后追问。";
+  if(/exceed|maximum/i.test(m))return "内容过长，请缩短输入或减少附加的记忆。";
+  if(/fetch|aborted|load failed|network/i.test(m))return t("failed");
+  return m||t("failed");
+}
+function headers(){
+  return local&&bearer?{Authorization:"Bearer "+bearer}:{};
+}
+async function request(path,options){
+  const controller=new AbortController();
+  const id=setTimeout(()=>controller.abort(),15000);
+  try{
+    return await fetch(path,{credentials:local?"omit":"same-origin",redirect:"error",cache:"no-store",signal:controller.signal,...options});
+  }finally{clearTimeout(id);}
+}
+async function post(path,data){
+  const r=await request(path,{method:"POST",body:JSON.stringify(data),headers:{"Content-Type":"application/json",...headers()}});
+  if(r.status===401 && path!=="/api/pair")lock();
+  const res=await r.json();
+  if(!r.ok)throw Error(res.error||String(r.status));
+  return res;
+}
+const mutate=(name,data)=>post("/api/personal/"+name,data);
+function lock(message=""){
+  clearTimeout(expireTimer); fresh++;
+  state=null; tag=bearer=""; current=null; view="today";newChat=false;
+  selected.clear(); pending=null;
+  try {sessionStorage.removeItem(key);}catch{}
+  for(const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
+  for(const id of ["turns","memory-list","choices","todos-list","recent","latest","today-list","thread-select","preview-title","preview-body","review-info","session-name","space-name","worker","toast"]) $(id).replaceChildren();
+  for(const id of ["draft-text","draft-due","composer","pair-code"])$(id).value="";
+  $("app").hidden=true;$("gate").hidden=false;$("loading").hidden=true;$("pair-form").hidden=false;
+  $("pair-error").textContent=message;
+  renderAlerts(null);
+}
+async function pair(code){
+  if($("pair-submit").disabled)return;
+  $("pair-submit").disabled=true;
+  try{
+    const reply=await post("/api/pair",{code});
+    if(local){
+      bearer=reply.session;
+      try{sessionStorage.setItem(key,bearer);}catch{}
+    }
+    try{localStorage.removeItem(locked);}catch{}
+    $("pair-code").value="";
+    await refresh();
+  }catch{lock(tr("请检查配对码，或使用电脑上新的链接。","Check the code or use a new link from your computer."));}
+  finally{$("pair-submit").disabled=false;}
+}
+async function disconnect(){
+  revoking=true;fresh++;
+  try{localStorage.setItem(locked,"1");}catch{}
+  $("app").hidden=true; $("preferences").close();
+  let confirmed=false;
+  try{
+    await post("/api/disconnect",{});
+    confirmed=true;
+    try{localStorage.removeItem(locked);}catch{}
+  }catch{}
+  lock(confirmed?tr("已断开。","Disconnected."):tr("电脑未确认断开，请在电脑按 Ctrl+C 停止服务。","Disconnect not confirmed. Stop the service on your computer."));
+  revoking=false;
+}
+async function refresh(){
+  if(revoking || (local&&!bearer))return;
+  const stamp=++fresh;
+  try{
+    const r=await request("/api/personal",{headers:{...headers(),...(tag?{"If-None-Match":tag}:{})}});
+    if(stamp!==fresh)return;
+    if(r.status===401){lock();return;}
+    if(!r.ok && r.status!==304) throw Error();
+    if(r.status!==304){
+      const data=await r.json();
+      if(stamp!==fresh)return;
+      if(!state){
+        const left=Date.parse(data.phone.expires_at)-(Date.parse(r.headers.get("Date"))||Date.now());
+        expireTimer=setTimeout(()=>lock(tr("会话已过期。","Session expired.")),Math.max(0,left));
+      }
+      state=data;tag=r.headers.get("ETag");
+      $("gate").hidden=true;$("app").hidden=false;
+      render();
+    }else if(lastMinute!==localTime(new Date()))render();
+    $("offline").hidden=true;
+    if(state && (target.todo||target.task))openTarget();
+  }catch{
+    if(stamp!==fresh)return;
+    if(!state){$("loading").textContent=t("failed");}else $("offline").hidden=false;
+  }
+}
+function scheduled(){
+  const day=localTime(new Date()).slice(0,10);
+  return state.todos.filter(x=>!x.done && (!x.due_at || localTime(new Date(x.due_at)).slice(0,10)<=day))
+    .sort((a,b)=>(a.due_at||"z").localeCompare(b.due_at||"z"));
+}
+function empty(text,art){
+  const box=el("div","empty");box.append(icon(art),el("span","",text));return box;
+}
+function todoRow(item,full){
+  const row=el("div","todo row");row.dataset.done=String(item.done);
+  if(full)row.id="todo-"+item.id;
+  const check=el("input");check.type="checkbox";check.checked=item.done;label(check,item.title);
+  check.onchange=async()=>{
+    check.disabled=true;
+    try{await mutate("set_done",{item_id:item.id,done:check.checked});await refresh();}
+    catch(e){check.checked=item.done;toast(errorText(e));}
+    finally{check.disabled=false;}
+  };
+  const main=el("div","grow");main.append(el("div","",item.title));
+  if(item.due_at){
+    const late=!item.done && Date.parse(item.due_at)<Date.now();
+    main.append(el("small",late?"late":"",(late?t("overdue")+" · ":"")+when(item.due_at)));
+  }
+  row.append(check,main);
+  if(full)row.append(deleteButton("remove",{item_id:item.id},item.title));
+  return row;
+}
+function deleteButton(op,args,text){
+  const b=button("round",null,()=>review(op,args,text),"bin");label(b,t("delete"));return b;
+}
+function summary(){
+  const due=scheduled();
+  const today=localTime(new Date()).slice(0,10);
+  const timed=due.filter(x=>x.due_at && localTime(new Date(x.due_at)).startsWith(today)).length;
+  const late=due.filter(x=>x.due_at&&Date.parse(x.due_at)<Date.now()).length;
+  return due.length?tr(due.length+" 项待办，今天安排了 "+timed+" 个提醒。",due.length+(due.length===1?" to-do":" to-dos")+" · "+timed+(timed===1?" reminder today":" reminders today"))+
+    (late?tr(" "+late+" 项已逾期。"," · "+late+" overdue"):""):tr("今天很轻松，想做点什么？","Your day is clear. What’s on your mind?");
+}
+function brief(){
+  if(!state)return;
+  const items=scheduled();
+  review("brief",{},summary()+"\n\n"+items.map(i=>"• "+(i.due_at?when(i.due_at):t("unscheduled"))+"   "+i.title).join("\n"));
+}
+function lists(){
+  const list=$("todos-list"), home=$("today-list"), memory=$("memory-list");
+  home.replaceChildren(...scheduled().slice(0,5).map(x=>todoRow(x,false)));
+  if(!home.children.length)home.append(empty(tr("今天没有待办，点「设个提醒」安排一件事。","Your day is clear. Set a reminder above."),"todos"));
+  list.replaceChildren();
+  const groups={overdue:[],today:[],later:[],unscheduled:[],previous:[]};
+  const day=localTime(new Date()).slice(0,10);
+  for(const x of [...state.todos].sort((a,b)=>(a.due_at||"z").localeCompare(b.due_at||"z"))){
+    const group=x.done?"previous":!x.due_at?"unscheduled":Date.parse(x.due_at)<Date.now()?"overdue":
+      localTime(new Date(x.due_at)).slice(0,10)===day?"today":"later";
+    groups[group].push(x);
+  }
+  for(const [group,items] of Object.entries(groups)){
+    if(items.length)list.append(el("h3","",t(group)+" · "+items.length),...items.map(x=>todoRow(x,true)));
+  }
+  if(!list.children.length)list.append(empty(t("empty"),"todos"));
+  memory.replaceChildren(...state.memories.map(m=>{
+    const box=el("div","memo row");
+    box.append(icon("memory"),el("div","grow",m.body),deleteButton("forget",{memory_id:m.id},m.body));
+    return box;
+  }));
+  if(!memory.children.length)memory.append(empty(t("nomem"),"memory"));
+}
+function chats(){
+  const latest=$("latest"),recent=$("recent"),turns=$("turns"), select=$("thread-select");
+  const thread=state.threads.find(x=>x.id===current);
+  recent.replaceChildren();latest.replaceChildren();turns.replaceChildren();
+  select.replaceChildren(new Option(t("new"),""));
+  for(const [i,x] of state.threads.entries()){
+    const pick=()=>show("chat",x.id);
+    select.add(new Option(x.title,String(x.id)));
+    const link=button("",x.title,pick);
+    if(view==="chat" && current===x.id)link.setAttribute("aria-current","page");
+    if(i<8)recent.append(link);
+    if(i<3){
+      const last=x.turns.at(-1), line=button("thread",null,pick,"chat");
+      const text=el("div","grow");
+      text.append(el("div","",x.title),el("small","",last.agent+" · "+(last.answer||t(last.status))));
+      line.append(text,icon("next"));latest.append(line);
+    }
+  }
+  if(!state.threads.length){
+    recent.append(el("small","",t("nochat")));
+    latest.append(empty(state.workers.length?tr("输入一个问题，开始与助理对话。","Ask your first question above."):t("setup"),"chat"));
+  }
+  select.value=thread?String(thread.id):"";
+  select.hidden=!state.threads.length;
+  if(thread){
+    for(const turn of thread.turns){
+      const q=el("div","turn me"),a=el("div","turn reply");
+      q.append(el("small","",t("me")),el("p","",turn.text));
+      a.id="task-"+turn.task_id;
+      a.append(el("small","",turn.agent+" · #"+turn.task_id),el("p","",turn.answer||t(turn.status)));
+      if(turn.answer){
+        const todo=button("text",t("addTodo"),()=>draft("todo",turn.answer.slice(0,240)),"plus");
+        const save=button("text",t("remember"),()=>draft("memory",turn.answer.slice(0,500)),"memory");
+        const row=el("div","row");row.append(todo,save);a.append(row);
+      }
+      turns.append(q,a);
+    }
+  }else{
+    turns.append(empty(state.workers.length?tr("问一个问题，或选择最近的对话继续。","Start with a question or pick an earlier chat."):t("setup"),"chat"));
+  }
+}
+function memoryCount(){
+  $("memory-count").textContent=tr("附上记忆","Memory")+(selected.size?" · "+selected.size:"");
+  $("include-memory").setAttribute("aria-expanded",String(!$("choices").hidden));
+}
+function setupComposer(){
+  const worker=$("worker"), old=worker.value;
+  worker.replaceChildren(...state.workers.map(w=>new Option(w.name,w.name)));
+  if(!state.workers.length)worker.add(new Option(tr("本地助理","Local"),""));
+  worker.disabled=!state.workers.length;
+  if(state.workers.some(w=>w.name===old))worker.value=old;
+  else if(state.workers.some(w=>w.name==="codex"))worker.value="codex";
+  $("composer").placeholder=view==="chat" && current?tr("继续追问，也可以切换执行器…","Ask a follow-up or switch workers…"):
+    state.workers.length?t("prompt"):tr("试试「明天下午 3 点提醒我取快递」","Try “Remind me tomorrow at 3 pm to pick up a parcel”");
+  selected=new Set([...selected].filter(id=>state.memories.some(m=>m.id===id)));
+  const choices=$("choices");
+  choices.replaceChildren(...state.memories.map(x=>{
+    const row=el("label"), box=el("input");
+    box.type="checkbox";box.checked=selected.has(x.id);
+    box.onchange=()=>{
+      if(box.checked&&selected.size>=20){box.checked=false;toast(tr("最多选择 20 条记忆。","Choose up to 20 memories."));return;}
+      if(box.checked)selected.add(x.id);else selected.delete(x.id);
+      memoryCount();
+    };
+    row.append(box,el("span","",x.body));return row;
+  }));
+  if(!choices.children.length)choices.append(button("text",t("addMemory"),()=>draft("memory",""),"plus"));
+  memoryCount();
+}
+function render(){
+  if(!state)return;
+  const now=new Date(),hour=now.getHours();
+  lastMinute=localTime(now);
+  if(current && !state.threads.some(x=>x.id===current))current=null;
+  if(view==="chat"&&!current&&!newChat&&!$("composer").value)current=state.threads[0]?.id||null;
+  $("date").textContent=now.toLocaleDateString(zh()?"zh-CN":"en-US",{weekday:"long",month:"long",day:"numeric"});
+  $("greeting").textContent=hour<12?tr("早上好","Good morning"):hour<18?tr("下午好","Good afternoon"):tr("晚上好","Good evening");
+  $("summary").textContent=summary();
+  $("space-name").textContent=(state.isolated?t("local"):state.project)+" · "+
+    (state.workers.length?tr(state.workers.length+" 个执行器在线",state.workers.length+" online"):t(state.phone.local?"localOnly":"secure"));
+  document.querySelector(".dot").classList.toggle("active",state.workers.length>0);
+  $("bell").setAttribute("aria-pressed",String(state.phone.subscribed));
+  $("session-name").textContent=(state.isolated?t("local"):state.project)+" · "+t(state.phone.local?"localOnly":"secure");
+  $("session-desc").textContent=state.isolated?
+    tr("数据保存在电脑的独立空间，配对设备共享。","Stored in a separate space on this computer, shared with paired devices."):
+    tr("已连接项目。发送给模型的内容也会保存到项目共享记录。","Connected to a project. Messages sent to models also enter its shared journal.");
+  $("expiry").textContent=tr("会话到期  ","Session ends  ")+when(state.phone.expires_at);
+  for(const id of pages){
+    $(id).hidden=view!==id;
+    const nav=$("nav-"+id);
+    if(view===id)nav.setAttribute("aria-current","page");else nav.removeAttribute("aria-current");
+  }
+  document.body.dataset.view=view;
+  $("compose").hidden=!(view==="today"||view==="chat");
+  $("home-info").hidden=view!=="today";
+  const stay=view==="chat" && window.scrollY+innerHeight>=document.documentElement.scrollHeight-100;
+  lists();chats();setupComposer();renderAlerts(state.phone);
+  if(stay)scrollTo(0,chatBottom());
+}
+function chatBottom(){
+  const extra=document.documentElement.scrollHeight-innerHeight;
+  return extra>110?extra:Math.max(0,Math.min(extra,$("app").querySelector("header").offsetHeight));
+}
+function show(next,thread){
+  if(!state)return;
+  if(next==="chat"){
+    if(thread!==undefined){
+      if(thread!==current || view!==next){
+        $("composer").value="";selected.clear();
+      }
+      current=thread;newChat=!thread;
+    }
+  }
+  if(view!==next){selected.clear();$("choices").hidden=true;}
+  view=next;
+  render();
+  if(view==="chat"&&current && !$("composer").value){
+    const previous=state.threads.find(x=>x.id===current)?.turns.at(-1)?.agent;
+    if(state.workers.some(w=>w.name===previous))$("worker").value=previous;
+  }
+  scrollTo(0,view==="chat"&&current?chatBottom():0);
+}
+function openTarget(){
+  const {todo,task}=target; target={};
+  if(todo){
+    show("todos");
+    const row=$("todo-"+todo);
+    if(row){
+      row.tabIndex=-1;row.focus();row.scrollIntoView({block:"center"});
+    }else toast(tr("未找到待办，可能已删除。","This to-do may have been deleted."));
+  }else if(task){
+    const thread=state.threads.find(x=>x.turns.some(q=>q.task_id===task));
+    if(thread){
+      show("chat",thread.id);
+      $("task-"+task)?.scrollIntoView({block:"center"});
+    }else location.assign("/board#task="+Number(task));
+  }
+}
+const randomId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
+function review(op,args,body,info="",title=""){
+  const dlg=$("review");
+  if(!state||dlg.open)return;
+  pending={op,args};
+  const edit=["remember","add"].includes(op), remove=["forget","remove"].includes(op);
+  $("review-title").textContent=op==="brief"?t("yourDay"):remove?t("delete"):op==="remember"?t("addMemory"):
+    op==="add"?t("addTodo"):tr("发送给 ","Send to ")+args.agent+" · "+info;
+  $("review-error").textContent="";
+  $("editor").hidden=!edit;
+  $("schedule").hidden=op!=="add";
+  $("preview").hidden=edit;
+  $("preview-title").textContent=title;
+  $("preview-body").textContent=body;
+  $("confirm").hidden=op==="brief"||op==="local";
+  $("local-actions").hidden=op!=="local";
+  $("confirm").textContent=remove?t("delete"):edit?t("save"):t("confirm");
+  $("confirm").className=remove?"danger":"solid";
+  $("cancel").textContent=op==="brief"?tr("关闭","Close"):t("cancel");
+  $("draft-text").maxLength=op==="add"?240:500;
+  $("draft-text").value=edit?body:"";
+  $("draft-due").value=args.due_at?localTime(new Date(args.due_at)):"";
+  $("due-hint").textContent=state.phone.subscribed?t("todoNote"):
+    tr("当前设备未开启通知。保存后可在右上角开启。","Alerts are off. Enable them in settings after saving.");
+  if(op==="local")$("review-title").textContent=tr("当前未连接模型","No model connected");
+  $("review-info").textContent=op==="local"?t("setup"):op==="send"?
+    tr("本次会调用模型，可能收费。上方内容和答复将保存在"+(state.isolated?"个人空间":"项目共享记录")+"，其他配对设备可见。","Model fees may apply. The content above and the answer will be saved in "+(state.isolated?"your personal space":"the shared project journal")+" and visible to paired devices."):
+    op==="remember"?t("memoryNote"):op==="forget"?tr("删除后，历史对话和项目记录中已分享的副本仍会保留。","Previously shared copies remain in conversations and project history."):
+    op==="remove"?tr("删除后不再提醒。","This also cancels the reminder."):"";
+  dlg.showModal();
+  if(edit && !body)$("draft-text").focus();
+}
+function draft(kind,text,due=null,fromInput=false){
+  review(kind==="memory"?"remember":"add",{request_id:randomId(),due_at:due},text);
+  if(pending)pending.fromInput=fromInput;
+}
+let sending=false;
+async function submit(){
+  const text=$("composer").value.trim();
+  if(!text){$("composer").focus();return;}
+  if(sending||!state)return;
+  const which=view,thread=current, agent=$("worker").value, memory_ids=[...selected];
+  sending=true;$("send").disabled=true;
+  try{
+    const suggestion=await mutate("parse",{text,now:clock()});
+    if(!state||which!==view||thread!==current||$("composer").value.trim()!==text)return;
+    if(suggestion.kind==="brief"){brief();return;}
+    if(["memory","todo"].includes(suggestion.kind)){
+      draft(suggestion.kind,suggestion.text,suggestion.due_at,true);
+      return;
+    }
+    if(!agent){
+      review("local",{},text);
+      return;
+    }
+    const question={agent,thread_id:view==="chat"?current:null,memory_ids,lang:language,text};
+    const preview=await mutate("preview",question);
+    if(!state||which!==view||thread!==current||$("composer").value.trim()!==text)return;
+    review("send",{...question,digest:preview.digest,request_id:randomId()},preview.body,preview.engine,preview.title);
+  }catch(e){toast(errorText(e));}
+  finally{sending=false;$("send").disabled=false;}
+}
+async function confirmAction(){
+  if(!pending||busy||!state)return;
+  const {op,args,fromInput}=pending;
+  const data={...args};
+  $("review-error").textContent="";
+  busy=true;$("cancel").disabled=$("confirm").disabled=true;
+  try{
+    if(op==="remember"||op==="add"){
+      const value=$("draft-text").value.trim();
+      if(!value)throw Error(tr("请填写内容。","Enter some text."));
+      if(op==="remember"){data.body=value;delete data.due_at;}
+      else{
+        const due=$("draft-due").value;
+        if(!$("draft-due").validity.valid)throw Error(tr("请核对时间。","Check the time."));
+        data.title=value;
+        // Preserve the actual second on relative reminders unless the time was edited.
+        data.due_at=due?new Date(due).toISOString():null;
+        if(args.due_at && due===localTime(new Date(args.due_at)))data.due_at=args.due_at;
+        if(due && !(Date.parse(data.due_at)>Date.now()))throw Error(tr("提醒时间应在未来。","Choose a future time."));
+      }
+    }
+    const result=await mutate(op,data);
+    if(!state)return;
+    $("review").close();pending=null;
+    if(fromInput||op==="send")$("composer").value="";
+    if(op==="send"){
+      selected.clear();$("choices").hidden=true;
+      current=result.thread_id; newChat=false;view="chat";
+    }
+    await refresh();
+    if(!state)return;
+    if(op==="send")show("chat",result.thread_id);
+    else if(op==="add"||op==="remember"){
+      if(fromInput)show(op==="add"?"todos":"memory");
+      toast(op==="add"?tr("已添加待办","To-do added"):tr("已保存记忆","Memory saved"));
+    }else toast(tr("已删除","Deleted"));
+  }catch(e){$("review-error").textContent=errorText(e);}
+  finally{busy=false;$("cancel").disabled=$("confirm").disabled=false;}
+}
+for(const kind of ["todo","memory"]){
+  $("local-"+kind).onclick=()=>{
+    $("review").close();
+    const text=$("composer").value.trim();
+    draft(kind,text.slice(0,kind==="todo"?240:500),null,true);
+    if($("draft-text").value.length!==text.length)$("review-error").textContent=tr("草稿已截短，请检查后保存。","Draft shortened. Check it before saving.");
+  };
+}
+function settings(){if(state)$("preferences").showModal();}
+$("settings").onclick=$("bell").onclick=settings;
+$("settings-close").onclick=()=>$("preferences").close();
+$("disconnect").onclick=disconnect;
+$("pair-form").onsubmit=e=>{e.preventDefault();pair($("pair-code").value.normalize("NFKC").replace(/[\s-]/g,""));};
+$("review").oncancel=e=>{if(busy)e.preventDefault();};
+$("cancel").onclick=()=>{$("review").close();pending=null;};
+$("confirm").onclick=confirmAction;
+$("send").onclick=submit;
+$("composer").onkeydown=e=>{
+  if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing && (!matchMedia("(pointer:coarse)").matches||e.ctrlKey||e.metaKey)){
+    e.preventDefault();submit();
+  }
+};
+$("include-memory").onclick=()=>{$("choices").hidden=!$("choices").hidden;memoryCount();};
+$("new").onclick=()=>{show("chat",null);$("composer").focus();};
+$("thread-select").onchange=()=>show("chat",Number($("thread-select").value)||null);
+$("all-todos").onclick=()=>show("todos");
+$("all-chats").onclick=()=>show("chat");
+$("add-todo").onclick=()=>draft("todo","");
+$("add-memory").onclick=()=>draft("memory","");
+async function start(){
+  translate();
+  if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("message",e=>{
+    if(!e.source||e.source!==navigator.serviceWorker.controller)return;
+    const {todo,task}=e.data||{};
+    if(Number.isSafeInteger(todo)||Number.isSafeInteger(task)){target={todo,task};refresh();}
+  });
+  const code=fragment.get("pair");
+  let mustRevoke=false;
+  try{
+    if(local)bearer=sessionStorage.getItem(key)||"";
+    mustRevoke=localStorage.getItem(locked)==="1";
+  }catch{}
+  if(code&&local){await pair(code);return;}
+  if(mustRevoke){
+    if(!local||bearer)await disconnect();
+    else lock();
+    return;
+  }
+  if(local&&!bearer){lock();return;}
+  await refresh();
+}
+let polling=false;
+async function poll(){
+  if(document.hidden||polling||revoking||(!$("pair-form").hidden&&!state))return;
+  polling=true;
+  try{await refresh();}finally{polling=false;}
+}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll();});
+window.addEventListener("pageshow",e=>{if(e.persisted)poll();});
+setInterval(poll,4000);
+start();

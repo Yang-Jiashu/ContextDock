@@ -1,4 +1,11 @@
-// A Secure HttpOnly cookie authenticates this browser. No token is exposed to JS.
+// HTTPS uses HttpOnly cookies. A local-only assistant shares a bearer in this tab.
+const localPersonal=location.protocol==="http:" && location.pathname==="/board";
+function localHeaders(){
+  if (localPersonal) {
+    try {return {Authorization:"Bearer "+(sessionStorage.getItem("contextdock.personal")||"")};} catch {}
+  }
+  return {};
+}
 const signedOut="contextdock.remote.signedOut";
 let requestedTask=Number(new URLSearchParams(location.hash.slice(1)).get("task"));
 if (location.hash) history.replaceState(null,"",location.pathname);
@@ -9,7 +16,7 @@ async function sendRemote(path,data) {
   try {
     const response=await fetch(path,{
       method:"POST", credentials:"same-origin", redirect:"error", cache:"no-store",
-      headers:{"Content-Type":"application/json"}, body:JSON.stringify(data),
+      headers:{"Content-Type":"application/json",...localHeaders()}, body:JSON.stringify(data),
       signal:controller.signal,keepalive:path==="/api/disconnect"
     });
     if (response.status===401 && path!=="/api/pair") lockPhone();
@@ -40,6 +47,14 @@ async function disconnectRemote() {
 }
 
 function remotePairing() {
+  if ($("personal-link")) {
+    if (localPersonal) {try {sessionStorage.removeItem("contextdock.personal");} catch {}}
+    const link=el("a","",zh()?"返回个人助理，重新配对":"Return to the assistant to pair");
+    link.href="/";
+    $("pair-notice").replaceChildren(link);
+    $("sync").textContent=zh()?"未连接":"Disconnected";
+    return;
+  }
   $("refresh").hidden=true;
   $("sync").textContent=zh()?"未配对":"Not paired";
   $("sync").className="small";
@@ -50,6 +65,10 @@ async function startRemote() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.addEventListener("message",event=>{
       if (event.source!==navigator.serviceWorker.controller) return;
+      if (event.data?.todo && $("personal-link")) {
+        location.assign("/#todo="+Number(event.data.todo));
+        return;
+      }
       requestedTask=event.data?.task;
       if (phone.connected) showResult();
     });

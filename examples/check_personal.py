@@ -1,0 +1,294 @@
+"""Exercise the personal assistant with two touch browsers over local HTTPS.
+
+    uv run --with playwright playwright install chromium webkit
+    uv run --with playwright python examples/check_personal.py
+    uv run --with playwright python examples/check_personal.py --browser webkit
+
+The project, TLS certificate, phone cookies and journal are temporary. A local
+worker lease and scripted replies replace the model. The real service worker
+loads, while browser push permission and delivery are simulated by check_remote.
+Set CONTEXTDOCK_CHROMIUM to use an installed Chromium executable.
+"""
+
+import argparse
+import json
+import os
+from datetime import datetime, timedelta
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from check_remote import MOCK, Recorder
+from loopback_https import HOST, Proxy, certificate, running
+from playwright.sync_api import Browser, Page, expect, sync_playwright
+
+from contextdock import reminders
+from contextdock.remote import make_remote_server
+from contextdock.store import Store
+from contextdock.worker import _lease
+
+TODO = "周末去图书馆还书"
+REMINDER = "出发前带上借书证"
+MEMORY = "我喜欢周六上午去图书馆"
+PRIVATE = "我家门口有一棵银杏树"
+QUESTION = "帮我规划一次还书行程"
+ANSWER = "先去图书馆还书，再沿河散步。"
+FOLLOW_UP = "如果下雨怎么办？"
+FOLLOW_ANSWER = "改去图书馆一楼的阅读区。"
+
+
+def fits(page: Page):
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def device(browser: Browser, sender: Recorder, width: int, errors: list):
+    context = browser.new_context(
+        is_mobile=True,
+        has_touch=True,
+        locale="zh-CN",
+        timezone_id="Asia/Shanghai",
+        ignore_https_errors=True,
+        viewport={"width": width, "height": 780},
+    )
+    context.set_default_timeout(10000)
+    context.add_init_script("(" + MOCK.replace("PUBLIC_KEY", sender.public_key) + ")()")
+    context.on("page", lambda page: page.on("pageerror", lambda e: errors.append(str(e))))
+    return context
+
+
+def pair(page: Page, url: str, code: str):
+    page.goto(url)
+    assert page.evaluate(
+        "document.querySelector('link[rel=stylesheet]').sheet?.cssRules.length > 0"
+    )
+    expect(page.locator("#pair-code")).to_be_visible()
+    fits(page)
+    page.locator("#pair-code").fill(code)
+    page.locator("#pair-submit").tap()
+    expect(page.locator("#composer")).to_be_visible()
+    assert page.evaluate("document.cookie === '' && window.isSecureContext")
+    fits(page)
+
+
+def enable_alerts(page: Page, sender: Recorder):
+    page.locator("#settings").tap()
+    assert page.evaluate("Notification.name === 'Permission' && PushManager.name === 'LocalPush'")
+    assert page.evaluate("Notification.permission") == "default"
+    toggle = page.locator("#alerts")
+    expect(toggle).to_be_enabled()
+    toggle.tap()
+    expect(toggle).to_have_attribute("aria-pressed", "true", timeout=12000)
+    assert page.evaluate("navigator.serviceWorker.ready.then(r => !!r.active)")
+    with page.expect_response("**/api/push/test") as response:
+        page.locator("#alert-test").tap()
+    assert response.value.ok
+    assert not sender.messages.get(timeout=10).get("task_id")
+    page.locator("#settings-close").tap()
+    expect(page.locator("#preferences")).to_be_hidden()
+
+
+def preview(page: Page, text: str):
+    page.locator("#composer").fill(text)
+    page.locator("#send").tap()
+    expect(page.locator("#review")).to_be_visible()
+    expect(page.locator("#confirm")).to_be_enabled()
+    fits(page)
+
+
+def confirm(page: Page):
+    page.locator("#confirm").tap()
+    expect(page.locator("#review")).to_be_hidden()
+
+
+def organize(page: Page, other: Page, desktop: Store, sender: Recorder):
+    preview(page, "添加待办 " + TODO)
+    expect(page.locator("#draft-text")).to_have_value(TODO)
+    assert not reminders.list_items(desktop)
+    confirm(page)
+    expect(page.locator("#todos-list")).to_be_visible()
+    page.locator("#nav-today").tap()
+    preview(page, "明天下午3点提醒我" + REMINDER)
+    expect(page.locator("#draft-text")).to_have_value(REMINDER)
+    tomorrow = page.evaluate("""
+        () => {
+          const d = new Date();
+          d.setDate(d.getDate()+1);
+          d.setHours(15,0,0,0);
+          return d.toISOString();
+        }
+    """)
+    assert page.locator("#draft-due").input_value().endswith("T15:00")
+    confirm(page)
+    expect(page.locator("#todos-list")).to_contain_text(REMINDER)
+    items = {item["title"]: item for item in reminders.list_items(desktop)}
+    assert items[TODO]["due_at"] is None
+    due = datetime.fromisoformat(items[REMINDER]["due_at"])
+    assert due == datetime.fromisoformat(tomorrow)
+    # Advance only the temporary reminder clock, leaving the phone session alone.
+    with patch.object(reminders, "_now", return_value=due + timedelta(seconds=1)):
+        message = sender.messages.get(timeout=12)
+    assert message["todo_id"] == items[REMINDER]["id"]
+    assert REMINDER not in json.dumps(message, ensure_ascii=False)
+
+    for text in (PRIVATE, MEMORY):
+        page.locator("#nav-today").tap()
+        preview(page, "记住" + text)
+        expect(page.locator("#draft-text")).to_have_value(text)
+        confirm(page)
+        expect(page.locator("#memory-list")).to_be_visible()
+        expect(page.locator("#memory-list")).to_contain_text(text)
+    other.locator("#nav-todos").tap()
+    expect(other.locator("#todos-list")).to_contain_text(TODO, timeout=12000)
+    expect(other.locator("#todos-list")).to_contain_text(REMINDER, timeout=12000)
+    other.locator("#todos-list").get_by_role("checkbox", name=TODO).tap()
+    page.locator("#nav-todos").tap()
+    expect(page.locator("#todos-list").get_by_role("checkbox", name=TODO)).to_be_checked(
+        timeout=12000
+    )
+    other.locator("#nav-memory").tap()
+    expect(other.locator("#memory-list")).to_contain_text(MEMORY, timeout=12000)
+    assert not desktop.read()["notes"]
+    return message["todo_id"]
+
+
+def reply(page: Page, desktop: Store, lease: str, sender: Recorder, text: str):
+    title = page.locator("#preview-title").text_content()
+    reviewed = page.locator("#preview-body").text_content()
+    assert desktop.claim_dispatch(token=lease) is None
+    confirm(page)
+    job = desktop.claim_dispatch(token=lease)
+    assert job and job["task"]["title"] == title and job["note"]["body"] == reviewed
+    assert PRIVATE not in json.dumps(job, ensure_ascii=False)
+    task_id = job["task"]["id"]
+    desktop.change_task(task_id, "finish", text)
+    payload = sender.messages.get(timeout=12)
+    assert payload["task_id"] == task_id and text not in json.dumps(payload, ensure_ascii=False)
+    expect(page.locator("#turns")).to_contain_text(text, timeout=12000)
+    return task_id
+
+
+def converse(page: Page, other: Page, desktop: Store, lease: str, sender: Recorder):
+    page.locator("#nav-today").tap()
+    expect(page.locator("#worker")).to_have_value("codex")
+    preview(page, QUESTION)
+    expect(page.locator("#preview-body")).to_contain_text(QUESTION)
+    expect(page.locator("#preview-body")).not_to_contain_text(MEMORY)
+    expect(page.locator("#preview-body")).not_to_contain_text(PRIVATE)
+    page.locator("#cancel").tap()
+    assert desktop.claim_dispatch(token=lease) is None
+    assert not desktop.read()["notes"]
+
+    page.locator("#include-memory").tap()
+    expect(page.locator("#choices input[type=checkbox]")).to_have_count(2)
+    page.locator("#choices label").filter(has_text=MEMORY).tap()
+    preview(page, QUESTION)
+    expect(page.locator("#preview-body")).to_contain_text(MEMORY)
+    expect(page.locator("#preview-body")).not_to_contain_text(REMINDER)
+    expect(page.locator("#preview-body")).not_to_contain_text(PRIVATE)
+    reply(page, desktop, lease, sender, ANSWER)
+    preview(page, FOLLOW_UP)
+    expect(page.locator("#preview-body")).not_to_contain_text(MEMORY)
+    for text in (QUESTION, ANSWER, FOLLOW_UP):
+        expect(page.locator("#preview-body")).to_contain_text(text)
+    task_id = reply(page, desktop, lease, sender, FOLLOW_ANSWER)
+    other.locator("#nav-chat").tap()
+    expect(other.locator("#turns")).to_contain_text(FOLLOW_ANSWER, timeout=12000)
+    assert len(desktop.list_tasks(status="done")["tasks"]) == 2
+    return task_id
+
+
+def notification_links(page: Page, url: str, todo: int, task: int) -> Page:
+    # Reopen the URLs used by notificationclick when the app has been closed.
+    context = page.context
+    page.close()
+    with context.new_page() as reminder:
+        reminder.goto(f"{url}#todo={todo}")
+        row = reminder.locator(f"#todo-{todo}")
+        expect(row).to_be_visible()
+        expect(row).to_contain_text(REMINDER)
+    result = context.new_page()
+    result.goto(f"{url}#task={task}")
+    expect(result.locator("#turns")).to_be_visible()
+    expect(result.locator("#turns")).to_contain_text(FOLLOW_ANSWER)
+    return result
+
+
+def board_round_trip(page: Page, url: str):
+    page.locator("#settings").tap()
+    page.locator("#board-link").tap()
+    page.wait_for_url(url + "board")
+    expect(page.locator("#notes")).to_contain_text(FOLLOW_ANSWER)
+    expect(page.locator("#notes")).to_contain_text(MEMORY)
+    expect(page.locator("#notes")).not_to_contain_text(PRIVATE)
+    expect(page.locator("#notes")).not_to_contain_text(REMINDER)
+    page.locator("#personal-link").tap()
+    page.wait_for_url(url)
+    expect(page.locator("#composer")).to_be_visible()
+    page.locator("#settings").tap()
+    expect(page.locator("#alerts")).to_have_attribute("aria-pressed", "true")
+
+
+def verify(browser: Browser, url: str, codes, desktop: Store, sender: Recorder):
+    errors = []
+    with (
+        _lease(desktop, "codex") as (_, lease),
+        device(browser, sender, 390, errors) as first,
+        device(browser, sender, 320, errors) as second,
+    ):
+        primary = first.new_page()
+        pair(primary, url, codes[0])
+        alternate = second.new_page()
+        pair(alternate, url, codes[1])
+        enable_alerts(primary, sender)
+        todo = organize(primary, alternate, desktop, sender)
+        task = converse(primary, alternate, desktop, lease, sender)
+        fits(alternate)
+        primary = notification_links(primary, url, todo, task)
+        board_round_trip(primary, url)
+        primary.locator("#alerts").tap()
+        expect(primary.locator("#alerts")).to_have_attribute("aria-pressed", "false")
+        fits(primary)
+        primary.locator("#disconnect").tap()
+        expect(primary.locator("#pair-code")).to_be_visible()
+        expect(primary.locator("body")).not_to_contain_text(PRIVATE)
+        alternate.reload()
+        expect(alternate.locator("#composer")).to_be_visible()
+        assert not errors, errors
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--browser", choices=("chromium", "webkit"), default="chromium")
+    engine = parser.parse_args().browser
+    with TemporaryDirectory() as work, ThreadingHTTPServer((HOST, 0), Proxy) as proxy:
+        root = Path(work)
+        desktop, phone = (Store(root, name, home=root / "journal") for name in ("codex", "phone"))
+        tls, pin = certificate(root)
+        proxy.socket = tls.wrap_socket(
+            proxy.socket, server_side=True, do_handshake_on_connect=False
+        )
+        origin = f"https://{HOST}:{proxy.server_port}"
+        sender = Recorder()
+        with make_remote_server(
+            phone, origin=origin, edit=True, devices=3, sender=sender, personal=True
+        ) as server:
+            proxy.backend_port = server.server_port
+            with running(server), running(proxy), sync_playwright() as pw:
+                options = {}
+                if engine == "chromium":
+                    options.update(
+                        executable_path=os.getenv("CONTEXTDOCK_CHROMIUM") or None,
+                        args=["--ignore-certificate-errors-spki-list=" + pin],
+                    )
+                with getattr(pw, engine).launch(**options) as browser:
+                    verify(browser, origin + "/", list(server.codes), desktop, sender)
+                    print(
+                        f"Personal assistant passed on {engine} {browser.version} with simulated delivery."
+                    )
+
+
+if __name__ == "__main__":
+    main()

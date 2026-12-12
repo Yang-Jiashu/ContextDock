@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#153a35">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>ContextDock · Personal</title>
+<link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/personal.css">
+<script defer src="/personal-push.js"></script><script defer src="/personal.js"></script>
+</head>
+<body>
+<svg aria-hidden="true" width="0" height="0" class="icons" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="i-today" viewBox="0 0 24 24"><path d="M2 17h20M6 21h12M5 17a7 7 0 0 1 14 0M12 2v3M4 6l2 2M20 6l-2 2M1 12h2M23 12h-2"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M7 3h10q4 0 4 4v7q0 4-4 4h-7l-6 4v-5q-1-1-1-3V7q0-4 4-4Z"/><path d="M8 9h8M8 13h5"/></symbol>
+<symbol id="i-todos" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="m7 12 3 3 7-7"/></symbol>
+<symbol id="i-memory" viewBox="0 0 24 24"><path d="M5 4q0-2 2-2h10q2 0 2 2v18l-7-5-7 5Z"/><path d="M9 8h6"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M4 17q2-3 2-8a6 6 0 1 1 12 0q0 5 2 8ZM10 21h4"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
+<symbol id="i-bin" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></symbol>
+<symbol id="i-time" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="m6 12 4 4 8-8"/></symbol>
+</defs></svg>
+<div id="gate">
+  <form id="pair-form" hidden>
+    <div class="line"><strong class="brand"><img src="/icon-192.png" alt="">ContextDock</strong><button type="button" class="language text"></button></div>
+    <h1 data-t="pair"></h1><p id="pair-help"></p>
+    <label for="pair-code" data-t="code"></label>
+    <input id="pair-code" inputmode="numeric" placeholder="00000 00000" autocomplete="one-time-code" required>
+    <p id="pair-error" role="alert"></p>
+    <button id="pair-submit" class="solid" data-t="connect"></button>
+    <p class="fine" id="pair-tip"></p>
+  </form>
+  <span id="loading">ContextDock</span>
+</div>
+<div id="app" hidden>
+  <aside>
+    <strong class="brand"><img src="/icon-192.png" alt="">ContextDock</strong>
+    <nav id="nav"></nav>
+    <section class="recents"><h3 data-t="recent"></h3><div id="recent"></div></section>
+    <div class="sidebar-bottom"><a href="/board"><svg><use href="#i-next"/></svg><span data-t="board"></span></a></div>
+  </aside>
+  <main>
+    <header class="line">
+      <strong class="compact-brand"><img src="/icon-192.png" alt="">ContextDock</strong>
+      <div class="space"><span class="dot"></span><span id="space-name"></span></div>
+      <div class="row"><button id="bell" class="round"><svg><use href="#i-bell"/></svg></button><button id="settings" class="round"><svg><use href="#i-settings"/></svg></button></div>
+    </header>
+    <p id="offline" role="alert" hidden data-t="offline"></p>
+    <div id="content">
+      <section id="today" hidden>
+        <div id="welcome">
+          <div class="intro"><p id="date"></p><h1 id="greeting"></h1><p id="summary"></p></div>
+          <svg class="landscape" viewBox="0 0 430 170" aria-hidden="true" preserveAspectRatio="xMaxYMax meet">
+            <defs>
+              <linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".29" stop-color="white"/></linearGradient>
+              <mask id="soft"><rect width="430" height="170" fill="url(#fade)"/></mask>
+              <path id="pine" d="M0 0l-4 12 2-1-6 11 4-1-8 13 10-2v7h4v-7l9 1-7-12 4 1-6-12 3 2Z"/>
+            </defs>
+            <g mask="url(#soft)"><circle cx="267" cy="66" r="40" fill="#f3bd55"/>
+            <g fill="none" stroke="#cbcbb0" stroke-width="1.5" stroke-linecap="round"><path d="M115 58h57m-15-6h49m120 3h56M92 80h34m113-13h56m-16-5h35"/></g>
+            <path fill="#d5ddc9" d="m0 120 78-35 33 4 63-31 34 31 16 1 49 32 91-50 67 33v65H0Z"/>
+            <path fill="#a0beb2" d="m0 122 95-16 29-20 23 14 32-5 50 21 54-28 26-7 30-22 15 8 40-28 37 18v99H0Z"/>
+            <path fill="#6a998c" d="m0 136 97-25 43 2 69 14 54-22 64-7 31-20 39-2 34-29v114H0Z"/>
+            <path fill="#e1e9d8" d="M0 121h345l-31 49H0Z"/>
+            <path fill="#fffdf1" d="M230 123h35l-23 4h10l-41 3 61 4-66 3 31 4-70 5 27-9h-18l41-7-5-2Z"/>
+            <path fill="#3c7465" d="M0 118q84-15 194 23l-81 19L0 162Z"/>
+            <path fill="#245748" d="M111 170q115-31 167-41t152-39v80Z"/>
+            <g fill="#245748"><use href="#pine" transform="translate(397 48) scale(1.7)"/><use href="#pine" transform="translate(369 74) scale(1.15)"/><use href="#pine" transform="translate(342 95) scale(.8)"/><use href="#pine" transform="translate(326 90) scale(.94)"/><use href="#pine" transform="translate(300 108) scale(.68)"/></g>
+            <path fill="#143e36" d="M170 170q59-15 118-16t142-34v50Z"/>
+            <g stroke="#254b40" stroke-width="2.3" stroke-linecap="round" fill="none"><path d="M191 31q9 0 13 6 4-9 13-9M173 43q6 0 9 4 3-6 9-6M223 20q4-1 7 3 2-5 7-5"/></g>
+            </g>
+          </svg>
+        </div>
+      </section>
+      <section id="chat" hidden>
+        <div class="line"><h1 data-t="chat"></h1><button id="new" class="light"><svg><use href="#i-plus"/></svg><span data-t="new"></span></button></div>
+        <select id="thread-select"></select>
+        <div id="turns" aria-live="polite"></div>
+      </section>
+      <section id="compose">
+        <textarea id="composer" maxlength="2000" rows="3"></textarea>
+        <div id="choices" hidden></div>
+        <div class="line">
+          <div class="row"><select id="worker"></select><button id="include-memory" class="text"><svg><use href="#i-memory"/></svg><span id="memory-count"></span></button></div>
+          <button id="send" class="solid"><span data-t="send"></span><svg><use href="#i-arrow"/></svg></button>
+        </div>
+      </section>
+      <div id="home-info" hidden>
+        <div id="shortcuts"></div>
+        <section class="home-block"><div class="line"><h2 data-t="yourDay"></h2><button class="text" id="all-todos"><span data-t="all"></span><svg><use href="#i-next"/></svg></button></div>
+          <div id="today-list"></div>
+        </section>
+        <section class="home-block"><div class="line"><h2 data-t="recent"></h2><button id="all-chats" class="text"><span data-t="chat"></span><svg><use href="#i-next"/></svg></button></div>
+          <div id="latest"></div>
+        </section>
+      </div>
+      <section id="todos" hidden>
+        <div class="line"><h1 data-t="todos"></h1><button id="add-todo" class="solid"><svg><use href="#i-plus"/></svg><span data-t="addTodo"></span></button></div>
+        <p data-t="todoNote" class="sub"></p>
+        <div id="todos-list"></div>
+      </section>
+      <section id="memory" hidden>
+        <div class="line"><h1 data-t="memory"></h1><button id="add-memory" class="solid"><svg><use href="#i-plus"/></svg><span data-t="addMemory"></span></button></div>
+        <p data-t="memoryNote" class="sub"></p>
+        <div id="memory-list"></div>
+      </section>
+    </div>
+  </main>
+</div>
+<dialog id="review" aria-labelledby="review-title">
+  <h2 id="review-title"></h2>
+  <div id="editor"><textarea id="draft-text" rows="3"></textarea>
+    <div id="schedule"><label data-t="due" for="draft-due"></label><input type="datetime-local" id="draft-due"><p id="due-hint" class="fine"></p></div>
+  </div>
+  <div id="preview"><strong id="preview-title"></strong><pre id="preview-body"></pre></div>
+  <p id="review-info" class="sub"></p><p id="review-error" role="alert"></p>
+  <div class="row" id="local-actions" hidden><button class="light" id="local-todo" data-t="addTodo"></button><button class="light" id="local-memory" data-t="addMemory"></button></div>
+  <div class="actions"><button id="cancel" class="light" data-t="cancel"></button><button id="confirm" class="solid"></button></div>
+</dialog>
+<dialog id="preferences" aria-labelledby="pref-title">
+  <div class="line"><h2 id="pref-title" data-t="settings"></h2><button class="round" id="settings-close"><svg><use href="#i-close"/></svg></button></div>
+  <section><div class="line"><strong data-t="language"></strong><button class="language light"></button></div></section>
+  <section><strong data-t="notifications"></strong><p id="alert-hint" class="sub"></p><div class="row"><button id="alerts" class="light"></button><button id="alert-test" class="text"></button></div></section>
+  <section><strong id="session-name"></strong><p class="sub" id="session-desc"></p><p class="fine" id="expiry"></p><a id="board-link" class="text" href="/board"><span data-t="board"></span><svg><use href="#i-next"/></svg></a></section>
+  <button id="disconnect" class="danger" data-t="disconnect"></button>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>

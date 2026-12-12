@@ -386,7 +386,7 @@ def worker_group(store: Store, specs: list[str]):
     with ExitStack() as leases:
         # Obtain every name before the first thread can claim a task.
         for agent, engine in engines.items():
-            local = Store(store.root, agent, home=store.path.parent)
+            local = Store(store.root, agent, home=store.path.parent, isolated=store.isolated)
             if local.path != store.path:
                 raise ValueError("Project changed while starting workers")
             _, token = leases.enter_context(_lease(local, engine, group=stop))

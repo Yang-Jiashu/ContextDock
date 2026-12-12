@@ -144,9 +144,15 @@ def _legacy_files(paths: list[str]) -> list[str]:
 
 
 class Store:
-    def __init__(self, project: Path, agent: str, *, home: Path | None = None):
+    def __init__(
+        self, project: Path, agent: str, *, home: Path | None = None, isolated: bool = False
+    ):
         self.agent = name(agent)
-        self.root, identity = project_paths(project)
+        self.isolated = isolated
+        if isolated:
+            self.root = identity = project.expanduser().resolve(strict=True)
+        else:
+            self.root, identity = project_paths(project)
         self.project = identity.name or str(identity)
         home = (
             home
@@ -155,7 +161,7 @@ class Store:
         home = home.expanduser().resolve()
         home.mkdir(parents=True, mode=0o700, exist_ok=True)
         project_id = hashlib.sha256(os.fsencode(os.path.normcase(str(identity)))).hexdigest()
-        self.path = home / f"{project_id}.sqlite3"
+        self.path = home / ("assistant.sqlite3" if isolated else f"{project_id}.sqlite3")
         self.path.touch(mode=0o600, exist_ok=True)
         with self._transaction(write=True) as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]

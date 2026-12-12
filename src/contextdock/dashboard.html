@@ -696,6 +696,7 @@ async function refresh() {
     const headers={};
     if (mobileMode) {
       if (!remoteMode) headers.Authorization="Bearer "+phone.token;
+      else Object.assign(headers,localHeaders());
       if (phone.tag) headers["If-None-Match"]=phone.tag;
     }
     const response=await fetch("/api/board",{
