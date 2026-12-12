@@ -6,9 +6,11 @@ import android.content.Intent;
 import android.net.Uri;
 import android.provider.CalendarContract;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.*;
 import android.text.InputFilter;
 import android.text.InputType;
@@ -27,8 +29,8 @@ import org.json.JSONObject;
 
 /** Single-device, one-session client. All networking is off the Android main thread. */
 public final class MainActivity extends Activity {
-    private static final int PINE = 0xff153a35, INK = 0xff192f2a, MUTE = 0xff526b60;
-    private static final int LIGHT = 0xffe6f0e9, GOLD = 0xffffd278, PAPER = 0xfff6f7f2;
+    private static final int PINE = 0xff103d38, TEAL = 0xff16846e, INK = 0xff192f2a, MUTE = 0xff526b60;
+    private static final int LIGHT = 0xffe3f2eb, GOLD = 0xffffb84c, PAPER = 0xfffaf8ef;
     static volatile Client active;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -41,6 +43,8 @@ public final class MainActivity extends Activity {
     private boolean busy;
     private AlertDialog popup;
     private final String[] pages = {"待办", "对话", "预约", "记忆", "目标"};
+    private final int[] pageIcons = {R.drawable.todos, R.drawable.chat, R.drawable.clock,
+        R.drawable.memory, R.drawable.goal};
     private String sharedDraft;
     private static final int PICK_EVENT = 82;
     private final Runnable poll = new Runnable() {
@@ -91,11 +95,14 @@ public final class MainActivity extends Activity {
         b.setAllCaps(false);
         b.setText(value);
         b.setTextSize(15);
-        b.setTextColor(color == PINE ? Color.WHITE : PINE);
+        boolean dark = color == PINE || color == TEAL;
+        b.setTextColor(dark ? Color.WHITE : PINE);
+        if (color == GOLD || color == TEAL) b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setMinWidth(0);
         b.setMinimumWidth(0);
         b.setMinHeight(dp(48));
-        b.setBackground(fill(color,12));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(dark ? 0x33ffffff : 0x22103d38),
+            fill(color,14),null));
         b.setPadding(dp(8),dp(8),dp(8),dp(8));
         b.setStateListAnimator(null);
         b.setOnClickListener(v -> { if (!busy) action.run(); });
@@ -138,12 +145,23 @@ public final class MainActivity extends Activity {
             });
         }
         LinearLayout header = box(true);
-        header.setPadding(dp(16),dp(10),dp(10),dp(10));
+        header.setPadding(dp(16),dp(12),dp(8),dp(8));
         root.addView(header);
-        text(header,"ContextDock",21,Color.WHITE).setLayoutParams(weight());
+        ImageView avatar = new ImageView(this);
+        avatar.setImageResource(R.drawable.dori);
+        avatar.setPadding(dp(2),dp(2),dp(2),dp(2));
+        avatar.setBackground(fill(PAPER,14));
+        avatar.setClipToOutline(true);
+        avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        header.addView(avatar,dp(46),dp(46));
+        LinearLayout brand = box(false);
+        brand.setPadding(dp(10),0,0,0);
+        text(brand,"小渡 Dori",19,Color.WHITE).setPadding(0,0,0,0);
+        text(brand,"ContextDock",13,GOLD).setPadding(0,0,0,0);
+        header.addView(brand,weight());
         tools = box(true);
         header.addView(tools);
-        status = text(root,"",13,GOLD);
+        status = text(root,"",13,LIGHT);
         status.setPadding(dp(16),0,dp(12),dp(12));
         scroll = new ScrollView(this);
         scroll.setBackgroundColor(PAPER);
@@ -154,6 +172,7 @@ public final class MainActivity extends Activity {
         tabs = box(true);
         tabs.setPadding(dp(8),dp(6),dp(8),dp(6));
         tabs.setBackgroundColor(Color.WHITE);
+        tabs.setElevation(dp(6));
         root.addView(tabs);
         setContentView(root);
         if (active == null) login();
@@ -201,7 +220,7 @@ public final class MainActivity extends Activity {
             create(false,title,null);
         }));
         if (snapshot.optJSONArray("workers").length()>0)
-            form.addView(btn("作为新对话草稿",PINE,() -> {
+            form.addView(btn("作为新对话草稿",GOLD,() -> {
                 popup.dismiss();
                 page=1; thread=0; scroll.scrollTo(0,0); draw();
                 compose(edit.getText().toString(),false);
@@ -237,7 +256,7 @@ public final class MainActivity extends Activity {
         tabs.removeAllViews();
         tabs.setVisibility(View.GONE);
         status.setText("个人助理  ·  仅通过你的 Tailscale 私网连接");
-        text(panel,"连接你的电脑",27,INK);
+        text(panel,"连接你的电脑",27,PINE);
         text(panel,"手机和电脑加入同一个 Tailscale 私网，在电脑上运行以下命令。",15,MUTE);
         text(panel,"contextdock personal --remote",15,PINE).setTextIsSelectable(true);
         LinearLayout l = card(panel);
@@ -248,7 +267,7 @@ public final class MainActivity extends Activity {
         EditText code = field(l,"保留开头的 0",10);
         code.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         text(l,"先核对完整域名。配对后能查看和编辑此空间的记录。",13,MUTE);
-        l.addView(btn("配对这台手机",PINE,() -> {
+        l.addView(btn("配对这台手机",GOLD,() -> {
             String pin = code.getText().toString();
             if (!pin.matches("[0-9]{10}")) { code.setError("请填满 10 位"); return; }
             Client client;
@@ -335,9 +354,17 @@ public final class MainActivity extends Activity {
         for (int i = 0; i < pages.length; i++) {
             if (i==4 && snapshot.optJSONArray("goals")==null) continue;
             int target = i;
-            tabs.addView(btn(pages[i], page == i ? LIGHT : Color.WHITE, () -> {
+            boolean selected = page == i;
+            Button tab = btn(pages[i],selected ? TEAL : Color.WHITE,() -> {
                 page = target; thread = 0; scroll.scrollTo(0,0); draw();
-            }),weight());
+            });
+            tab.setSelected(selected);
+            tab.setTextSize(13);
+            tab.setPadding(dp(2),dp(6),dp(2),dp(6));
+            tab.setCompoundDrawablesWithIntrinsicBounds(0,pageIcons[i],0,0);
+            tab.setCompoundDrawableTintList(ColorStateList.valueOf(selected ? Color.WHITE : PINE));
+            tab.setCompoundDrawablePadding(dp(3));
+            tabs.addView(tab,weight());
         }
         panel.removeAllViews();
         try {
@@ -356,10 +383,14 @@ public final class MainActivity extends Activity {
 
     private void todos() throws Exception {
         JSONArray todos = snapshot.getJSONArray("todos");
-        text(panel,LocalDate.now().format(DateTimeFormatter.ofPattern("M月d日"))+"  ·  你的安排",24,INK);
+        int open = 0;
+        for (int i=0; i<todos.length(); i++) if (!todos.getJSONObject(i).getBoolean("done")) open++;
+        text(panel,LocalDate.now().format(DateTimeFormatter.ofPattern("M月d日"))+"  ·  你的安排",24,PINE);
+        text(panel,open+" 项待完成  ·  "+scheduledCount()+" 项预约待执行",14,MUTE);
         LinearLayout choices = box(true);
-        choices.addView(btn("＋ 添加待办",PINE,() -> create(false,"",null)),weight());
-        choices.addView(btn("导入 .ics",LIGHT,this::pickEvent),weight());
+        choices.addView(btn("＋ 添加待办",GOLD,() -> create(false,"",null)),weight());
+        choices.addView(new Space(this),dp(10),1);
+        choices.addView(btn("导入 .ics",LIGHT,this::pickEvent));
         panel.addView(choices);
         if (todos.length() == 0) text(panel,"还没有待办，先添加一件事。",15,MUTE);
         for (int i=0; i<todos.length(); i++) {
@@ -516,7 +547,7 @@ public final class MainActivity extends Activity {
     private void memories() throws Exception {
         text(panel,"我的记忆",25,INK);
         text(panel,"对话中只附上你勾选的内容。",15,MUTE);
-        panel.addView(btn("＋ 保存一条记忆",PINE,() -> create(true,"",null)));
+        panel.addView(btn("＋ 保存一条记忆",GOLD,() -> create(true,"",null)));
         JSONArray all=snapshot.getJSONArray("memories");
         if (all.length()==0) text(panel,"还没有保存的记忆。",15,MUTE);
         for(int i=0;i<all.length();i++){
@@ -585,7 +616,7 @@ public final class MainActivity extends Activity {
             latest.put(run.getLong("item_id"),run);
         }
         text(panel,"我的目标",24,INK);
-        panel.addView(btn("＋ 新建目标",PINE,this::newGoal));
+        panel.addView(btn("＋ 新建目标",GOLD,this::newGoal));
         text(panel,"每一步也是待办。收到答复后请检查结果，再勾选完成。",14,MUTE);
         for (int i=0; i<all.length(); i++) {
             JSONObject goal=all.getJSONObject(i);
@@ -707,7 +738,7 @@ public final class MainActivity extends Activity {
         text(panel,"预约发送  ·  "+scheduledCount()+" 项待执行",23,INK);
         text(panel,"仅本次设备会话有效，截止 "+localTime(expiry())+"。请保持电脑和执行器在线。",14,MUTE);
         if (snapshot.getJSONArray("workers").length()>0)
-            panel.addView(btn("＋ 新建预约",PINE,() -> compose("",true)));
+            panel.addView(btn("＋ 新建预约",GOLD,() -> compose("",true)));
         else text(panel,"执行器上线后可新建预约。",15,MUTE);
         if (plans.length()==0) text(panel,"新建预约，或在任意对话中选择定时发送。",15,MUTE);
         for (int i=0; i<plans.length(); i++) {
@@ -768,7 +799,7 @@ public final class MainActivity extends Activity {
             if (id==thread) current=item;
         }
         if (thread!=0 && current==null) {thread=0;draw();return;}
-        if (workers.length()>0) panel.addView(btn(thread==0?"＋ 新对话":"继续提问",PINE,() -> compose("",false)));
+        if (workers.length()>0) panel.addView(btn(thread==0?"＋ 新对话":"继续提问",GOLD,() -> compose("",false)));
         if (current!=null) {
             JSONArray turns=current.getJSONArray("turns");
             for(int i=0;i<turns.length();i++) {

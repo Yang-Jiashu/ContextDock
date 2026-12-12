@@ -25,22 +25,34 @@ struct Today: View {
         }
     }
 
+    private var summary: some View {
+        let items = today
+        let now = Date.now
+        let times = items.compactMap(\.date)
+        let overdue = times.filter { $0 < now }.count
+        return DoriHeader {
+            Text(now.formatted(.dateTime.month().day().weekday()))
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Color.sun)
+            if items.isEmpty {
+                Text("今天没有待办").font(.title2.bold())
+            } else {
+                Text("还有 \(items.count) 项待办").font(.title2.bold())
+            }
+            if overdue > 0 {
+                Text("其中 \(overdue) 项已过期").font(.subheadline)
+            } else if let next = times.min() {
+                Text("下一项在 \(next.formatted(date: .omitted, time: .shortened)) 到期")
+                    .font(.subheadline)
+            }
+        }
+        .padding(.vertical, 10)
+        .listRowBackground(Color.pine)
+    }
+
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(Date.now.formatted(.dateTime.month().day().weekday())).font(.subheadline)
-                            Text("还有 \(today.count) 项待办").font(.title2.bold())
-                        }
-                        Spacer()
-                        Image(systemName: "sun.and.horizon.fill")
-                            .font(.largeTitle).foregroundStyle(Color.sun)
-                    }
-                    .foregroundStyle(.white).padding(.vertical, 12)
-                    .listRowBackground(Color.pine)
-                }
+                Section { summary }
                 if let goals = state.goals {
                     Section {
                         Button {
@@ -90,6 +102,8 @@ struct Today: View {
                 })
                 todoSection("已完成", state.todos.filter(\.done))
             }
+            .scrollContentBackground(.hidden)
+            .background(Color.dockCanvas)
             .navigationTitle("今天")
             .toolbar {
                 if state.goals != nil && state.phone.edit {

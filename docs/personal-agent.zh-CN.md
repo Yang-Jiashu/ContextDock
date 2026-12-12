@@ -1,4 +1,4 @@
-# ContextDock 1.0 的个人助理如何工作
+# ContextDock 1.1 的个人助理如何工作
 
 ## 先拿“周六带家人去看展”试一次
 
@@ -14,11 +14,21 @@
 
 以上使用测试数据和模拟执行器。模型没有实际去展馆网站查票，也没有替用户订票。
 
+## 从 DocThinker 借鉴的三个操作
+
+[DocThinker 的工作台](https://github.com/Yang-Jiashu/Doc-thinker/blob/4cf66d69c93b3fe910c5983ad2d8c73734e3a1b3/docs/WORKBENCH_PRODUCT_DESIGN.md)强调长期项目需要能回看出处、修改内容和检查成果。小渡把这些操作放到每天使用的网页版里。
+
+- **继续写。** 「接着做」提供提炼下一步、交接摘要和找遗漏。选了目标，就只提供与该目标步骤有关的近期答复。勾选后可预览引用的文字，超过 600 字会标出截断。追加前再核对一次来源。若另一台设备刚改了目标，原草稿会保留。
+- **说得清为什么记住。** 可以把回复改成自己的偏好，确认前可取消「关联原始对话」。保留关联后，在「记忆」里能看到原问题、答复和执行器。以后选择这条记忆，关联本身只用于回看。
+- **分清回答和完成。** 目标步骤保留执行器的答复，用户勾选后才计入进度。引用另一项目标的内容不会自动改变当前步骤的关联。
+
+同一浏览器标签页内，草稿按对话分开。换到另一台设备时，能接着查看的是已保存的目标、对话和记忆。DocThinker 文件导入仍需手动选择和核对。
+
 ## 公开资料怎样影响了产品设计
 
 以下是设计依据和可验证的取舍，查阅于 2026 年 12 月 12 日。它们不构成市场排名，ContextDock 也不要求安装表中的项目。
 
-| 资料 | 借鉴的设计 | 在 1.0 中怎样验证 |
+| 资料 | 借鉴的设计 | 怎样验证 |
 | --- | --- | --- |
 | [OpenAI 实践指南](https://cdn.openai.com/business-guides-and-resources/a-practical-guide-to-building-agents.pdf) 与 [Anthropic 关于 Agent 和工作流的区分](https://www.anthropic.com/engineering/building-effective-agents) | 模型按观察结果决定下一步，工具边界可以单独测试 | 授权一次本地工具，要求计算预算、推算日期或查找空档。工具最多运行两次，调用同一模型最多三轮。 |
 | [OpenAI Agents SDK 人工审批](https://github.com/openai/openai-agents-python/blob/main/docs/human_in_the_loop.md) | 需要授权的行动先中断，用户能确认或退出 | 改变工具权限会重新生成请求预览。换模型、修改上下文或完成目标步骤后，旧预览会失效。 |

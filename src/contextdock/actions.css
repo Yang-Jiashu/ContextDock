@@ -18,13 +18,14 @@
 @media(max-width:520px) {
   #capture { width:38px }
   #compose .row { gap:3px; min-width:0 }
-  #worker { max-width:42% }
+  #worker { max-width:34% }
   #send { padding:0 10px }
   #share-actions button { flex:1 0 auto }
   .turn .row { gap:0 10px }
 }
 @media(max-width:374px) {
-  #worker { max-width:48% }
+  #worker { max-width:32% }
+  #continue-work { padding-inline:5px }
   #memory-count { display:none }
   #include-memory { width:36px }
   #include-memory:has(span[data-selected]) { background:var(--tint) }

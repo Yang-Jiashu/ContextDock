@@ -10,12 +10,12 @@ if (!["zh","en"].includes(language)) language=navigator.language.startsWith("zh"
 const zh=()=>language==="zh";
 const tr=(a,b)=>zh()?a:b;
 const copy={
-  goals:["目标","Goals"],newGoal:["新建目标","New goal"],makePlan:["让 AI 拆解","Plan with AI"],importGoal:["导入清单","Import a list"],
+  resume:["接着做","Pick up"],goals:["目标","Goals"],newGoal:["新建目标","New goal"],makePlan:["让 AI 拆解","Plan with AI"],importGoal:["导入清单","Import a list"],
   pair:["连接个人助理","Pair your assistant"],code:["一次性配对码","One-time pairing code"],
   connect:["连接这台设备","Connect this device"],today:["今天","Today"],chat:["对话","Chats"],
   todos:["待办","To-dos"],memory:["记忆","Memory"],settings:["设置","Settings"],
   recent:["最近对话","Recent chats"],new:["新对话","New chat"],board:["协作面板","Agent dashboard"],
-  send:["继续","Continue"],yourDay:["今日安排","Your day"],all:["全部待办","All to-dos"],
+  send:["预览","Review"],yourDay:["今日安排","Your day"],all:["全部待办","All to-dos"],
   addTodo:["添加待办","Add to-do"],addMemory:["添加记忆","Add memory"],
   todoNote:["时间以当前设备为准。开启通知后，到点会提醒你。","Times are local to this device. Enable alerts for scheduled reminders."],
   memoryNote:["这里的偏好由你保存。发送消息前，可选择本次要附上的记忆。","Save preferences here. You choose which memories to include with each message."],
@@ -26,8 +26,8 @@ const copy={
   empty:["暂无待办","No to-dos yet"],nomem:["还没有记忆，可以先记下一条偏好。","No memories yet. Save a preference to get started."],
   delete:["删除","Delete"],nochat:["还没有对话","No chats yet"],local:["个人空间","Personal space"],
   localOnly:["仅限本机","Local access"],secure:["私网连接","Private network"],
-  prompt:["想让我帮你做什么？","What can I help with?"],ask:["问问助理","Ask the assistant"],
-  reminder:["设个提醒","Set a reminder"],remember:["记住偏好","Save a preference"],brief:["今天有什么安排？","What's on today?"],
+  prompt:["想让小渡帮你做什么？","What can Dori help you with?"],ask:["问问助理","Ask the assistant"],
+  reminder:["设个提醒","Reminder"],remember:["记住偏好","Remember"],brief:["今日概览","Briefing"],
   answers:["对话回复","Chat replies"],expired:["已停止或未被领取。可在协作面板查看详情。","Stopped or unclaimed. Check the agent dashboard."],
   open:["等待接单…","Queued…"],claimed:["正在处理…","Working…"],me:["我","You"],
   setup:["还没有在线的执行器。你可以先保存待办和记忆，或在电脑启动服务时加上 --worker codex 或 --worker claude。","No worker is online. You can save to-dos and memories or start the computer service with --worker codex or --worker claude."],
@@ -75,6 +75,26 @@ function when(s){
 let state=null, tag="", view="today", current=null, selected=new Set(), pending=null;
 let bearer="", revoking=false, busy=false, fresh=0, expireTimer, lastMinute="", newChat=false;
 let target={todo:Number(fragment.get("todo")),task:Number(fragment.get("task"))};
+// Tab-local only. "Today" and the new-chat composer have distinct drafts.
+const drafts=new Map();
+function draftKey(page,id){
+  return page==="today"?"today":page==="chat"?(id||"new"):null;
+}
+function saveComposer(key){
+  const text=$("composer").value;
+  if(text||selected.size||linkedStep)drafts.set(key,{text,selected,linkedStep,worker:$("worker").value});
+  else drafts.delete(key);
+}
+function restoreComposer(key){
+  const saved=drafts.get(key);
+  drafts.delete(key);
+  $("composer").value=saved?.text||"";
+  selected=saved?.selected||new Set();
+  linkedStep=saved?.linkedStep||null;
+  $("choices").hidden=true;
+  if(saved&&[...$("worker").options].some(o=>o.value===saved.worker))$("worker").value=saved.worker;
+  return !!saved;
+}
 const pages=["today","chat","goals","todos","memory"];
 function translate(){
   setupCapture();setupGoals();
@@ -93,13 +113,14 @@ function translate(){
     tr("输入电脑上显示的 10 位配对码，每台设备用不同的码。","Enter the ten digits on your computer. Each device needs its own code.");
   $("pair-tip").textContent=local?tr("链接 10 分钟内有效。若已用完，请重启服务。","Links last ten minutes. Restart the service if all links were used."):
     tr("iPhone 请先在 Safari 选择「分享」→「添加到主屏幕」，从图标启动后再配对。安卓可用 Chrome。","On iPhone, use Safari → Share → Add to Home Screen and pair from the icon. On Android use Chrome.");
-  for(const [id,title] of Object.entries({bell:t("notifications"),settings:t("settings"),"settings-close":tr("关闭","Close"),worker:tr("执行器","Worker"),composer:t("prompt"),"thread-select":t("recent"),"draft-text":tr("内容","Content")})) label($(id),title);
+  for(const [id,title] of Object.entries({bell:t("notifications"),settings:t("settings"),"settings-close":tr("关闭","Close"),"continue-work":t("resume"),worker:tr("执行器","Worker"),composer:t("prompt"),"thread-select":t("recent"),"draft-text":tr("内容","Content")})) label($(id),title);
   $("nav").replaceChildren(...pages.map(id=>{
     const nav=button("",t(id),()=>show(id),id);nav.id="nav-"+id;return nav;
   }));
   $("shortcuts").replaceChildren(
     button("light",t("reminder"),()=>draft("todo",""),"time"),
     button("light",t("remember"),()=>draft("memory",""),"memory"),
+    button("light",t("newGoal"),()=>editGoal(),"goals"),
     button("light",t("brief"),brief,"today")
   );
 }
@@ -135,7 +156,7 @@ function lock(message=""){
   clearTimeout(expireTimer); fresh++;
   closeCapture();clearActions();resetGoals();
   state=null; tag=bearer=""; current=null; view="today";newChat=false;
-  selected.clear(); pending=null;
+  drafts.clear();selected.clear(); pending=null;$("choices").hidden=true;
   $("allow-tools").checked=false;$("allow-tools").onchange=null;
   try {sessionStorage.removeItem(key);}catch{}
   for(const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
@@ -173,9 +194,12 @@ async function disconnect(){
   lock(confirmed?tr("已断开。","Disconnected."):tr("电脑未确认断开，请在电脑按 Ctrl+C 停止服务。","Disconnect not confirmed. Stop the service on your computer."));
   revoking=false;
 }
+// A timer must not supersede the refresh requested by a user action.
+let refreshing=0;
 async function refresh(){
   if(revoking || (local&&!bearer))return;
   const stamp=++fresh;
+  refreshing++;
   try{
     const r=await request("/api/personal",{headers:{...headers(),...(tag?{"If-None-Match":tag}:{})}});
     if(stamp!==fresh)return;
@@ -197,7 +221,7 @@ async function refresh(){
   }catch{
     if(stamp!==fresh)return;
     if(!state){$("loading").textContent=t("failed");}else $("offline").hidden=false;
-  }
+  }finally{refreshing--;}
 }
 function scheduled(){
   const day=localTime(new Date()).slice(0,10);
@@ -234,8 +258,8 @@ function summary(){
   const today=localTime(new Date()).slice(0,10);
   const timed=due.filter(x=>x.due_at && localTime(new Date(x.due_at)).startsWith(today)).length;
   const late=due.filter(x=>x.due_at&&Date.parse(x.due_at)<Date.now()).length;
-  return due.length?tr(due.length+" 项待办，今天安排了 "+timed+" 个提醒。",due.length+(due.length===1?" to-do":" to-dos")+" · "+timed+(timed===1?" reminder today":" reminders today"))+
-    (late?tr(" "+late+" 项已逾期。"," · "+late+" overdue"):""):tr("今天很轻松，想做点什么？","Your day is clear. What’s on your mind?");
+  return due.length?tr(due.length+" 项待办 · "+timed+" 个提醒",due.length+(due.length===1?" to-do":" to-dos")+" · "+timed+(timed===1?" reminder":" reminders"))+
+    (late?tr(" · "+late+" 项逾期"," · "+late+" overdue"):""):tr("今天很轻松，想做点什么？","Your day is clear. What’s on your mind?");
 }
 function brief(){
   if(!state)return;
@@ -260,7 +284,7 @@ function lists(){
   if(!list.children.length)list.append(empty(t("empty"),"todos"));
   memory.replaceChildren(...state.memories.map(m=>{
     const box=el("div","memo row");
-    box.append(icon("memory"),el("div","grow",m.body),deleteButton("forget",{memory_id:m.id},m.body));
+    box.append(icon("memory"),memoryWithSource(m),deleteButton("forget",{memory_id:m.id},m.body));
     return box;
   }));
   if(!memory.children.length)memory.append(empty(t("nomem"),"memory"));
@@ -297,7 +321,7 @@ function chats(){
       a.append(el("small","",turn.agent+" · #"+turn.task_id),el("p","",turn.answer||t(turn.status)));
       if(turn.answer){
         const todo=button("text",t("addTodo"),()=>draft("todo",turn.answer.slice(0,240)),"plus");
-        const save=button("text",t("remember"),()=>draft("memory",turn.answer.slice(0,500)),"memory");
+        const save=button("text",t("remember"),()=>rememberReply(turn),"memory");
         const row=el("div","row");row.append(todo,save,shareButton(turn.answer),planFromReply(turn));a.append(row);
       }
       turns.append(q,a);
@@ -341,8 +365,13 @@ function render(){
   if(!state)return;
   const now=new Date(),hour=now.getHours();
   lastMinute=localTime(now);
-  if(current && !state.threads.some(x=>x.id===current))current=null;
-  if(view==="chat"&&!current&&!newChat&&!$("composer").value)current=state.threads[0]?.id||null;
+  if(current&&!busy&&!state.threads.some(x=>x.id===current)){
+    if(view==="chat"){
+      saveComposer(current);restoreComposer("new");
+      toast(tr("原对话已不在最近记录中。","That chat is no longer in recent history."));
+    }
+    current=null;newChat=true;
+  }
   $("date").textContent=now.toLocaleDateString(zh()?"zh-CN":"en-US",{weekday:"long",month:"long",day:"numeric"});
   $("greeting").textContent=hour<12?tr("早上好","Good morning"):hour<18?tr("下午好","Good afternoon"):tr("晚上好","Good evening");
   $("summary").textContent=summary();
@@ -373,21 +402,20 @@ function chatBottom(){
 }
 function show(next,thread){
   if(!state)return;
+  const before=draftKey(view,current);
   if(next==="chat"){
-    if(thread!==undefined){
-      detachStep();
-      if(thread!==current || view!==next){
-        $("composer").value="";selected.clear();
-      }
-      current=thread;newChat=!thread;
-    }
+    if(thread!==undefined){current=thread;newChat=!thread;}
+    else if(!current&&!newChat)current=state.threads[0]?.id||null;
   }
-  if(view!==next){
-    if(linkedStep){detachStep();$("composer").value="";}
-    selected.clear();$("choices").hidden=true;}
+  const after=draftKey(next,current);
+  let restored=false;
+  if(before!==after){
+    if(before!==null)saveComposer(before);
+    restored=restoreComposer(after);
+  }
   view=next;
   render();
-  if(view==="chat"&&current && !$("composer").value){
+  if(view==="chat"&&current&&!restored&&before!==after){
     const previous=state.threads.find(x=>x.id===current)?.turns.at(-1)?.agent;
     if($("worker").value!==":auto"&&state.workers.some(w=>w.name===previous))$("worker").value=previous;
   }
@@ -505,7 +533,6 @@ async function confirmAction(){
     if(fromInput||op==="send")$("composer").value="";
     if(op==="send"){
       detachStep();selected.clear();$("choices").hidden=true;
-      if(!delayed){current=result.thread_id; newChat=false;view="chat";}
     }
     await refresh();
     if(!state)return;
@@ -537,6 +564,7 @@ $("review").oncancel=e=>{if(busy)e.preventDefault();};
 $("cancel").onclick=()=>{$("review").close();pending=null;};
 $("confirm").onclick=confirmAction;
 $("send").onclick=submit;
+$("continue-work").onclick=openContinuity;
 $("composer").onkeydown=e=>{
   if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing && (!matchMedia("(pointer:coarse)").matches||e.ctrlKey||e.metaKey)){
     e.preventDefault();submit();
@@ -571,11 +599,9 @@ async function start(){
   if(local&&!bearer){lock();return;}
   await refresh();
 }
-let polling=false;
 async function poll(){
-  if(document.hidden||polling||revoking||(!$("pair-form").hidden&&!state))return;
-  polling=true;
-  try{await refresh();}finally{polling=false;}
+  if(document.hidden||refreshing||busy||revoking||(!$("pair-form").hidden&&!state))return;
+  await refresh();
 }
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll();});
 window.addEventListener("pageshow",e=>{if(e.persisted)poll();});

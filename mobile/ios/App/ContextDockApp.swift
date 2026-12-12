@@ -20,9 +20,13 @@ struct ContextDockApp: App {
             .tint(Color.accent)
             .overlay {
                 if phase != .active {
-                    Color(uiColor: .systemBackground).ignoresSafeArea()
-                    Label("ContextDock", systemImage: "square.3.layers.3d")
-                        .font(.title2.bold()).foregroundStyle(Color.accent)
+                    ZStack {
+                        Color.dockCanvas.ignoresSafeArea()
+                        VStack(spacing: 12) {
+                            DoriMark(side: 84)
+                            Text("ContextDock").font(.title2.bold())
+                        }
+                    }
                 }
             }
             .task(id: phase) {
@@ -35,17 +39,6 @@ struct ContextDockApp: App {
             }
         }
     }
-}
-
-extension Color {
-    static let pine = Color(red: 0.08, green: 0.23, blue: 0.20)
-    static let sun = Color(red: 1, green: 0.82, blue: 0.41)
-    static let accent = Color(uiColor: UIColor { traits in
-        if traits.userInterfaceStyle == .dark {
-            return UIColor(red: 0.47, green: 0.86, blue: 0.71, alpha: 1)
-        }
-        return UIColor(red: 0.07, green: 0.38, blue: 0.29, alpha: 1)
-    })
 }
 
 @MainActor
@@ -199,42 +192,76 @@ private struct PairScreen: View {
     @State private var address = ""
     @State private var clearing = false
     @State private var code = ""
+    private enum Field: Hashable { case address, code }
+    @FocusState private var focus: Field?
+    @Environment(\.colorScheme) private var scheme
+
+    private var validAddress: Bool {
+        (try? DockOrigin(address.trimmingCharacters(in: .whitespaces))) != nil
+    }
+    private var validCode: Bool {
+        let digits = code.replacingOccurrences(of: " ", with: "").utf8
+        return digits.count == 10 && digits.allSatisfy { (48...57).contains($0) }
+    }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     VStack(alignment: .leading, spacing: 15) {
-                        Label("ContextDock", systemImage: "square.3.layers.3d")
-                            .foregroundStyle(Color.sun).font(.headline)
-                        Text("把今天的安排带在身边").font(.title.bold())
-                        Text("先让电脑和 iPhone 接入同一个 Tailscale 私网，再在电脑上启动个人助理。")
+                        DoriHeader {
+                            Text("ContextDock").font(.title2.bold())
+                            Text("翠鸟信使 · 小渡 Dori").font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color.sun)
+                        }
+                        Text("让电脑和 iPhone 接入同一个 Tailscale 私网，再在电脑上运行这条命令。")
                             .font(.subheadline)
                         Text("contextdock personal --remote")
                             .font(.footnote.monospaced()).textSelection(.enabled)
                     }
-                    .padding(.vertical, 12).foregroundStyle(.white)
+                    .padding(.vertical, 12).foregroundStyle(Color.cream)
                     .listRowBackground(Color.pine)
                 }
                 Section("电脑显示的 HTTPS 网址") {
                     TextField("https://mac.team.ts.net:8443", text: $address)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .focused($focus, equals: .address)
+                        .submitLabel(.next).onSubmit { focus = .code }
+                        .accessibilityLabel("电脑上的 Tailscale HTTPS 网址")
+                    if !address.isEmpty && !validAddress && focus != .address {
+                        Text("请核对电脑显示的完整 HTTPS 地址，保留端口，去掉路径和参数。")
+                            .font(.footnote).foregroundStyle(.red)
+                    }
                     SecureField("10 位一次性配对码", text: $code)
                         .keyboardType(.numberPad).textContentType(.oneTimeCode)
+                        .focused($focus, equals: .code)
+                    if !code.isEmpty && !validCode && focus != .code {
+                        Text("请输入 10 位数字。").font(.footnote).foregroundStyle(.red)
+                    }
                 }
                 Section {
                     Button {
+                        focus = nil
                         let entered = code
                         code = ""
                         Task { await dock.connect(address: address, code: entered) }
                     } label: {
                         HStack {
                             Spacer()
-                            if dock.busy { ProgressView() } else { Text("配对这台手机").bold() }
+                            if dock.busy {
+                                ProgressView().tint(scheme == .dark ? Color.pine : .white)
+                                    .accessibilityLabel("正在连接电脑")
+                            } else {
+                                Text("配对这台手机").bold()
+                            }
                             Spacer()
                         }
                     }
-                    .disabled(dock.busy || address.isEmpty || code.isEmpty)
+                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .foregroundStyle(scheme == .dark ? Color.pine : .white)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                    .disabled(dock.busy || !validAddress || !validCode)
                 } footer: {
                     Text("只使用自己电脑上的地址。配对后可读写该空间。会话凭证仅保存在内存中，退出应用进程后需用新码配对。")
                 }
@@ -247,7 +274,15 @@ private struct PairScreen: View {
                     }
             }
             .scrollDismissesKeyboard(.interactively)
+            .scrollContentBackground(.hidden)
+            .background(Color.dockCanvas)
             .navigationTitle("连接电脑")
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("完成") { focus = nil }
+                }
+            }
         }
     }
 }
@@ -261,19 +296,29 @@ private struct Workspace: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Image(systemName: "square.3.layers.3d").foregroundStyle(Color.accent)
+                Image(systemName: dock.offline ? "wifi.slash" : "lock.shield")
+                    .foregroundStyle(Color.accent)
+                    .accessibilityLabel(dock.offline ? "暂时离线" : "私网连接")
                 if let state = dock.state {
                     Text(verbatim: state.isolated ? "个人空间" : state.project)
                         .lineLimit(1).font(.headline)
                 }
                 Spacer()
-                if dock.busy { ProgressView() }
                 Button { Task { await dock.refresh() } } label: {
-                    Image(systemName: "arrow.clockwise").frame(width: 44, height: 44)
-                }.accessibilityLabel("刷新").disabled(dock.busy)
-                Button("断开") { disconnecting = true }.disabled(dock.busy)
+                    Group {
+                        if dock.busy { ProgressView() }
+                        else { Image(systemName: "arrow.clockwise") }
+                    }
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel(dock.busy ? "正在同步" : "刷新")
+                .disabled(dock.busy)
+                Button("断开") { disconnecting = true }
+                    .frame(minWidth: 44, minHeight: 44).disabled(dock.busy)
             }
             .padding(.horizontal)
+            .background(area == .today ? Color.dockCanvas : Color(uiColor: .systemGroupedBackground))
             .alert("未获通知权限", isPresented: $dock.permissionDenied) {
                 Button("打开设置") {
                     if let url = URL(string: UIApplication.openSettingsURLString) {

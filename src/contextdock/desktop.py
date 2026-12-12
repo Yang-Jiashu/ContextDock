@@ -18,11 +18,11 @@ import segno
 from . import __version__, assistant, extract, ollama, remote, tailnet, worker
 from .language import language
 
-PAPER = "#f7f8f3"
-PINE = "#153a35"
-GREEN = "#17644e"
+PAPER = "#faf8f2"
+PINE = "#103d38"
+GREEN = "#16846e"
 MUTED = "#536861"
-GOLD = "#ffda8b"
+GOLD = "#ffb84c"
 ALERT = "#9c3d28"
 ENGINES = {"codex": "Codex", "claude": "Claude", "ollama": "Ollama"}
 
@@ -200,6 +200,105 @@ class _Session:
         self.events.put(("browser", None))
 
 
+def _styles(root, family, logo):
+    """Keep native button behavior and draw small scalable backgrounds for ttk."""
+    from tkinter import PhotoImage, ttk
+
+    from PIL import Image, ImageDraw
+
+    style = ttk.Style(root)
+    style.theme_use("clam")
+    images = []
+    scale = 3
+
+    def draw(size, fill, border, rounded, line=1):
+        icon = Image.new("RGBA", (size * scale, size * scale))
+        brush = ImageDraw.Draw(icon)
+        brush.rounded_rectangle(
+            (0, 0, icon.width - 1, icon.height - 1),
+            radius=rounded * scale,
+            fill=fill,
+            outline=border,
+            width=line * scale,
+        )
+        return icon, brush
+
+    def photo(icon, divisor=scale):
+        out = BytesIO()
+        icon.resize((icon.width // divisor, icon.height // divisor), Image.Resampling.LANCZOS).save(
+            out, "PNG"
+        )
+        images.append(PhotoImage(master=root, data=out.getvalue()))
+        return images[-1]
+
+    def background(fill, border, edge=1):
+        return photo(draw(24, fill, border, 10, edge)[0])
+
+    for key, base, fg, hover, border, pad in (
+        ("Run.TButton", GREEN, "white", "#106d5b", GREEN, (18, 12)),
+        ("Soft.TButton", "white", PINE, "#ebf5ed", "#c5d5cd", (15, 11)),
+        ("End.TButton", "#fff1ea", ALERT, "#ffe5d9", "#edd4c6", (15, 11)),
+        ("Choice.TRadiobutton", "white", PINE, "#eff7ef", "#c9d6ce", (10, 13)),
+        ("Model.TCheckbutton", "white", PINE, "#eff7ef", "#c9d6ce", (8, 10)),
+    ):
+        element = key + ".surface"
+        style.element_create(
+            element,
+            "image",
+            background(base, border),
+            ("disabled", background("#edf0ed", "#d9e2dd")),
+            ("focus", "selected", background("#daf1e6", PINE, 2)),
+            ("selected", background("#e1f3eb", GREEN, 2)),
+            ("focus", background(base, GOLD if fg == "white" else GREEN, 2)),
+            ("active", background(hover, GREEN if fg == PINE else border)),
+            border=11,
+            padding=2,
+            sticky="nsew",
+        )
+        kind = key.split(".T")[1]
+        text = (kind + ".label", {"sticky": "nsew"})
+        space = (kind + ".padding", {"sticky": "nsew", "children": [text]})
+        style.layout(key, [(element, {"sticky": "nsew", "children": [space]})])
+        style.configure(
+            key,
+            background=PAPER,
+            foreground=fg,
+            anchor="center",
+            padding=pad,
+            font=(family, 11 if key.startswith(("Run", "Choice")) else 10, "bold"),
+        )
+        style.map(key, foreground=[("disabled", MUTED)])
+    for key in ("Pair.Run.TButton", "Pair.Soft.TButton"):
+        style.configure(key, background="white")
+    for key, bg in (("Guide.TButton", "white"), ("Toggle.TButton", PAPER)):
+        style.configure(
+            key,
+            foreground="#106d5b",
+            background=bg,
+            borderwidth=0,
+            padding=(6, 5),
+            font=(family, 10, "bold"),
+            focuscolor=GREEN,
+        )
+        style.map(key, background=[("active", "#e1eee6")])
+    for key in ("TCombobox", "TSpinbox"):
+        style.configure(key, padding=6, foreground=PINE)
+    # Use marks in addition to colour, including with fonts that lack check glyphs.
+    markers = {}
+    for kind, radius in (("radio", 9), ("check", 5)):
+        empty, _ = draw(18, "white", "#8ba59b", radius)
+        checked, pen = draw(18, GREEN, GREEN, radius)
+        if kind == "radio":
+            pen.ellipse((17, 17, 36, 36), fill="white")
+        else:
+            pen.line((12, 27, 23, 37, 42, 16), fill="white", width=6, joint="curve")
+        markers[kind] = (photo(empty), "selected", photo(checked))
+    # The images must live as long as the Tcl theme elements.
+    with Image.open(BytesIO(logo)) as brand:
+        mark = photo(brand.convert("RGBA"), 2)
+    return images, markers, mark
+
+
 class _Window:
     def __init__(self, root, lang, home=None):
         import tkinter as tk
@@ -233,9 +332,9 @@ class _Window:
         family = font.nametofont("TkDefaultFont").actual("family")
         if lang == "zh" and "noto sans cjk sc" in families:
             family = "Noto Sans CJK SC"
-        self.logo = tk.PhotoImage(data=files("contextdock").joinpath("icon-192.png").read_bytes())
+        logo = files("contextdock").joinpath("icon-192.png").read_bytes()
+        self.logo = tk.PhotoImage(data=logo)
         root.iconphoto(True, self.logo)
-        self.mark = self.logo.subsample(4)
 
         # A small vertically scrollable surface also fits lower resolution displays.
         canvas = tk.Canvas(root, bg=PAPER, highlightthickness=0, borderwidth=0)
@@ -244,7 +343,7 @@ class _Window:
         canvas.pack(side="left", fill="both", expand=True)
         surface = tk.Frame(canvas, bg=PAPER)
         content = canvas.create_window(0, 0, window=surface, anchor="nw")
-        preferred = max(680, round(445 * root.winfo_fpixels("1p")))
+        preferred = max(640, round(432 * root.winfo_fpixels("1p")))
         width = max(540, min(preferred, root.winfo_screenwidth() - 70))
         inner = width - 60
 
@@ -278,80 +377,55 @@ class _Window:
                 pady=0,
             )
 
-        style = ttk.Style(root)
-        style.theme_use("clam")
-        for key, bg, fg, hover in [
-            ("Run", GREEN, "white", "#145140"),
-            ("Soft", "#e1eee6", PINE, "#d1e5d9"),
-            ("End", "#f5e6df", ALERT, "#f0d7cd"),
-        ]:
-            style.configure(
-                key + ".TButton",
-                background=bg,
-                foreground=fg,
-                padding=(15, 10),
-                borderwidth=0,
-                font=(family, 10, "bold"),
-                focuscolor=fg,
-            )
-            style.map(
-                key + ".TButton",
-                background=[("active", hover), ("disabled", "#e3e9e3")],
-                foreground=[("disabled", MUTED)],
-            )
-        style.configure(
-            "Guide.TButton",
-            foreground=GREEN,
-            background="white",
-            borderwidth=0,
-            padding=(4, 3),
-            font=(family, 10, "underline"),
-        )
-        style.map("Guide.TButton", background=[("active", "#e1eee6")])
-        for kind in ("TCombobox", "TSpinbox"):
-            style.configure(kind, padding=6, foreground=PINE)
-        for kind in ("TRadiobutton", "TCheckbutton"):
-            style.configure(
-                kind, background=PAPER, foreground=PINE, font=(family, 11), padding=(1, 3)
-            )
-            style.map(kind, background=[("active", PAPER)], foreground=[("disabled", MUTED)])
-        banner = tk.Frame(surface, bg=PINE, padx=25, pady=18)
+        self.theme_images, markers, self.mark = _styles(root, family, logo)
+        banner = tk.Frame(surface, bg=PINE, padx=26, pady=17)
         banner.pack(fill="x")
-        tk.Label(banner, image=self.mark, bg=PINE).pack(side="left", padx=(0, 10))
-        label(banner, "ContextDock", size=17, bold=True, fg="white").pack(side="left")
-        label(banner, t("个人助理", "Personal assistant") + "   /   " + __version__, fg=GOLD).pack(
-            side="right"
-        )
-        body = tk.Frame(surface, bg=PAPER, padx=28, pady=20)
-        body.pack(fill="x")
+        tk.Label(banner, image=self.mark, bg=PINE, bd=0).pack(side="left", padx=(0, 18))
+        wordmark = tk.Frame(banner, bg=PINE)
+        wordmark.pack(side="left", fill="x", expand=True)
+        top = tk.Frame(wordmark, bg=PINE)
+        top.pack(fill="x")
+        label(top, "ContextDock", size=19, bold=True, fg="white").pack(side="left")
+        label(top, "v" + __version__, size=9, fg="#c1d9cf").pack(side="right")
+        identity = tk.Frame(wordmark, bg=PINE)
+        identity.pack(fill="x", pady=(5, 0))
+        label(identity, t("小渡 Dori", "Dori"), size=11, bold=True, fg=GOLD).pack(side="left")
+        label(
+            identity,
+            t("帮你在电脑和手机间接续任务", "Pick up tasks across devices"),
+            fg="#e1efe8",
+            wrap=inner - 235,
+        ).pack(side="left", padx=(12, 0))
 
+        body = tk.Frame(surface, bg=PAPER, padx=28, pady=24)
+        body.pack(fill="x")
         self.form = tk.Frame(body, bg=PAPER)
         self.form.pack(fill="x")
-        intro = tk.Frame(self.form, bg="white", padx=16, pady=12)
-        intro.pack(fill="x", pady=(0, 18))
-        label(intro, t("第一次使用？", "First time here?"), size=11, bold=True).pack(fill="x")
-        label(
-            intro,
-            t(
-                "直接启动就能用。试着输入“明天下午三点提醒我取快递”，再确认保存。",
-                "Start with the defaults. Try “Remind me tomorrow at 3 pm to call Sam” and confirm.",
-            ),
-            fg=MUTED,
-            wrap=inner - 34,
-        ).pack(fill="x", pady=(3, 0))
-
-        label(self.form, t("使用设备", "Where to connect"), bold=True, size=12).pack(fill="x")
+        label(self.form, t("在哪里使用？", "Where will you use it?"), bold=True, size=13).pack(
+            fill="x"
+        )
         choices = tk.Frame(self.form, bg=PAPER)
-        choices.pack(fill="x", pady=(6, 4))
+        choices.pack(fill="x", pady=(11, 9))
         self.mode = tk.StringVar(root, value="local")
-        for value, text in [
-            ("local", t("只在本机", "This computer")),
-            ("phone", t("电脑与手机", "Computer and phones")),
-        ]:
-            radio = ttk.Radiobutton(
-                choices, text=text, variable=self.mode, value=value, command=self._mode
+        for i, (value, title) in enumerate(
+            (
+                ("local", t("只在本机", "This computer")),
+                ("phone", t("电脑与手机", "Computer and phones")),
             )
-            radio.pack(side="left", padx=(0, 25))
+        ):
+            choices.columnconfigure(i, weight=1, uniform="mode")
+            radio = ttk.Radiobutton(
+                choices,
+                text="  " + title,
+                image=markers["radio"],
+                compound="left",
+                variable=self.mode,
+                value=value,
+                command=self._mode,
+                style="Choice.TRadiobutton",
+                cursor="hand2",
+            )
+            radio.grid(row=0, column=i, padx=(0, 6) if not i else (6, 0), sticky="ew")
         self.phone = tk.Frame(self.form, bg=PAPER)
         self.devices = tk.StringVar(root, value="3")
         self.hours = tk.StringVar(root, value="24")
@@ -371,23 +445,39 @@ class _Window:
         self.note = label(self.form, fg=MUTED)
         self.note.pack(fill="x")
 
-        label(
-            self.form, t("AI 助手（可多选）", "AI assistants (optional)"), size=12, bold=True
-        ).pack(fill="x", pady=(18, 6))
-        models = tk.Frame(self.form, bg=PAPER)
+        tk.Frame(self.form, bg="#dbe1d8", height=1).pack(fill="x", pady=(20, 13))
+        summary = tk.Frame(self.form, bg=PAPER)
+        summary.pack(fill="x")
+        label(summary, t("AI 助手", "AI assistants"), size=12, bold=True).pack(side="left")
+        self.choose = ttk.Button(
+            summary, style="Toggle.TButton", command=self._toggle_models, cursor="hand2"
+        )
+        self.choose.pack(side="right")
+        self.summary = label(self.form, fg=MUTED)
+        self.summary.pack(fill="x", pady=(2, 0))
+
+        self.engines = tk.Frame(self.form, bg=PAPER)
+        models = tk.Frame(self.engines, bg=PAPER)
         models.pack(fill="x")
         self.models = {}
-        for engine, name in ENGINES.items():
+        self.checks = {}
+        for i, (engine, name) in enumerate(ENGINES.items()):
             value = tk.BooleanVar(master=root, value=False)
             check = ttk.Checkbutton(
                 models,
-                text=name,
+                text="  " + name,
+                image=markers["check"],
+                compound="left",
                 variable=value,
-                command=self._model_choice if engine == "ollama" else None,
+                style="Model.TCheckbutton",
+                cursor="hand2",
+                command=self._model_choice if engine == "ollama" else self._summary,
             )
-            check.pack(side="left", padx=(0, 28))
+            models.columnconfigure(i, weight=1, uniform="model")
+            check.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 4, 0 if i == 2 else 4))
             self.models[engine] = value
-        self.local_ai = tk.Frame(self.form, bg=PAPER)
+            self.checks[engine] = check
+        self.local_ai = tk.Frame(self.engines, bg=PAPER)
         field = tk.Frame(self.local_ai, bg=PAPER)
         field.pack(fill="x")
         label(field, t("本地模型", "Local model")).pack(side="left")
@@ -395,20 +485,25 @@ class _Window:
         self.model_entry = ttk.Combobox(field, textvariable=self.model, font=(family, 10))
         self.model_entry.pack(side="left", padx=10, expand=True, fill="x")
         self.refresh = ttk.Button(
-            field, text=t("刷新", "Refresh"), style="Soft.TButton", command=self._scan
+            field,
+            text=t("刷新", "Refresh"),
+            style="Soft.TButton",
+            command=self._scan,
+            cursor="hand2",
         )
         self.refresh.pack(side="right")
         self.model_tip = label(self.local_ai, fg=MUTED)
         self.model_tip.pack(fill="x", pady=(4, 0))
         self.fees = label(
-            self.form,
+            self.engines,
             t(
-                "待办和记忆无需模型。使用云端模型可能产生费用，请先核对发送内容。",
-                "To-dos and memory work without AI. Review what you send. Cloud models may charge fees.",
+                "发送前请核对内容。云端模型可能收费。",
+                "Review before sending. Cloud providers may charge fees.",
             ),
             fg=MUTED,
         )
-        self.fees.pack(fill="x", pady=(4, 18))
+        self.fees.pack(fill="x", pady=(8, 0))
+        self._summary()
 
         self.setup = tk.Frame(self.form, bg="white", padx=14, pady=12)
         self.rows = {}
@@ -437,16 +532,19 @@ class _Window:
         ).pack(fill="x", pady=(7, 0))
 
         self.actions = tk.Frame(body, bg=PAPER)
-        self.actions.pack(fill="x", pady=(0, 10))
-        self.start = ttk.Button(self.actions, style="Run.TButton", command=self._start)
-        self.start.pack(side="left")
+        self.actions.pack(fill="x", pady=(20, 0))
+        self.start = ttk.Button(
+            self.actions, style="Run.TButton", command=self._start, cursor="hand2"
+        )
+        self.start.pack(side="left", expand=True, fill="x")
         self.inspect = ttk.Button(
             self.actions,
             style="Soft.TButton",
             command=self._toggle_setup,
+            cursor="hand2",
             text=t("检查环境", "Check setup"),
         )
-        self.inspect.pack(side="left", padx=(10, 0))
+        self.inspect.pack(side="left", padx=(12, 0), fill="y")
         self.running = label(self.actions, bold=True, size=12, wrap=inner - 160)
         self.stop = ttk.Button(
             self.actions,
@@ -456,7 +554,6 @@ class _Window:
             state="disabled",
         )
         self.status = label(body, fg=GREEN, bold=True)
-        self.status.pack(fill="x")
         self.panel = tk.Frame(body, bg="white", padx=14, pady=14)
         self.qr = tk.Label(self.panel, bg="white")
         details = tk.Frame(self.panel, bg="white")
@@ -469,10 +566,10 @@ class _Window:
         buttons = tk.Frame(details, bg="white")
         buttons.pack(fill="x")
         self.open = ttk.Button(
-            buttons, text=t("打开网页", "Open page"), style="Run.TButton", command=self._open
+            buttons, text=t("打开网页", "Open page"), style="Pair.Run.TButton", command=self._open
         )
         self.open.pack(side="left", padx=(0, 6))
-        self.reveal = ttk.Button(buttons, style="Soft.TButton", command=self._reveal)
+        self.reveal = ttk.Button(buttons, style="Pair.Soft.TButton", command=self._reveal)
         self.reveal.pack(side="left")
         self.hint = label(body, fg=MUTED, size=10)
         self._mode()
@@ -481,30 +578,69 @@ class _Window:
     def _t(self, cn, en):
         return cn if self.lang == "zh" else en
 
+    def _status(self, text="", fg=GREEN):
+        self.status.configure(fg=fg, text=text)
+        if text:
+            self.status.pack(fill="x", after=self.actions, pady=(13, 0))
+        else:
+            self.status.pack_forget()
+
+    def _summary(self):
+        names = [name for key, name in ENGINES.items() if self.models[key].get()]
+        expanded = bool(self.engines.winfo_manager())
+        self.choose.configure(
+            text=self._t("收起模型", "Hide models")
+            if expanded
+            else self._t("选择模型  +", "Choose models  +")
+        )
+        if expanded:
+            text = self._t(
+                "可多选。打开助理后再选择本次使用的模型。",
+                "Select one or more. Choose a model per message.",
+            )
+        elif names:
+            text = "   ·   ".join(names)
+            if self.models["codex"].get() or self.models["claude"].get():
+                text += self._t("    云端模型可能收费。", "    Cloud models may incur fees.")
+        else:
+            text = self._t(
+                "不选模型也能安排待办、设提醒和保存记忆。",
+                "To-dos, reminders and memory work without a model.",
+            )
+        self.summary.configure(text=text)
+
+    def _toggle_models(self):
+        if self.engines.winfo_manager():
+            self.engines.pack_forget()
+        else:
+            self.engines.pack(fill="x", after=self.summary, pady=(12, 0))
+        self._summary()
+
     def _guide(self, key):
         # Only the user's click opens one of the fixed vendor documentation URLs.
         with suppress(webbrowser.Error, OSError, ValueError):
             if webbrowser.open(GUIDES[key]):
                 return
-        self.status.configure(fg=ALERT, text=GUIDES[key])
+        self._status(fg=ALERT, text=GUIDES[key])
 
     def _toggle_setup(self):
         if self.setup.winfo_manager():
             self.setup.pack_forget()
             self.inspect.configure(text=self._t("检查环境", "Check setup"))
         else:
-            self.setup.pack(fill="x", pady=(0, 14))
+            self.setup.pack(fill="x", pady=(14, 0))
             self.inspect.configure(text=self._t("收起检查", "Hide setup"))
             self._scan()
 
     def _model_choice(self):
+        self._summary()
         if self.models["ollama"].get():
             self.local_ai.pack(fill="x", before=self.fees, pady=(8, 4))
             self.model_entry.focus_set()
             self._scan()
         else:
             self.local_ai.pack_forget()
-        self.status.configure(text="")
+        self._status()
 
     def _scan(self):
         if self.checking:
@@ -562,8 +698,8 @@ class _Window:
             self.start.configure(text=t("启动并打开助理", "Start and open assistant"))
             self.note.configure(
                 text=t(
-                    "仅监听这台电脑，浏览器打开一次性链接。请保留当前窗口和网页。",
-                    "Opens a one-use link on this computer. Keep this window and its tab open.",
+                    "仅在这台电脑的浏览器中打开。请保留本窗口和网页。",
+                    "Opens in your local browser. Keep this window and the tab open.",
                 )
             )
         else:
@@ -571,11 +707,11 @@ class _Window:
             self.start.configure(text=t("启动手机访问", "Start phone access"))
             self.note.configure(
                 text=t(
-                    "每台设备占一个名额，包括电脑。请连接同一 Tailscale 私网，启用 MagicDNS 和 HTTPS。电脑域名会进入公开证书日志。已配对设备都可读写。",
-                    "Count the computer if pairing it too. Join the same Tailscale network and enable MagicDNS and HTTPS. The hostname enters public certificate logs. Paired devices can read and edit.",
+                    "每次配对占一个名额。请连接同一 Tailscale 私网，启用 MagicDNS 和 HTTPS。电脑域名将进入公开证书日志。配对设备均可读写。",
+                    "One slot per pairing. Join the same Tailscale network with MagicDNS and HTTPS. The hostname enters public certificate logs. Paired devices can read and edit.",
                 )
             )
-        self.status.configure(text="")
+        self._status()
         self.hint.configure(text="")
 
     def _start(self):
@@ -586,7 +722,7 @@ class _Window:
         try:
             devices, hours = _limits(local, self.devices.get(), self.hours.get())
         except ValueError:
-            self.status.configure(
+            self._status(
                 fg=ALERT,
                 text=self._t(
                     "请输入整数，设备 1 至 5 台，有效期 1 至 168 小时。",
@@ -597,16 +733,19 @@ class _Window:
         try:
             model = ollama._model_name(self.model.get().strip()) if "ollama" in engines else None
         except ValueError:
-            self.status.configure(
+            self._status(
                 fg=ALERT,
                 text=self._t(
                     "请选择或输入本机已下载的 Ollama 聊天模型名。",
                     "Select or type the name of an installed Ollama chat model.",
                 ),
             )
+            if not self.engines.winfo_manager():
+                self._toggle_models()
             self.model_entry.focus_set()
             return
         self.form.pack_forget()
+        self.actions.pack_configure(pady=0)
         self.start.pack_forget()
         self.inspect.pack_forget()
         mode = (
@@ -618,7 +757,7 @@ class _Window:
         self.running.pack(side="left")
         self.stop.pack(side="right")
         self.stop.state(["!disabled"])
-        self.status.configure(fg=GREEN, text=self._t("正在启动…", "Starting…"))
+        self._status(fg=GREEN, text=self._t("正在启动…", "Starting…"))
         self.hint.configure(text="")
         self.session = _Session(
             local=local,
@@ -646,11 +785,11 @@ class _Window:
         a = _access(self.server)
         if not a or a == self.previous:
             return
-        if not self.panel.winfo_manager():
+        if not self.hint.winfo_manager():
             self._ready(a)
         self.previous = a
         t = self._t
-        self.status.configure(
+        self._status(
             text=t(
                 f"已运行    {a.sessions} 台设备已配对    截至 {a.expires}",
                 f"Running    •    {a.sessions} paired    •    Until {a.expires}",
@@ -674,15 +813,17 @@ class _Window:
         else:
             text = t("需要新配对码时，请停止并重新启动。", "Restart for new pairing codes.")
         self.codes.configure(text=text)
+        if a.local and a.sessions:
+            self.panel.pack_forget()
 
     def _ready(self, access):
         self.panel.pack(fill="x", pady=10)
-        self.hint.pack(fill="x")
+        self.hint.pack(fill="x", pady=(8, 0))
         if access.local:
             self.session.open(access)
             tip = self._t(
-                "请保持网页开启。关闭控制窗口或停止服务会终止当前连接和正在处理的任务。",
-                "Keep the tab open. Stopping or closing ends connections and interrupts running tasks.",
+                "请保留此窗口和网页。停止服务或关闭此窗口会断开连接，中断正在处理的任务。",
+                "Keep the tab open. Stopping the service or closing this window interrupts active work.",
             )
         else:
             self.image = type(self.mark)(data=_qr(access))
@@ -710,7 +851,7 @@ class _Window:
         if self.session:
             self.session.stop.set()
             self.stop.state(["disabled"])
-            self.status.configure(text=self._t("正在停止…", "Stopping…"))
+            self._status(text=self._t("正在停止…", "Stopping…"))
             self._clear()
 
     def _close(self):
@@ -736,10 +877,11 @@ class _Window:
                         self.stop.pack_forget()
                         self.running.pack_forget()
                         self.form.pack(fill="x", before=self.actions)
-                        self.start.pack(side="left")
-                        self.inspect.pack(side="left", padx=(10, 0))
+                        self.actions.pack_configure(pady=(20, 0))
+                        self.start.pack(side="left", expand=True, fill="x")
+                        self.inspect.pack(side="left", padx=(12, 0), fill="y")
                         self.stop.state(["disabled"])
-                        self.status.configure(
+                        self._status(
                             fg=ALERT if data else MUTED,
                             text=data or self._t("服务已停止。", "Service stopped."),
                         )
@@ -766,11 +908,19 @@ def run_desktop(lang=None, *, home=None):
     try:
         import tkinter as tk
     except ImportError:
-        raise ValueError("Install Tk support for Python or run contextdock personal.") from None
+        raise ValueError(
+            "请安装 Python 的 Tk 组件，或运行 contextdock personal。"
+            if lang == "zh"
+            else "Install Tk support for Python or run contextdock personal."
+        ) from None
     try:
         root = tk.Tk()
     except tk.TclError:
-        raise ValueError("Open a graphical desktop with Tk or run contextdock personal.") from None
+        raise ValueError(
+            "请在带 Tk 的图形桌面打开，或运行 contextdock personal。"
+            if lang == "zh"
+            else "Open a graphical desktop with Tk or run contextdock personal."
+        ) from None
     window = _Window(root, lang, home)
     try:
         root.mainloop()

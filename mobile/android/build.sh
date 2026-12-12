@@ -10,8 +10,12 @@ tools="${ANDROID_BUILD_TOOLS:-$sdk/build-tools/35.0.0}"
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 mkdir -p build "$work"/{classes,gen,dex}
-out="$PWD/build/ContextDock-1.0.0-android-test.apk"
-"$tools/aapt2" compile --dir res -o "$work/res.zip"
+out="$PWD/build/ContextDock-1.1.0-android-test.apk"
+# Keep the launcher and in-app portrait in sync with the shared Dori artwork.
+cp -R res "$work/res"
+mkdir -p "$work/res/drawable-nodpi"
+cp ../../src/contextdock/icon-512.png "$work/res/drawable-nodpi/dori.png"
+"$tools/aapt2" compile --no-crunch --dir "$work/res" -o "$work/res.zip"
 "$tools/aapt2" link -I "$jar" --manifest AndroidManifest.xml --java "$work/gen" \
   -o "$work/app.apk" "$work/res.zip"
 java -m jdk.compiler/com.sun.tools.javac.Main -parameters -source 8 -target 8 -Xlint:-options -bootclasspath "$jar:$tools/core-lambda-stubs.jar" -encoding UTF-8 \

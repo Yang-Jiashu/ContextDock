@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#153a35">
+<meta name="theme-color" content="#103d38">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>ContextDock · Personal</title>
 <link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png">
@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="/capture.css"><link rel="stylesheet" href="/actions.css">
 <script defer src="/capture.js"></script><script defer src="/actions.js"></script>
 <link rel="stylesheet" href="/goals.css"><script defer src="/goals.js"></script>
+<script defer src="/continuity.js"></script><script defer src="/memory-source.js"></script>
 <script defer src="/personal-push.js"></script><script defer src="/personal.js"></script>
 </head>
 <body>
@@ -29,6 +30,7 @@
 <symbol id="i-time" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
 <symbol id="i-send" viewBox="0 0 24 24"><path d="m6 12 4 4 8-8"/></symbol>
 <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M6 11H4v10h16V11h-2"/></symbol>
+<symbol id="i-resume" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6"/><path d="m11 8 5 4-5 4z"/></symbol>
 <symbol id="i-clip" viewBox="0 0 24 24"><path d="M20 11 11 20a5.5 5.5 0 0 1-8-8l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 1 1-3-3l9-9"/></symbol>
 <symbol id="i-goals" viewBox="0 0 24 24"><path d="M5 21V4m0 1q3-3 7-1t8 0v10q-4 2-8 0t-7 1"/></symbol>
 <symbol id="i-find" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
@@ -63,24 +65,56 @@
       <section id="today" hidden>
         <div id="welcome">
           <div class="intro"><p id="date"></p><h1 id="greeting"></h1><p id="summary"></p></div>
-          <svg class="landscape" viewBox="0 0 430 170" aria-hidden="true" preserveAspectRatio="xMaxYMax meet">
+          <svg class="landscape" viewBox="0 0 620 204" aria-hidden="true" preserveAspectRatio="xMaxYMax meet">
             <defs>
-              <linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".29" stop-color="white"/></linearGradient>
-              <mask id="soft"><rect width="430" height="170" fill="url(#fade)"/></mask>
+              <linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".45" stop-color="white"/></linearGradient>
+              <mask id="soft"><rect width="620" height="204" fill="url(#fade)"/></mask>
+              <linearGradient id="water" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#fff5cf"/><stop offset=".7" stop-color="#a1d9c8"/></linearGradient>
+              <linearGradient id="sun" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#ffb751"/><stop offset="1" stop-color="#ffdf8d"/></linearGradient>
               <path id="pine" d="M0 0l-4 12 2-1-6 11 4-1-8 13 10-2v7h4v-7l9 1-7-12 4 1-6-12 3 2Z"/>
+              <g id="grove"><use href="#pine" transform="translate(0 11) scale(.8)"/><use href="#pine" x="10"/><use href="#pine" transform="translate(23 16) scale(.62)"/><use href="#pine" transform="translate(32 11) scale(.83)"/></g>
             </defs>
-            <g mask="url(#soft)"><circle cx="267" cy="66" r="40" fill="#f3bd55"/>
-            <g fill="none" stroke="#cbcbb0" stroke-width="1.5" stroke-linecap="round"><path d="M115 58h57m-15-6h49m120 3h56M92 80h34m113-13h56m-16-5h35"/></g>
-            <path fill="#d5ddc9" d="m0 120 78-35 33 4 63-31 34 31 16 1 49 32 91-50 67 33v65H0Z"/>
-            <path fill="#a0beb2" d="m0 122 95-16 29-20 23 14 32-5 50 21 54-28 26-7 30-22 15 8 40-28 37 18v99H0Z"/>
-            <path fill="#6a998c" d="m0 136 97-25 43 2 69 14 54-22 64-7 31-20 39-2 34-29v114H0Z"/>
-            <path fill="#e1e9d8" d="M0 121h345l-31 49H0Z"/>
-            <path fill="#fffdf1" d="M230 123h35l-23 4h10l-41 3 61 4-66 3 31 4-70 5 27-9h-18l41-7-5-2Z"/>
-            <path fill="#3c7465" d="M0 118q84-15 194 23l-81 19L0 162Z"/>
-            <path fill="#245748" d="M111 170q115-31 167-41t152-39v80Z"/>
-            <g fill="#245748"><use href="#pine" transform="translate(397 48) scale(1.7)"/><use href="#pine" transform="translate(369 74) scale(1.15)"/><use href="#pine" transform="translate(342 95) scale(.8)"/><use href="#pine" transform="translate(326 90) scale(.94)"/><use href="#pine" transform="translate(300 108) scale(.68)"/></g>
-            <path fill="#143e36" d="M170 170q59-15 118-16t142-34v50Z"/>
-            <g stroke="#254b40" stroke-width="2.3" stroke-linecap="round" fill="none"><path d="M191 31q9 0 13 6 4-9 13-9M173 43q6 0 9 4 3-6 9-6M223 20q4-1 7 3 2-5 7-5"/></g>
+            <g mask="url(#soft)">
+              <circle cx="337" cy="95" r="72" fill="#fff5ca" opacity=".8"/>
+              <circle cx="337" cy="95" r="54" fill="url(#sun)"/>
+              <g stroke="#fffef0" stroke-linecap="round" fill="none" stroke-width="4">
+                <path d="M194 83h78m75-11h61m-38-7h25M511 37h89m-48-7h24M263 89h43"/>
+              </g>
+              <path fill="#c6dfcc" d="M0 118q85-70 136-41t96 24l57-8 26 10 57 13 25-18 25-7 58-43 48 32 41-14 40-23 23 9v131H0Z"/>
+              <path fill="#89c4b8" d="M0 75q74-16 109 1l41 19 23-8 43 20 17-2 77 25 95-23 21-14 30-7 31-13 31 16 48-6 54-19v123H0Z"/>
+              <path fill="#559e94" d="M0 132q117-39 177-24l39 10 64 7 28 11h34l46-16 53-8 29-19 35 10 37-1 75-25h10v106H0Z"/>
+              <path fill="url(#water)" d="M0 136h620v68H0Z"/>
+              <g stroke="#ffffea" stroke-width="3" stroke-linecap="round">
+                <path d="M310 139h58m-43 4h15m-38 4h52m-2 5h10m-47 4h30m-55 6h44m10-2h10m-32 8h14m-100-12h25m127-12h27m-31 16h16"/>
+              </g>
+              <g fill="#277b70">
+                <use href="#grove" transform="translate(170 102) scale(.87)"/><use href="#grove" transform="translate(206 118) scale(.55)"/>
+                <path d="M0 136q133-34 210-1l81 11-126 18H0Z"/>
+                <use href="#grove" transform="translate(536 93) scale(.92)"/><use href="#grove" transform="translate(574 61) scale(1.4)"/>
+                <path d="M620 100q-61 20-132 31l-66 16 198 30Z"/>
+              </g>
+              <path fill="#19564e" d="M0 153q145-18 290 39l99-16 76 8 155-53v75H0Z"/>
+              <g fill="none" stroke="#347267" stroke-width="2.4" stroke-linecap="round">
+                <path d="M233 50q8 0 12 6 3-9 12-9m-45 16q5 0 8 4 3-6 9-6m41-27q5 0 8 4 3-6 9-6"/>
+              </g>
+            </g>
+            <path d="M620 141q-71 14-137-4l-38-2q-6 0-5 5l43 5 41 11-29 17q-3 5 4 3l44-16 77 7z" fill="#123d3a"/>
+            <g fill="#195b4c"><path d="M549 154q-16-26-10-37 14 12 10 37m2 0q1-22 26-31-5 24-26 31M458 141q-12-10-32-3 18 12 32 3"/></g>
+            <path d="M468 138v-10m16 13v-13" stroke="#d57c2c" stroke-width="5" stroke-linecap="round"/>
+            <g transform="translate(552 21) scale(-1 1)">
+              <path d="M37 78 13 102q-2 2 2 2l26-4-7 11q-1 2 2 2l24-12z" fill="#30cbb2"/>
+              <path d="M50 33Q43 23 32 21q-4 0-2 3l8 13-13 1q-3 .5 0 3l16 12z" fill="#33cfb6"/>
+              <path d="M32 79 38 51C42 30 55 18 73 18c20 0 32 15 32 33v18c0 25-16 40-39 40-18 0-30-13-34-30Z" fill="#33cfb6"/>
+              <path d="M34 73q17 7 28-4l11-11c10-10 21-10 32-6v17c0 25-16 40-39 40-18 0-30-13-32-36Z" fill="#fff5dc"/>
+              <path d="M101 41q9 2 21 9 2 1 0 2l-21 7z" fill="#ffb747"/>
+              <path d="m101 51 21 1-21 7z" fill="#ed8739"/>
+              <path d="M57 35q8-10 21-9" fill="none" stroke="#adf3d9" stroke-width="5.6" stroke-linecap="round"/>
+              <circle cx="82" cy="45" r="10.6" fill="#0c3334"/>
+              <circle cx="85" cy="42" r="3.3" fill="#fffefa"/>
+              <path d="M47 58q22 1 34 13c-4 17-17 26-35 26H21q-3 0-2-3l11-26q4-11 17-10Z" fill="#0b796d"/>
+              <path d="m30 68 13 13q3 3 8 1l30-11q-9-13-32-14-14-1-19 11Z" fill="#167f7a"/>
+              <path d="M30 68 43 81q3 3 8 1l30-11" fill="none" stroke="#94f0c9" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="48" cy="82" r="6.5" fill="#ffc554"/>
             </g>
           </svg>
         </div>
@@ -100,16 +134,16 @@
         <div id="linked-step" hidden></div><textarea id="composer" maxlength="2000" rows="3"></textarea>
         <div id="choices" hidden></div>
         <div class="line">
-          <div class="row"><button id="capture" class="round"><svg><use href="#i-clip"/></svg></button><select id="worker"></select><button id="include-memory" class="text"><svg><use href="#i-memory"/></svg><span id="memory-count"></span></button></div>
+          <div class="row"><button id="capture" class="round"><svg><use href="#i-clip"/></svg></button><select id="worker"></select><button id="continue-work" class="text"><svg><use href="#i-resume"/></svg><span data-t="resume"></span></button><button id="include-memory" class="text"><svg><use href="#i-memory"/></svg><span id="memory-count"></span></button></div>
           <button id="send" class="solid"><span data-t="send"></span><svg><use href="#i-arrow"/></svg></button>
         </div>
       </section>
       <div id="home-info" hidden>
         <div id="shortcuts"></div><div id="up-next"></div>
-        <section class="home-block"><div class="line"><h2 data-t="yourDay"></h2><button class="text" id="all-todos"><span data-t="all"></span><svg><use href="#i-next"/></svg></button></div>
+        <section class="home-block"><div class="line"><h2><svg><use href="#i-todos"/></svg><span data-t="yourDay"></span></h2><button class="text" id="all-todos"><span data-t="all"></span><svg><use href="#i-next"/></svg></button></div>
           <button id="plan-summary" class="text" hidden></button><div id="today-list"></div>
         </section>
-        <section class="home-block"><div class="line"><h2 data-t="recent"></h2><button id="all-chats" class="text"><span data-t="chat"></span><svg><use href="#i-next"/></svg></button></div>
+        <section class="home-block"><div class="line"><h2><svg><use href="#i-chat"/></svg><span data-t="recent"></span></h2><button id="all-chats" class="text"><span data-t="chat"></span><svg><use href="#i-next"/></svg></button></div>
           <div id="latest"></div>
         </section>
       </div>

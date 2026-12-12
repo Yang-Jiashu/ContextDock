@@ -83,7 +83,7 @@ jobs:
         run: >-
           python -m pytest -q --durations=5 -o faulthandler_timeout=8
           tests/test_desktop.py tests/test_assistant.py tests/test_personal.py
-          tests/test_backup.py tests/test_transfer.py tests/test_release.py tests/test_v03_cli.py
+          tests/test_memory_source.py tests/test_backup.py tests/test_transfer.py tests/test_release.py tests/test_v03_cli.py
           tests/test_goals.py tests/test_goal_api.py tests/test_recall.py tests/test_bridges.py
           tests/test_agent_tools.py tests/test_tool_approval.py
           tests/test_planner.py tests/test_schedule_api.py tests/test_conversations.py

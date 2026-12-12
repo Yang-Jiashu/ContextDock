@@ -17,6 +17,7 @@ _FIELDS = {
     "step_runs": {"goal_id", "item_id"},
     "parse": {"text", "now"},
     "remember": {"body", "request_id"},
+    "memory_source": {"memory_id"},
     "forget": {"memory_id"},
     "add": {"title", "due_at", "request_id"},
     "set_done": {"item_id", "done"},
@@ -84,6 +85,8 @@ def mutate(store, path, data, device, *, planner=None):
     expected = _FIELDS[key]
     if key in {"preview", "send", "schedule"}:
         expected = expected | ({"step", "use_tools"} & data.keys())
+    if key == "remember" and "source_task_id" in data:
+        expected = expected | {"source_task_id"}
     if set(data) != expected:
         raise ValueError("Unexpected or missing fields")
     if key == "import":
@@ -116,6 +119,7 @@ def mutate(store, path, data, device, *, planner=None):
         "step_runs": conversations.step_runs,
         "preview": conversations.preview,
         "remember": personal.remember,
+        "memory_source": personal.memory_source,
         "forget": personal.forget,
         "add": reminders.add,
         "set_done": reminders.set_done,

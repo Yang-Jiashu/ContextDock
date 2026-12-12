@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+
+- Meet [Dori](docs/brand/README.md), the kingfisher on the new desktop launcher, web workspace, project board and mobile companions. The Today view puts reminders and recent chats side by side on larger displays.
+- Use **Pick up** in the web app to prepare a next step, handoff or gap check. Review the goal, progress and optional quote before appending. Each chat keeps its own draft and selected context in the current tab until reload or disconnect.
+- Save an editable preference with an optional link to the original question, agent and reply. Links survive backup and restore. Earlier workspaces and memories without links still work.
+- Prevent a background refresh from losing a newly sent conversation. Recheck quoted sources before appending and keep the original draft if another device changed them.
+- Use **Choose models** in the desktop launcher. Android remains a test build, and the iOS app is available as source. Use the paired web app for the new handoff and memory controls.
+
 ## 1.0.0
 
 - Create persistent goals with 1–12 editable steps. Import a Markdown checklist, supported JSON fields from LongHorizonOS, WorkplaceThinker and DocThinker, or individual iCalendar events. Steps use the existing to-do and reminder system.

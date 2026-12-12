@@ -202,3 +202,28 @@ def test_desktop_passes_explicit_ollama_model_to_worker_without_environment_chan
     assert not session.thread.is_alive()
     with server.store._transaction() as db:
         assert not desktop.worker.active_workers(db)
+
+
+@pytest.mark.parametrize("lang, warning", [("zh", "收费"), ("en", "fees")])
+def test_collapsed_model_summary_keeps_selection_and_fee_notice(lang, warning):
+    # Exercise progressive disclosure without needing a display on CI.
+    window = object.__new__(desktop._Window)
+    window.lang = lang
+    window.engines, window.summary, window.choose = Mock(), Mock(), Mock()
+    window.engines.winfo_manager.return_value = ""
+    window.models = {key: Mock() for key in desktop.ENGINES}
+    for model in window.models.values():
+        model.get.return_value = False
+    window.models["ollama"].get.return_value = True
+    window._summary()
+    assert window.summary.configure.call_args.kwargs["text"] == "Ollama"
+    window.models["codex"].get.return_value = True
+    window._toggle_models()
+    window.engines.pack.assert_called_once()
+    window.engines.winfo_manager.return_value = "pack"
+    window._toggle_models()
+    window.engines.pack_forget.assert_called_once()
+    window.engines.winfo_manager.return_value = ""
+    window._summary()
+    details = window.summary.configure.call_args.kwargs["text"]
+    assert "Ollama" in details and "Codex" in details and warning in details

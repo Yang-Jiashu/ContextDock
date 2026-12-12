@@ -1,8 +1,9 @@
 <resources>
+    <color name="dori_background">#103d38</color>
     <style name="DockTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:colorAccent">#16644f</item>
-        <item name="android:windowBackground">#f6f7f2</item>
-        <item name="android:statusBarColor">#153a35</item>
-        <item name="android:navigationBarColor">#153a35</item>
+        <item name="android:colorAccent">#16846e</item>
+        <item name="android:windowBackground">#faf8ef</item>
+        <item name="android:statusBarColor">#103d38</item>
+        <item name="android:navigationBarColor">#103d38</item>
     </style>
 </resources>

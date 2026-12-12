@@ -1,8 +1,8 @@
-# Plan your day with ContextDock
+# Plan your day with Dori in ContextDock
 
 [中文说明](personal.zh-CN.md) · [Home](../README.md) · [Manage a coding project](remote.md)
 
-Your computer stores your records. Local to-dos and preferences work without a phone, Tailscale or an AI account. Connect Codex, Claude or local Ollama when you want a model response.
+Dori is ContextDock’s personal assistant. Your computer stores your conversations, goals, to-dos and saved memories. You can manage to-dos and preferences without a phone, Tailscale or an AI account. Connect Codex, Claude or local Ollama when you want a model response.
 
 Local-only mode keeps its access key in the current tab. Keep the tab open or restart the service for a new one-use link. For the Quickstart ZIP, see the [launcher guide](../packaging/quickstart/README.md#english).
 
@@ -13,10 +13,10 @@ Use Python 3.11+ on Windows, macOS or Linux. Before upgrading, stop running serv
 | Installation | On your computer |
 | --- | --- |
 | [uv](https://docs.astral.sh/uv/) | Run `uv tool install .` in the extracted source directory. Use `uv tool install --force .` for upgrades. |
-| Virtual environment | Activate it and run `python -m pip install --upgrade ./contextdock-1.0.0-py3-none-any.whl`, or run `python -m pip install --upgrade .` from source. |
+| Virtual environment | Activate it and run `python -m pip install --upgrade ./contextdock-1.1.0-py3-none-any.whl`, or run `python -m pip install --upgrade .` from source. |
 | Standalone | [Choose a build for your OS and CPU](../packaging/README.md). Keep the original path or update existing MCP client configurations. |
 
-Check `contextdock --version` for 1.0.0. If Windows PowerShell cannot find a uv installation, run `uv tool update-shell` and reopen the terminal. For a standalone build, use your actual path, for example `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" personal --open`.
+Check `contextdock --version` for 1.1.0. If Windows PowerShell cannot find a uv installation, run `uv tool update-shell` and reopen the terminal. For a standalone build, use your actual path, for example `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" personal --open`.
 
 ## Get started on your computer
 
@@ -29,6 +29,22 @@ Run `contextdock personal` in a terminal and open the one-time link on this comp
 | What do I have today? | Review today's overview. |
 
 Local rules prepare drafts for review. AI replies require a connected model. Time parsing uses your browser's current UTC offset. Check dates and times carefully around daylight saving transitions and when travelling. For alerts on the computer, open the settings in the top right of the page, choose **Enable alerts**, grant permission and select **Send test**.
+
+## Pick up work in your browser
+
+If you saved a trip checklist as a [goal](goals.md) on your computer, you can review it in the paired web app on your phone. To draft a follow-up, use **Pick up** beside the message box on **Today** or **Chats**.
+
+1. Choose **Next step**, **Handoff** or **Find gaps**. For the trip, try **Find gaps** and select your active goal. The preview includes its progress and first unfinished step.
+2. If a recent reply is available, you can quote up to 600 characters. With a goal selected, the reply comes from a step in that goal. Without a goal, the option uses a recent reply in the current chat.
+3. Check **Text to append** and choose **Append to draft**. Edit the combined text. With a model connected, select **Review** (↑ on small screens) to check the message before sending. If the source or draft changed, reopen **Pick up** to review the new version.
+
+**Unsent drafts stay in this tab.** Today and each chat keep separate drafts as you switch between them, including the linked goal step and selected memories. Reloading the page, closing the tab or disconnecting clears these drafts. They do not sync to another tab or device. Save important information as a goal, to-do or memory before switching devices.
+
+## Keep a memory linked to its reply
+
+On a reply in the web app, choose **Remember**. Edit the suggested text before saving. The draft includes up to the first 500 characters of the answer. **Link original conversation** is checked by default. Clear it to save just the edited text.
+
+Open **Memory** and choose **View original** on a linked entry to check the original question and answer. Selecting that memory for a new message attaches the saved text. The source link does not add the original exchange. Recent chat history can still include that exchange, so check the full outgoing preview.
 
 ## Continue a conversation with another model
 
@@ -46,7 +62,7 @@ Use up to 2,000 characters for your message and up to 500 characters per memory.
 
 ## Desktop controls and web actions
 
-- Choose **3 Desktop** in Quickstart or run `contextdock desktop` to [control the service](desktop.md) using Tk. For a local model, use [Ollama](ollama.md) with an installed model and support for the `:local` source selector.
+- Choose **3 Desktop** in Quickstart or run `contextdock desktop` to [control the service](desktop.md) using Tk. Before starting, select **Choose models** to enable one or more assistants. You can skip this for to-dos and reminders. For a local model, use [Ollama](ollama.md) with an installed model and support for the `:local` source selector.
 - Use the paperclip for [dictation and file excerpts](capture.md). Choosing a file transfers it to the paired computer. Review before inserting. Dictation may use a remote speech service. Image OCR needs Tesseract.
 - Open the day summary and select **Plan with AI** to create an editable draft with today's, overdue and untimed items.
 - With multiple workers online, **Auto** retains the current conversation's worker if available. Otherwise, coding keywords favor Codex, writing and translation favor Claude, and other requests favor Ollama. Fallback order is Ollama, Codex, then the first available worker. Verify the destination before confirming.

@@ -1,18 +1,18 @@
 :root {
-  --paper:#f8f8f3;
-  --ink:#192f2a;
+  --paper:#f7f8f2;
+  --ink:#143731;
   --muted:#60736c;
   --line:#dce3db;
-  --pine:#153a35;
-  --green:#18624e;
-  --tint:#e7f0e9;
+  --pine:#103d38;
+  --green:#116959;
+  --tint:#e2f2eb;
   --gold:#ffd278;
   --danger:#a84131;
   --rail:238px;
-  --bar:72px;
+  --bar:66px;
   --nav:0px;
-  --gutter:clamp(28px,5vw,84px);
-  --top:clamp(26px,4vh,58px);
+  --gutter:clamp(28px,4vw,70px);
+  --top:clamp(24px,3.8vh,44px);
   font:15px/1.55 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
   color:var(--ink);
   background:var(--paper);
@@ -54,7 +54,7 @@ button:disabled,select:disabled { cursor:default; opacity:.5 }
 button:enabled:active,a:active { opacity:.76 }
 :focus-visible { outline:3px solid #388671; outline-offset:3px }
 .solid,.light,.danger { padding:9px 16px; line-height:1.4 }
-.solid { background:var(--green); color:white; box-shadow:0 2px 3px #153a3514 }
+.solid { background:var(--green); color:white; box-shadow:0 2px 3px #103d3814 }
 .light { background:var(--tint); color:var(--green) }
 .text { color:var(--green); gap:5px }
 .text svg { width:17px; height:17px }
@@ -87,18 +87,19 @@ input[type=checkbox] { flex:none; width:20px; height:20px; margin:0 }
 #app { display:grid; grid-template-columns:var(--rail) minmax(0,1fr) }
 aside {
   position:sticky; top:0; display:flex; flex-direction:column; padding:24px 16px 16px;
-  height:100vh; height:100dvh; overflow:auto; background:var(--pine); color:#fffdf1;
+  height:100vh; height:100dvh; overflow:auto; background:linear-gradient(165deg,#103d38,#0f3834 76%,#13453e); color:#fffdf1;
 }
 .brand,.compact-brand { font-size:20px; font-weight:700 }
 .brand img,.compact-brand img { width:34px; height:34px; border-radius:10px }
-aside .brand { margin:0 8px 36px }
+aside .brand { margin:0 8px 34px; gap:9px }
+aside .brand img { width:42px; height:42px }
 aside :focus-visible { outline-color:var(--gold) }
 #nav { display:grid; gap:5px }
 #nav button,.sidebar-bottom a {
   justify-content:flex-start; gap:14px; min-height:47px; padding:0 16px;
   font-size:15px; color:#d5e5dc; text-align:left;
 }
-#nav button[aria-current=page] { background:#ffffff20; color:white; font-weight:650 }
+#nav button[aria-current=page] { background:#ffffff1a; color:white; font-weight:650; box-shadow:inset 0 0 0 1px #ffffff0f }
 #nav button[aria-current=page] svg { color:var(--gold) }
 .recents { margin:30px 0 20px; border-top:1px solid #ffffff20; padding-top:24px }
 .recents h3 { margin:0 14px 10px; color:#aac7bb; font-weight:550 }
@@ -124,52 +125,71 @@ header svg:not(.landscape) { width:22px; height:22px }
   content:""; position:absolute; top:8px; right:8px; width:7px; height:7px;
   background:#da9d27; border-radius:50%; box-shadow:0 0 0 2px var(--paper);
 }
-.space { color:#486157; font-size:14px; font-weight:550 }
+.space { color:#385f54; font-size:13px; font-weight:550; padding:6px 13px; border-radius:20px; background:#e9f1e9 }
 #space-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .dot { flex:none; width:8px; height:8px; border-radius:50%; background:#96a49e; box-shadow:0 0 0 4px #96a49e21 }
 .dot.active { background:#398361; box-shadow:0 0 0 4px #39836118 }
 #offline { padding:9px var(--gutter); background:#fcecdf }
 #content {
-  width:min(830px,100% - var(--gutter) * 2);
+  width:min(932px,100% - var(--gutter) * 2);
   margin:0 auto; padding:var(--top) 0 calc(var(--nav) + 56px);
 }
 
 /* The illustration meets the top edge of the writing surface. */
-#welcome { position:relative; display:flex; align-items:center; min-height:162px }
-.intro { position:relative; z-index:1; width:54%; padding:4px 0 24px }
+#welcome { position:relative; display:flex; align-items:center; min-height:184px; overflow:hidden;
+  border-radius:26px 26px 0 0; margin-bottom:-21px;
+  background:linear-gradient(105deg,#e1f4ec 6%,#fdf5d9 61%,#e0f3e7);
+}
+.intro { position:relative; z-index:1; width:54%; padding:18px 0 35px clamp(22px,3vw,40px) }
 #date { color:#527469; font-weight:550; font-size:14px }
-#greeting { margin:9px 0 10px; font-size:clamp(33px,3.2vw,42px); letter-spacing:-.045em }
+#greeting { margin:5px 0 7px; font-size:clamp(34px,3.4vw,43px); letter-spacing:-.04em }
 #summary { color:#50685f; text-wrap:balance }
-.landscape { position:absolute; bottom:-9px; right:1.5%; width:53%; pointer-events:none }
+.landscape { position:absolute; bottom:0; right:0; height:100%; width:72%; pointer-events:none; mask-image:linear-gradient(to right,transparent 6%,black 46%) }
 #compose {
-  position:relative; z-index:2; padding:18px 18px 16px 20px;
-  background:white; border:1px solid #d5dfd4; border-radius:21px;
-  box-shadow:0 9px 29px #2c493409,0 2px 5px #19372908;
+  position:relative; z-index:2; padding:20px 19px 16px 22px;
+  background:white; border:1px solid #d4dfd6; border-radius:22px;
+  box-shadow:0 13px 36px #2345330d,0 3px 6px #19372905;
 }
 #compose:focus-within { border-color:#74a894; box-shadow:0 0 0 3px #44886616,0 8px 24px #2c49340a }
 #composer {
-  display:block; padding:0 2px; min-height:82px; max-height:40vh;
+  display:block; padding:0 2px; min-height:68px; height:70px; max-height:40vh;
   border:0; border-radius:0; font-size:17px; resize:none; outline:none;
 }
 #compose .line { margin-top:12px; gap:8px }
 #compose .row { flex:1; flex-wrap:wrap; gap:6px 12px }
 #worker { max-width:min(100%,240px); padding:7px 8px; min-height:40px; background:var(--paper); border-color:#e4e9e1; font-size:14px }
-#include-memory { padding:0 8px; color:var(--muted) }
+#include-memory,#continue-work { padding:0 8px; color:#48665e; white-space:nowrap }
+#continue-work { background:#e4f4eb; color:var(--green); padding:0 13px }
+#continue-work svg { width:19px; height:19px }
+#include-memory:has([data-selected]) { color:var(--green); background:#e4f4eb }
 #include-memory[aria-pressed=true],#include-memory[aria-expanded=true] { color:var(--green); background:var(--tint) }
 #send { flex:none; border-radius:13px; padding:0 17px; min-height:44px; font-size:15px }
 #send svg { stroke-width:2 }
 #choices { max-height:24vh; overflow:auto; margin:8px 0; border-block:1px solid var(--line); padding:6px 0 }
 #choices label { display:flex; align-items:flex-start; gap:10px; padding:9px 4px; cursor:pointer; font-size:14px }
 #choices input { margin-top:1px }
+#home-info { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 18px }
+#up-next,#shortcuts { grid-column:1/-1 }
 #shortcuts { display:flex; flex-wrap:wrap; gap:10px; margin-top:18px }
 #shortcuts button {
   border-radius:24px; padding:7px 15px; background:#fffefa;
   border:1px solid var(--line); font-weight:500;
 }
 #shortcuts svg { width:17px; height:17px; color:var(--green) }
-.home-block { margin-top:31px }
-.home-block>.line { margin-bottom:7px }
-
+#shortcuts button:nth-child(2) svg { color:#946225 }
+.home-block {
+  margin-top:16px; padding:15px 20px; border-radius:20px; background:#fffefa;
+  border:1px solid #e1e7de; align-self:start; min-width:0;
+}
+.home-block h2 { display:flex; align-items:center; gap:9px; font-size:18px }
+.home-block h2 svg { color:var(--green); width:19px; height:19px }
+.home-block .text { font-size:13px }
+.home-block .empty { margin:7px 0 3px; flex-direction:column; text-align:center; min-height:128px; gap:10px; background:var(--paper) }
+.home-block .empty svg { width:25px; height:25px }
+.home-block .thread { gap:10px }
+.home-block .thread>svg { margin-right:0 }
+.home-block .thread>svg:first-child { width:32px; height:32px; padding:7px }
+.home-block .todo { gap:11px }
 /* Tasks, memory and recent threads */
 .todo,.memo,.thread,.empty {
   display:flex; align-items:center; gap:14px; width:100%; min-height:64px;
@@ -206,15 +226,25 @@ body[data-view=chat] #content {
 #thread-select { width:100%; margin-top:17px; text-overflow:ellipsis }
 #turns { display:grid; grid-template-columns:minmax(0,1fr); gap:22px; padding:24px 0; scroll-margin-bottom:250px }
 .turn { max-width:94%; padding:0 4px }
-.turn.me { justify-self:end; max-width:86%; background:#e3eee5; border-radius:18px 18px 3px 18px; padding:12px 17px }
-.turn small { color:var(--green); font-weight:600 }
+.turn.me { justify-self:end; max-width:86%; background:#dff1e8; border-radius:18px 18px 3px 18px; padding:12px 17px }
+.turn small { color:var(--green); font-weight:650 }
+.turn.reply { padding:13px 19px 7px; background:white; border:1px solid var(--line); border-radius:4px 20px 20px; justify-self:start }
+.turn.reply small { display:flex; align-items:center; gap:7px }
+.turn.reply small::before {
+  content:""; display:block; width:24px; height:24px; border-radius:8px;
+  background:var(--pine) url(/icon-192.png) center/cover;
+}
+.turn.reply .row { border-top:1px solid #e9eee8; margin-top:12px; padding-top:4px }
+.turn.reply button { font-size:13px }
+#memory-list { display:grid; gap:12px }
+#memory-list .memo { border:1px solid var(--line); background:white; border-radius:16px; padding:18px }
 .turn p { margin-top:4px; font-size:16px; line-height:1.7 }
 .turn .row { flex-wrap:wrap; gap:0 15px; margin-top:4px }
 body[data-view=chat] #compose { position:sticky; bottom:calc(var(--nav) + 12px); box-shadow:0 7px 0 10px var(--paper),0 -6px 12px 4px var(--paper) }
 body[data-view=chat] #composer { min-height:52px; height:56px }
 
 /* Pairing, review and settings */
-#gate { min-height:100vh; min-height:100dvh; display:grid; place-items:center; padding:24px 14px; background:linear-gradient(160deg,#eaf1e7,transparent 58%) }
+#gate { min-height:100vh; min-height:100dvh; display:grid; place-items:center; padding:24px 14px; background:radial-gradient(ellipse at 75% 20%,#fff2cb,transparent 47%),linear-gradient(160deg,#d9f1e6,transparent 70%) }
 #loading { color:var(--pine); font-weight:700; font-size:21px }
 #pair-form,dialog {
   width:min(100%,450px); background:white; color:var(--ink);
@@ -293,33 +323,41 @@ dialog #toast {
   .space { margin-left:auto; margin-right:9px; font-size:12px }
   #content { padding-bottom:calc(var(--nav) + 26px) }
   #worker { font-size:16px }
-  #welcome { min-height:137px }
-  .intro { padding-bottom:22px }
+  #welcome { min-height:166px }
+  .intro { padding-bottom:36px }
   .solid,.light,.round,.text,.actions button,#shortcuts button { min-height:44px }
   .round { width:44px }
-  .home-block { margin-top:24px }
+  .home-block { margin-top:16px; padding:12px 16px }
+}
+@media (max-width:670px), (min-width:801px) and (max-width:959px) {
+  #home-info { display:block }
+  .home-block .empty { min-height:85px }
 }
 @media (max-width:560px) {
   h1 { font-size:26px }
   h2 { font-size:18px }
   .space { display:none }
   header .row { gap:0; margin-right:-8px }
-  #welcome { min-height:132px }
-  .intro { width:58% }
-  #greeting { margin:7px 0; font-size:clamp(26px,7vw,32px) }
+  #welcome { min-height:155px; border-radius:21px 21px 0 0 }
+  .intro { width:57%; padding:16px 0 32px 17px }
+  #greeting { margin:7px 0; font-size:clamp(25px,6.35vw,32px) }
+  #summary { max-width:42vw; text-wrap:pretty }
   #date,#summary { font-size:13px }
-  .landscape { width:60%; right:2%; bottom:-5px }
+  #summary { line-height:1.55 }
+  .landscape { width:92%; bottom:0; right:-6%; mask-image:linear-gradient(to right,transparent 33%,black 51%) }
   #compose { padding:14px 12px 11px; border-radius:17px }
-  #composer { font-size:16px; min-height:74px }
+  #composer { font-size:16px; min-height:65px }
   #compose .line { margin-top:8px; gap:5px }
   #compose .row { gap:6px; flex-wrap:nowrap }
-  #worker { max-width:48%; padding:6px 4px; min-height:42px }
-  #include-memory { padding:0 4px; min-width:0; gap:4px; font-size:13px }
+  #worker { min-width:0; max-width:34%; padding:6px 4px; min-height:42px }
+  #include-memory { padding:0 3px; min-width:0; gap:4px; font-size:13px }
+  #continue-work { min-width:40px; padding:0 8px; gap:4px; font-size:13px }
+  #continue-work svg { width:17px }
+  .turn.reply { padding:12px 13px 6px; max-width:100% }
+  .turn.reply .row { gap:0 11px }
   #memory-count { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
   #send { padding:0 12px; gap:3px; font-size:14px }
-  #shortcuts { gap:7px; margin-top:12px }
-  #shortcuts button { padding:6px 11px; font-size:13px; gap:5px }
-  .home-block { margin-top:19px }
+  .home-block { margin-top:13px }
   .home-block>.line { margin-bottom:3px }
   .todo,.memo,.thread { gap:11px; padding-inline:1px }
   .todo .round,.memo .round { margin-right:-7px }
@@ -335,31 +373,33 @@ dialog #toast {
   .actions button { flex:1 }
   #draft-due { min-height:48px; appearance:none }
 }
+@media (max-width:459px) {
+  #include-memory { width:40px; flex:none }
+  #memory-count:not([data-selected]) { display:none }
+  #memory-count[data-selected] { display:block; width:6px; height:6px; background:var(--green); border-radius:50%; color:transparent }
+}
 @media (max-width:410px) {
   #send { width:44px; padding:0 }
   #send span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
-  #shortcuts button { padding-inline:9px }
 }
-@media (max-width:505px) {
-  :lang(en) #shortcuts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) }
-  :lang(en) #shortcuts button {
-    padding:9px 5px; border-radius:13px; flex-direction:column;
-    justify-content:flex-start; text-wrap:balance;
-  }
+@media (max-width:600px) {
+  #shortcuts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin-top:12px }
+  #shortcuts button { min-height:68px; border-radius:15px; flex-direction:column; padding:7px 3px; gap:4px; font-size:13px }
+  #shortcuts svg { width:21px; height:21px }
 }
 @media (max-width:385px) {
   #shortcuts { gap:5px }
-  #shortcuts button { padding-inline:7px; font-size:12px; gap:4px }
+  #shortcuts button { padding-inline:1px; font-size:12px; gap:4px }
 }
 @media (max-width:359px) {
   :root { --gutter:12px }
   #pair-code { letter-spacing:.1em; font-size:21px }
   #pair-form { padding:16px }
-  #shortcuts button { padding-inline:5px; gap:3px }
+  #shortcuts button { padding-inline:1px; gap:3px; font-size:11px }
   #shortcuts svg { width:15px; height:15px }
-  .intro { width:64% }
-  .landscape { width:56% }
-  #greeting { font-size:24px }
+  .intro { width:60%; padding-left:13px }
+  .landscape { width:94% }
+  #greeting { font-size:22px }
 }
 @media (max-height:480px) {
   body[data-view=chat] #compose { position:relative; bottom:auto }

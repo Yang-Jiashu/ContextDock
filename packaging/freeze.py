@@ -30,6 +30,7 @@ def build() -> Path:
                 "--onefile",
                 "--noupx",
                 "--noconfirm",
+                *(["--icon", str(ROOT / "packaging/dori.ico")] if system == "windows" else []),
                 "--name",
                 name,
                 "--distpath",

@@ -63,8 +63,12 @@ function replaceDraft(text,link=null){
   if(text.length>$("composer").maxLength){
     toast(tr("内容太长，请复制你需要的部分。","Too long. Copy only the part you need."));return;
   }
-  if($("composer").value.trim()&&!confirm(tr("用新内容替换当前草稿？","Replace your draft?")))return;
+  const newDraft=draftKey(view,current)==="new"?
+    $("composer").value||linkedStep||selected.size:drafts.has("new");
+  if(newDraft&&!confirm(tr("替换「新对话」中未发送的草稿和附件？","Replace the unsent draft and attachments in New chat?")))return;
+  if($("review").open){$("review").close();pending=null;}
   closeSheet();show("chat",null);
+  selected.clear();$("choices").hidden=true;setupComposer();
   linkedStep=link;
   $("composer").value=text;
   renderLinkedStep();
@@ -378,8 +382,6 @@ function renderGoals(){
       text.append(el("small","",goal.title+" · "+goal.done+"/"+goal.total),el("div","",next.title));
       go.append(text,el("small","",run?statusName(run):tr("下一步","Up next")),icon("next"));home.append(go);
     }
-  }else{
-    home.append(button("text goal-start",tr("把想法拆成可执行的步骤","Turn an idea into steps"),()=>show("goals"),"goals"));
   }
   renderLinkedStep();
 }

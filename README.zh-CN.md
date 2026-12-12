@@ -1,5 +1,5 @@
 <p align="center">
-  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v1.0.0</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
+  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v1.1.0</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
 </p>
 
 <p align="center">
@@ -12,6 +12,8 @@
 **ContextDock 是一款运行在你电脑上的开源个人助理。** 在同一段对话里切换 Codex、Claude 和本机 Ollama，出门后用手机继续。每次发送前，你都能看到接收方、最近几轮对话和选中的记忆。
 
 写代码时，多个 Agent 还可以通过 [MCP 共享项目记录](#让多个-agent-接手同一个项目)，查到上次改了哪些文件、跑了哪些测试、还有什么没做。
+
+**认识[小渡 Dori](docs/brand/README.md)**，翅膀像信封的翠鸟。网页版点「[接着做](docs/showcase/continuity-zh.png)」，就能把目标进度和上次答复整理进草稿。保存偏好时还可保留[原始问答](docs/showcase/source-zh.png)，以后能查到这条建议是怎么来的。
 
 ## 下载
 
@@ -28,7 +30,7 @@
 
 **不用模型也能试。** 打开[桌面窗口](docs/desktop.zh-CN.md)，保留「只在本机」，先不选模型。点「启动并打开助理」，在浏览器输入「明天下午三点提醒我取快递」。核对时间并保存，再打开「待办」查看。
 
-想让模型回答，可以在电脑上安装并登录 Codex CLI、Claude Code，或准备一个 [Ollama 本地模型](docs/ollama.zh-CN.md)。停止当前服务，在桌面窗口勾选想用的模型，重新启动。云端调用可能产生费用。
+想让模型回答，可以在电脑上安装并登录 Codex CLI、Claude Code，或准备一个 [Ollama 本地模型](docs/ollama.zh-CN.md)。停止当前服务，在桌面窗口点「选择模型」，勾选想用的模型，重新启动。云端调用可能产生费用。
 
 ## 让两个助手一起检查清单
 
@@ -84,11 +86,11 @@ contextdock doctor
 
 [个人助理指南](docs/personal.zh-CN.md) · [设计依据与已有项目接入](docs/personal-agent.zh-CN.md) · [更新记录](CHANGELOG.md) · [参与开发](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.0.0
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.0.0/ContextDock-1.0.0-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.0.0/ContextDock-1.0.0-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.0.0/ContextDock-1.0.0-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.0.0/ContextDock-1.0.0-linux-x86_64.tar.gz
-[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.0.0/ContextDock-1.0.0-Starter.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.0.0/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.0.0/ContextDock-1.0.0.zip
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.1.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.0/ContextDock-1.1.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.0/ContextDock-1.1.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.0/ContextDock-1.1.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.0/ContextDock-1.1.0-linux-x86_64.tar.gz
+[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.0/ContextDock-1.1.0-Starter.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.0/ContextDock-1.1.0.zip

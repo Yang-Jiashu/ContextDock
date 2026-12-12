@@ -29,6 +29,7 @@ _DATA = {
         conversations._SCHEMA,
         "CREATE INDEX turns_by_thread ON conversation_turns(thread_id,task_id)",
     ),
+    "personal_memory_sources": (personal._SOURCES,),
     "personal_step_runs": (
         conversations._RUN_SCHEMA,
         "CREATE INDEX step_tasks ON personal_step_runs(item_id,task_id)",
@@ -79,6 +80,15 @@ def _identity(db, restoring):
     ):
         if tables & required and not required <= tables:
             raise ValueError("Incomplete personal data.")
+    if "personal_memory_sources" in tables and (
+        not {"personal_memories", "conversation_turns"} <= tables
+        or db.execute(
+            "SELECT 1 FROM personal_memory_sources s LEFT JOIN ("
+            + personal._REPLY
+            + ") r ON s.source_task_id=r.task_id WHERE r.task_id IS NULL LIMIT 1"
+        ).fetchone()
+    ):
+        raise ValueError("Invalid memory source in personal database.")
     if restoring and db.execute("SELECT 1 FROM dispatches LIMIT 1").fetchone():
         raise ValueError("Unexpected active dispatches in backup.")
     if (

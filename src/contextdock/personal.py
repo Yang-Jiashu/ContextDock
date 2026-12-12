@@ -19,6 +19,19 @@ CREATE TABLE IF NOT EXISTS personal_memory_requests (
     memory_id INTEGER REFERENCES personal_memories(id) ON DELETE SET NULL
 )
 """
+# Link to a completed assistant turn without copying a question or answer into memory.
+_SOURCES = """
+CREATE TABLE IF NOT EXISTS personal_memory_sources (
+    memory_id INTEGER PRIMARY KEY REFERENCES personal_memories(id) ON DELETE CASCADE,
+    source_task_id INTEGER NOT NULL REFERENCES conversation_turns(task_id)
+)
+"""
+_REPLY = """
+SELECT c.task_id,c.text,t.summary AS answer,COALESCE(t.owner,t.to_agent) AS agent
+FROM conversation_turns c JOIN tasks t ON t.id=c.task_id
+WHERE t.created_by='phone' AND t.status='done' AND t.summary IS NOT NULL
+"""
+_NO_SOURCE = "Original conversation unavailable"
 _CREDENTIAL = re.compile(
     r"(?<![a-zA-Z0-9_])(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-)[a-zA-Z0-9_-]{20,}|"
     r"(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{35}|"
@@ -34,37 +47,99 @@ def _checked(text, field, limit):
     return value
 
 
+def _exists(db, table):
+    return (
+        db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
+        is not None
+    )
+
+
 def memories(store: Store) -> list[dict]:
     with store._transaction() as db:
-        if not db.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='personal_memories'"
-        ).fetchone():
+        if not _exists(db, "personal_memories"):
             return []
         rows = db.execute("SELECT id,body,created_at FROM personal_memories ORDER BY id DESC")
-        return [dict(row) for row in rows]
+        items = [dict(row) for row in rows]
+        if _exists(db, "personal_memory_sources"):
+            sources = dict(
+                db.execute("SELECT memory_id,source_task_id FROM personal_memory_sources")
+            )
+            for item in items:
+                if item["id"] in sources:
+                    item["source_task_id"] = sources[item["id"]]
+        return items
 
 
-def remember(store: Store, *, body: str, request_id: str) -> dict:
+def memory_source(store: Store, *, memory_id: int) -> dict:
+    """Resolve a saved link even outside the list of recent conversations."""
+    if type(memory_id) is not int or not 1 <= memory_id < 2**63:
+        raise ValueError("Invalid memory ID")
+    with store._transaction() as db:
+        if _exists(db, "personal_memory_sources"):
+            row = db.execute(
+                _REPLY + " AND c.task_id=(SELECT source_task_id FROM personal_memory_sources "
+                "WHERE memory_id=?)",
+                (memory_id,),
+            ).fetchone()
+            if row:
+                return dict(row)
+    raise ValueError(_NO_SOURCE)
+
+
+def remember(
+    store: Store, *, body: str, request_id: str, source_task_id: int | None = None
+) -> dict:
     body = _checked(body, "memory", 500)
     key = hashlib.sha256(_checked(request_id, "request_id", 128).encode()).digest()
     with store._transaction(write=True) as db:
         db.execute(_MEMORY)
         db.execute(_RETRIES)
+        if source_task_id is not None:
+            if (
+                type(source_task_id) is not int
+                or not 1 <= source_task_id < 2**63
+                or not _exists(db, "conversation_turns")
+                or not db.execute(_REPLY + " AND c.task_id=?", (source_task_id,)).fetchone()
+            ):
+                raise ValueError(_NO_SOURCE)
+            db.execute(_SOURCES)
+
+        # Old workspaces have no link table. Match both the text and its source
+        # so a manual save can never inherit a link from another memory.
+        join = ""
+        source = "NULL"
+        if _exists(db, "personal_memory_sources"):
+            join = "LEFT JOIN personal_memory_sources s ON s.memory_id=m.id "
+            source = "s.source_task_id"
         old = db.execute(
-            "SELECT m.* FROM personal_memory_requests r "
-            "LEFT JOIN personal_memories m ON m.id=r.memory_id WHERE r.request_hash=?",
+            f"SELECT m.*, {source} AS source_task_id FROM personal_memory_requests r "
+            f"LEFT JOIN personal_memories m ON m.id=r.memory_id {join}WHERE r.request_hash=?",
             (key,),
         ).fetchone()
         if old is not None:
-            if old["body"] != body:
+            if old["body"] != body or old["source_task_id"] != source_task_id:
                 raise ValueError(
                     "request_id has already been used for a different or deleted memory"
                 )
             return {"id": old["id"], "created_at": old["created_at"]}
-        created = _now()
-        item = db.execute(
-            "INSERT INTO personal_memories(body,created_at) VALUES (?,?)", (body, created)
-        ).lastrowid
+
+        match = db.execute(
+            f"SELECT m.id,m.created_at FROM personal_memories m {join}"
+            f"WHERE m.body=? AND {source} IS ? ORDER BY m.id LIMIT 1",
+            (body, source_task_id),
+        ).fetchone()
+        if match:
+            item, created = match
+        else:
+            created = _now()
+            item = db.execute(
+                "INSERT INTO personal_memories(body,created_at) VALUES (?,?)", (body, created)
+            ).lastrowid
+            if source_task_id is not None:
+                db.execute(
+                    "INSERT INTO personal_memory_sources(memory_id,source_task_id) VALUES (?,?)",
+                    (item, source_task_id),
+                )
         db.execute(
             "INSERT INTO personal_memory_requests(request_hash,memory_id) VALUES (?,?)", (key, item)
         )
@@ -75,7 +150,8 @@ def forget(store: Store, *, memory_id: int) -> dict:
     if type(memory_id) is not int or not 1 <= memory_id < 2**63:
         raise ValueError("Invalid memory ID")
     with store._transaction(write=True) as db:
-        db.execute(_MEMORY)
+        if not _exists(db, "personal_memories"):
+            return {"id": memory_id, "deleted": False}
         db.execute("PRAGMA secure_delete=ON")
         deleted = db.execute("DELETE FROM personal_memories WHERE id=?", (memory_id,)).rowcount
         return {"id": memory_id, "deleted": bool(deleted)}

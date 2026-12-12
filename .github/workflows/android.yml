@@ -37,7 +37,9 @@ jobs:
         run: |
           python -m pip install .
           export JSON_JAR="$RUNNER_TEMP/json.jar"
-          curl -fsSL https://repo.maven.apache.org/maven2/org/json/json/20250517/json-20250517.jar -o "$JSON_JAR"
+          jar=org/json/json/20250517/json-20250517.jar
+          curl -fsSL --retry 3 "https://repo.maven.apache.org/maven2/$jar" -o "$JSON_JAR" ||
+            curl -fsSL --retry 2 "https://maven-central.storage-download.googleapis.com/maven2/$jar" -o "$JSON_JAR"
           echo "3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796  $JSON_JAR" | sha256sum --check
           python mobile/android/tests/check.py
       - name: Build, align and verify a single-use test signature
@@ -45,6 +47,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ContextDock-Android-Preview
-          path: mobile/android/build/ContextDock-1.0.0-android-test.apk
+          path: mobile/android/build/ContextDock-1.1.0-android-test.apk
           if-no-files-found: error
           retention-days: 7

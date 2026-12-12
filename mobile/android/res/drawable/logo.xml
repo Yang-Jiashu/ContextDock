@@ -1,7 +1,6 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
-    <path android:fillColor="#153a35" android:pathData="M0,0H64V64H0Z"/>
-    <path android:fillColor="#ffd278" android:pathData="M13,26L32,16 51,26 32,36Z"/>
-    <path android:strokeColor="#ffffff" android:strokeWidth="3.5" android:strokeLineCap="round"
-        android:pathData="M15,34L32,43 49,34M15,41L32,50 49,41"/>
-</vector>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/dori_background"/>
+    <foreground>
+        <inset android:drawable="@drawable/dori" android:inset="20%"/>
+    </foreground>
+</adaptive-icon>
