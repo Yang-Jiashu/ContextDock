@@ -1,0 +1,149 @@
+# Shared context for coding projects
+
+[中文说明](projects.zh-CN.md) · [Home](../README.md) · [Remote access and workers](remote.md)
+
+Connect your coding tools to one local project journal. Leave the next agent a short record of the decisions, changed files, checks and unfinished work. A project handoff alone does not dispatch a model.
+
+[Try the demo](#try-a-handoff) · [Connect clients](#connect-a-project) · [Hand off work](#hand-off-a-change) · [Git and dashboard](#follow-project-activity) · [Same Wi-Fi](#pair-on-the-same-wi-fi) · [Transfer notes](#move-notes-between-machines) · [14 MCP tools](#14-mcp-tools) · [Storage and trust](#storage-and-trust)
+
+## Try a handoff
+
+After installing ContextDock, run this command from any directory.
+
+```sh
+contextdock demo --board
+```
+
+Two local MCP clients run a scripted exchange in a temporary project. The client labeled `codex` opens a task for an empty-input regression test. The client labeled `claude` reads the handoff, claims the task and records a sample result. The terminal shows `done` and prints a local address. Open it to inspect the read-only dashboard. Press Ctrl+C to stop the demo and remove its temporary data.
+
+The demo uses real MCP processes without calling a model, editing your project or running the example test. To try the workflow without installing anything, open the [browser simulation](index.html) from the extracted source directory.
+
+## Connect a project
+
+![Example handoff between three agents in the local dashboard](dashboard.png)
+
+From the **root of your working project**, choose your clients. Preview the changes, apply them and verify local settings.
+
+```sh
+contextdock init codex claude cursor --instructions --dry-run
+contextdock init codex claude cursor --instructions
+contextdock doctor
+```
+
+| Client | Name for init | MCP configuration | Optional instructions |
+| --- | --- | --- | --- |
+| Codex | `codex` | `.codex/config.toml` | `AGENTS.md` |
+| Claude Code | `claude` | `.mcp.json` | `CLAUDE.md` |
+| Cursor | `cursor` | `.cursor/mcp.json` | `.cursor/rules/contextdock.mdc` |
+| VS Code editor-managed MCP | `vscode` | `.vscode/mcp.json` | `.github/copilot-instructions.md` |
+| Gemini CLI | `gemini` | `.gemini/settings.json` | `GEMINI.md` |
+| OpenCode | `opencode` | `opencode.json` | `AGENTS.md` |
+
+Restart the clients and review project trust prompts. Check `codex mcp list` in a trusted project or `claude mcp list` after approving the project server. `doctor` checks local configuration, instruction versions and database health. A client must still connect and call the tools. ContextDock never reads private chats or copies code across worktrees.
+
+- Omit `--instructions` to leave rule files alone. On upgrade, repeat the preview and initialization commands to update unmodified 0.1 and 0.2 instruction blocks. Review `preserved_instructions` for customized blocks.
+- Disabled servers stay disabled. Conflicting definitions, JSON comments, trailing commas and `opencode.jsonc` require manual review. OpenCode uses `mcp.servers` for new configs and keeps existing v1 server maps. Review machine-specific paths before committing.
+- For another MCP client, run `contextdock --agent reviewer config` to print the executable and arguments, or use `contextdock --project /path/to/project --agent reviewer serve` over stdio.
+
+## Hand off a change
+
+**Ask Codex** to “Use ContextDock to hand off the pagination change to claude. Include the branch, files, checks and remaining risk. Create a follow-up task for the missing regression test.”
+
+**Ask Claude Code** to “Read the ContextDock brief, check the current branch and claim the test task. Run the test and finish the task with the result.”
+
+You can do this from the terminal too. These commands create real journal entries in the selected project.
+
+```sh
+contextdock --agent codex handoff "Cursor pagination is ready. Check page two." --to claude --file api/search.py --file tests/test_search.py --task "Test page two" --request-id pagination-01
+contextdock --agent claude brief --max-chars 1200
+contextdock task list --status open --to claude
+contextdock conflicts api/search.py tests/test_search.py
+```
+
+Use the returned **task ID** in place of `1`. Run the actual check before recording its result.
+
+```sh
+contextdock show task 1
+contextdock --agent claude task claim 1
+contextdock task list --owner claude
+contextdock --agent claude task finish 1 "Page two has no duplicate IDs."
+```
+
+- Resume with `contextdock show task 1` for the original handoff, current task state and file conflicts. Notes have their own IDs. Use `contextdock show note 1` to look one up.
+- A handoff and its optional task are saved together. `--to` indicates the intended recipient. Anyone in the project can read the message and claim an open task. For a standalone task, use `contextdock task create "Review pagination" --file api/search.py --to reviewer --request-id review-01`. Reuse an ID only to retry the same request as the same agent.
+- A claim fails if another claimed task lists the same normalized path. This check covers declared paths only. It does not lock files. Coordinate before using `task claim 1 --allow-overlap`. The owner can release unfinished work with `task release 1`. Give concurrent sessions distinct agent names.
+- Search for the example with `contextdock search "page cursor" --all-words --kind handoff --from codex --to claude --file api/search.py`. Without `--all-words`, the query is a literal substring.
+
+## Follow project activity
+
+```sh
+contextdock checkpoint --dry-run
+contextdock checkpoint
+contextdock watch --interval 5
+```
+
+Checkpoints use Git status metadata. The first clean scan sets a baseline. Later changes to the branch, commit or tracked path statuses generate progress notes. Up to 20 paths appear per note. The scan omits untracked files, submodule changes, hidden paths and some sensitive names. It stores no diffs or file contents. Editing a file that stays modified may leave the status unchanged. Review the preview before sharing branch names and paths.
+
+`watch` runs in the foreground until Ctrl+C. In another terminal, run `contextdock board` for a read-only dashboard at the printed loopback address, usually <http://127.0.0.1:8765/>. Use `--port 0` for a free port. The board loads up to 300 notes and 500 tasks. It highlights overlaps among loaded tasks. Closing it leaves the journal available.
+
+## Pair on the same Wi-Fi
+
+For a short local project session, skip Tailscale and use `phone`. For task reassignment, worker dispatch and push alerts, use [`remote`](remote.md).
+
+1. Connect both devices to the **same trusted private Wi-Fi**. The default HTTP connection sends credentials and project data in plaintext. Avoid public networks and port forwarding.
+2. On the computer, open the project directory and run `contextdock phone` for read-only access.
+3. Within five minutes, scan the terminal QR code with your phone or open the printed link. Keep both private. Each link pairs one browser once.
+
+**To edit from your phone**, stop the command with Ctrl+C, run `contextdock phone --edit` and scan the new code. Send a handoff to an agent, optionally attach a follow-up task, or claim open work. You can finish or release tasks owned by `phone`. All phone sessions use this same label, including across restarts. Only grant editing to someone you trust with those tasks.
+
+- **Session** · Access lasts 30 minutes from startup. Set `--minutes` to 5–240. Refreshing the same tab can reuse the session via `sessionStorage`. Tap **Disconnect** to revoke access or stop the command with Ctrl+C. Restart it for a new code.
+- **Connection** · If the QR code points to the wrong adapter, use `contextdock phone --host 192.168.1.15 --port 0` with the computer's actual private IPv4 address (RFC 1918). Port 0 selects a free port. Check that the network allows devices to reach each other. The regular `contextdock board` stays read-only and accessible only on the computer.
+- **HTTPS** · Add `--cert cert.pem --key key.pem` to use a certificate trusted by the phone. Its subject alternative names must include the computer's selected IP address.
+
+## Move notes between machines
+
+```sh
+contextdock export switch.contextdock.json --dry-run
+contextdock export switch.contextdock.json
+```
+
+The preview reports flagged note IDs and reasons. A normal export stops on flagged entries. To deliberately omit them, preview `contextdock export switch.contextdock.json --dry-run --skip-unsafe`, then remove `--dry-run`. Review the plaintext snapshot before transferring it. Choose a new file on a filesystem that supports hard links. Limits are 10 MiB and 10,000 notes.
+
+On the receiving machine, run these commands from the destination project.
+
+```sh
+contextdock import switch.contextdock.json --dry-run
+contextdock import switch.contextdock.json
+```
+
+Imports preserve provenance and skip duplicates. Task events arrive as historical notes. Active tasks, ownership and code stay on the original machine. Repeat the transfer for future updates.
+
+## 14 MCP tools
+
+| Tool | Purpose |
+| --- | --- |
+| `context_brief` | Read a Markdown summary, default 4,000 characters, range 500–32,000 |
+| `context_read` | Read recent activity and tasks, or pass `after` to fetch changes in order |
+| `context_get` | Look up a `record_type` (`task` or `note`) by `record_id` with its linked handoff or task and overlapping claims |
+| `context_wait` | Wait up to 30 seconds for an update after a revision |
+| `context_search` | Search with `query`, optional `kind`, `agent`, `to_agent`, `file` and `match_all` |
+| `context_write` | Record a decision, progress update, blocker, handoff or note |
+| `context_handoff` | Send `body` with optional `to_agent`, `files`, `task_title` and `request_id` |
+| `context_checkpoint` | Preview Git status with `dry_run=true` or record a change |
+| `task_create` | Open a task with `title` and optional `files`, `to_agent` and `request_id` |
+| `task_list` | Filter by `status`, `owner` or `to_agent` |
+| `task_conflicts` | Find claimed tasks sharing paths in `files` |
+| `task_claim` | Claim by `task_id`, with `allow_overlap=false` by default |
+| `task_release` | Return a task you own to the pool |
+| `task_finish` | Close your task with a result summary |
+
+The resource `contextdock://project/brief` returns a JSON snapshot. `context_read` defaults to 20 recent notes. Use `next_after` for incremental reads and continue while `has_more` is true. Start at `after=0` for full history. Search and task lists paginate using `next_before`. Page sizes are 1–50. Notes accept 4,000 characters and up to 20 project-relative file references.
+
+## Storage and trust
+
+- Run `contextdock info` to locate the SQLite journal under `~/.contextdock/`. Git subdirectories and linked worktrees share the main checkout identity. Independent clones normally have separate journals. Without Git, select the same directory for each client.
+- For separate storage, set `CONTEXTDOCK_HOME` or use `--home /absolute/path` before the command during setup and later use. Export before moving a checkout. Stop clients before backing up the database.
+- Use a trusted local account. Labels do not authenticate participants. Storage and exports are plaintext. Local processes can reach a running dashboard. Keep secrets out of notes and check shared claims before acting. Pattern checks can miss sensitive content. Client reads may reach a model provider.
+- To disconnect an MCP client, remove its `contextdock` entry and any marked instruction block. Uninstalling the package leaves the database in place.
+
+See [CONTRIBUTING.md](../CONTRIBUTING.md) for tests and the optional real Codex check. Project code uses the [Apache License 2.0](../LICENSE). Dependencies have their own licenses.
