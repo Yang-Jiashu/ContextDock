@@ -36,7 +36,7 @@ import org.json.JSONObject;
 
 /** Single-device, one-session client. All networking is off the Android main thread. */
 public final class MainActivity extends Activity {
-    private int ink, muted, amber, fog, line;
+    private int ink, brand, paper, muted, amber, fog, line, sage, alert;
     static volatile Client active;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -45,12 +45,13 @@ public final class MainActivity extends Activity {
     private TextView status;
     private JSONObject snapshot;
     private long thread;
+    private boolean historyExpanded;
     private int page, shownPage = -1;
     private long shownThread;
     private LocalDate shownDate;
     private boolean busy;
     private AlertDialog popup;
-    private final String[] pages = {"待办", "对话", "预约", "记忆", "目标"};
+    private final String[] pages = {"今天", "对话", "预约", "记忆", "目标"};
     private final int[] pageIcons = {R.drawable.todos, R.drawable.chat, R.drawable.clock,
         R.drawable.memory, R.drawable.goal};
     private String sharedDraft;
@@ -88,7 +89,7 @@ public final class MainActivity extends Activity {
     }
     private LinearLayout card(LinearLayout parent) {
         LinearLayout l = box(false);
-        l.setBackground(outlined(Color.WHITE, 14, line));
+        l.setBackground(outlined(paper, 14, line));
         l.setPadding(dp(16),dp(10),dp(16),dp(12));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1,-2);
         params.setMargins(0,dp(9),0,dp(4));
@@ -146,13 +147,14 @@ public final class MainActivity extends Activity {
         b.setAllCaps(false);
         b.setText(value);
         b.setTextSize(15);
-        b.setTextColor(color == ink ? Color.WHITE : ink);
+        b.setTextColor(color == amber ? brand : color == ink ? paper : ink);
         if (color == amber) b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setMinWidth(dp(48));
         b.setMinimumWidth(dp(48));
         b.setMinHeight(dp(48));
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(color == ink ? 0x33ffffff : 0x18141519),
-            color == fog ? outlined(Color.WHITE,10,line) : fill(color,10),null));
+        int ripple=color==amber?brand:color==ink?paper:ink;
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf((ripple & 0xffffff) | 0x20000000),
+            color == fog ? outlined(paper,10,line) : fill(color,10),null));
         b.setPadding(dp(8),dp(8),dp(8),dp(8));
         pressFeedback(b);
         b.setOnClickListener(v -> { if (!busy) action.run(); });
@@ -163,7 +165,7 @@ public final class MainActivity extends Activity {
         button.setContentDescription(label);
         button.setTooltipText(label);
         button.setImageResource(icon);
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),fill(ink,12),null));
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),fill(brand,12),null));
         pressFeedback(button);
         button.setOnClickListener(v -> { if (!busy) action.run(); });
         tools.addView(button, dp(48), dp(48));
@@ -178,7 +180,7 @@ public final class MainActivity extends Activity {
         input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(max)});
         StateListDrawable surface = new StateListDrawable();
-        surface.addState(new int[]{android.R.attr.state_focused},outlined(Color.WHITE,10,ink));
+        surface.addState(new int[]{android.R.attr.state_focused},outlined(paper,10,ink));
         surface.addState(new int[]{},outlined(fog,10,line));
         input.setBackground(surface);
         input.setPadding(dp(12),dp(10),dp(12),dp(10));
@@ -200,14 +202,18 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle bundle) {
         super.onCreate(bundle);
-        ink = getColor(R.color.ink);
+        brand = getColor(R.color.ink);
+        ink = getColor(R.color.text);
+        paper = getColor(R.color.paper);
+        sage = getColor(R.color.sage);
+        alert = getColor(R.color.alert);
         muted = getColor(R.color.muted);
         amber = getColor(R.color.amber);
         fog = getColor(R.color.fog);
         line = getColor(R.color.line);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         LinearLayout root = box(false);
-        root.setBackgroundColor(ink);
+        root.setBackgroundColor(brand);
         if (Build.VERSION.SDK_INT >= 35) {
             root.setOnApplyWindowInsetsListener((v,insets) -> {
                 android.graphics.Insets edges = insets.getInsets(
@@ -225,14 +231,14 @@ public final class MainActivity extends Activity {
         avatar.setClipToOutline(true);
         avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         header.addView(avatar,dp(40),dp(40));
-        LinearLayout brand = box(false);
-        brand.setPadding(dp(10),0,0,0);
-        text(brand,"小渡 Dori",19,Color.WHITE).setPadding(0,0,0,0);
-        text(brand,"ContextDock",13,Color.WHITE).setPadding(0,0,0,0);
-        header.addView(brand,weight());
+        LinearLayout wordmark = box(false);
+        wordmark.setPadding(dp(10),0,0,0);
+        text(wordmark,"小渡 Dori",19,Color.WHITE).setPadding(0,0,0,0);
+        text(wordmark,"ContextDock",13,Color.WHITE).setPadding(0,0,0,0);
+        header.addView(wordmark,weight());
         tools = box(true);
         header.addView(tools);
-        status = text(root,"",13,line);
+        status = text(root,"",13,0xffd7d9d5);
         status.setPadding(dp(16),0,dp(12),dp(12));
         scroll = new ScrollView(this);
         scroll.setBackgroundColor(fog);
@@ -242,7 +248,7 @@ public final class MainActivity extends Activity {
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         tabs = box(true);
         tabs.setPadding(dp(8),dp(6),dp(8),dp(6));
-        tabs.setBackgroundColor(Color.WHITE);
+        tabs.setBackgroundColor(paper);
         tabs.setElevation(dp(1));
         root.addView(tabs);
         setContentView(root);
@@ -476,7 +482,7 @@ public final class MainActivity extends Activity {
 
     private void showStatus() {
         status.setText((snapshot.optBoolean("isolated") ? "个人空间" : snapshot.optString("project"))
-            + "  ·  " + snapshot.optJSONArray("workers").length() + " 个执行器在线  ·  "
+            + "  ·  " + snapshot.optJSONArray("workers").length() + " 个助手在线  ·  "
             + (AlertService.running ? "已开启提醒" : "同步正常"));
     }
 
@@ -484,6 +490,7 @@ public final class MainActivity extends Activity {
         if (snapshot == null || active == null) return;
         showStatus();
         boolean changed=shownPage!=page || shownThread!=thread;
+        if (changed) historyExpanded=false;
         shownPage=page;
         shownThread=thread;
         shownDate=LocalDate.now();
@@ -492,15 +499,15 @@ public final class MainActivity extends Activity {
             if (i==4 && snapshot.optJSONArray("goals")==null) continue;
             int target = i;
             boolean selected = page == i;
-            Button tab = btn(pages[i],selected ? amber : Color.WHITE,() -> {
+            Button tab = btn(pages[i],selected ? amber : paper,() -> {
                 page = target; thread = 0; scroll.scrollTo(0,0); draw();
             });
             tab.setSelected(selected);
             tab.setTextSize(13);
-            tab.setTextColor(selected ? ink : muted);
+            tab.setTextColor(selected ? brand : muted);
             tab.setPadding(dp(2),dp(6),dp(2),dp(6));
             tab.setCompoundDrawablesWithIntrinsicBounds(0,pageIcons[i],0,0);
-            tab.setCompoundDrawableTintList(ColorStateList.valueOf(selected ? ink : muted));
+            tab.setCompoundDrawableTintList(ColorStateList.valueOf(selected ? brand : muted));
             tab.setCompoundDrawablePadding(dp(3));
             tabs.addView(tab,weight());
         }
@@ -524,10 +531,26 @@ public final class MainActivity extends Activity {
         JSONArray todos = snapshot.getJSONArray("todos");
         int open = 0;
         for (int i=0; i<todos.length(); i++) if (!todos.getJSONObject(i).getBoolean("done")) open++;
-        text(panel,LocalDate.now().format(DateTimeFormatter.ofPattern("M月d日"))+"  ·  你的安排",24,ink);
+        text(panel,LocalDate.now().format(DateTimeFormatter.ofPattern("M月d日"))+"  ·  今天",24,ink);
         text(panel,open+" 项待完成  ·  "+scheduledCount()+" 项预约待执行",14,muted);
+        JSONArray threads=snapshot.getJSONArray("threads");
+        if (threads.length()>0) {
+            JSONObject recent=threads.getJSONObject(0);
+            for (int i=0;i<threads.length();i++) {
+                JSONObject item=threads.getJSONObject(i);
+                if (AgentChoice.activity(item.getJSONArray("turns"))==AgentChoice.Activity.INTERRUPTED) {
+                    recent=item;break;
+                }
+            }
+            conversationRow(recent);
+            panel.addView(new Space(this),1,dp(8));
+        }
+        if (snapshot.getJSONArray("workers").length()>0) {
+            panel.addView(btn("＋ 新对话",amber,() -> compose("",false)));
+            panel.addView(new Space(this),1,dp(8));
+        }
         LinearLayout choices = box(true);
-        choices.addView(btn("＋ 添加待办",amber,() -> create(false,"",null)),weight());
+        choices.addView(btn("＋ 添加待办",fog,() -> create(false,"",null)),weight());
         choices.addView(new Space(this),dp(10),1);
         choices.addView(btn("导入 .ics",fog,this::pickEvent));
         panel.addView(choices);
@@ -555,7 +578,7 @@ public final class MainActivity extends Activity {
                 actions.addView(new Space(this),dp(6),1);
                 actions.addView(btn("加到日历",fog,() -> share(title,due)),weight());
             }
-            actions.addView(btn("删除",Color.WHITE,() -> {
+            actions.addView(btn("删除",paper,() -> {
                 LinearLayout msg = cardContainer();
                 text(msg,title,17,ink);
                 text(msg,"删除后将停止提醒。系统日历中的副本需要单独删除。",14,muted);
@@ -668,7 +691,7 @@ public final class MainActivity extends Activity {
                 time.setText(localTime(at));
             }));
             form.addView(time);
-            form.addView(btn("清除时间",Color.WHITE,() -> {due[0]=null;time.setText(label);}));
+            form.addView(btn("清除时间",paper,() -> {due[0]=null;time.setText(label);}));
         }
         text(form,"仅保存到电脑。所有配对设备都可查看，请勿填写密钥。",14,muted);
         AlertDialog dialog = dialog(memory?"新增记忆":"添加待办",form,"保存");
@@ -794,11 +817,11 @@ public final class MainActivity extends Activity {
                         compose("请协助完成以下步骤，给出可核对的结果。\n目标："+title+"\n步骤："+name,false,step);
                     }),weight());
                 }
-                if (last!=null) actions.addView(btn(pending?"处理中…":"查看记录",Color.WHITE,
+                if (last!=null) actions.addView(btn(pending?"处理中…":"查看记录",paper,
                     () -> history(step)),weight());
                 row.addView(actions);
             }
-            row.addView(btn("归档目标",Color.WHITE,() -> {
+            row.addView(btn("归档目标",paper,() -> {
                 LinearLayout prompt=cardContainer();
                 text(prompt,title,17,ink);
                 text(prompt,"归档后目标将被隐藏，待办和提醒仍保留。关联的未发送预约将无法执行。",14,muted);
@@ -921,62 +944,133 @@ public final class MainActivity extends Activity {
             } else if ("dispatched".equals(state)) {
                 long id=plan.getLong("thread_id");
                 row.addView(btn("查看对话",fog,() -> {
-                    page=1; thread=id; scroll.scrollTo(0,0); draw();
+                    openThread(id);
                 }));
             }
         }
     }
 
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        if (page==1 && thread!=0 && active!=null) openThread(0);
+        else super.onBackPressed();
+    }
+
+    private void openThread(long id) {
+        page=1;
+        thread=id;
+        scroll.scrollTo(0,0);
+        draw();
+    }
+
+    private void conversationRow(JSONObject item) throws Exception {
+        JSONArray turns=item.getJSONArray("turns");
+        if (turns.length()==0) return;
+        JSONObject last=turns.getJSONObject(turns.length()-1);
+        long id=item.getLong("id");
+        String title=item.getString("title");
+        String state=last.getString("agent")+"  ·  "+AgentChoice.progress(last);
+        if (!last.isNull("answer")) state+="  ·  #"+last.getLong("task_id");
+        String snippet=last.isNull("answer")?(turns.length()>1?last.getString("text"):""):last.getString("answer");
+        AgentChoice.Activity group=AgentChoice.activity(turns);
+        int color=group==AgentChoice.Activity.READY?sage:group==AgentChoice.Activity.WAITING?muted:alert;
+        LinearLayout row=card(panel);
+        row.setBackground(new RippleDrawable(ColorStateList.valueOf((ink&0xffffff)|0x18000000),
+            outlined(paper,14,line),null));
+        LinearLayout head=box(true);
+        TextView status=text(head,state,14,color);
+        status.setTypeface(Typeface.DEFAULT_BOLD);
+        status.setLayoutParams(weight());
+        text(head,"›",19,muted).setPadding(dp(10),0,0,0);
+        row.addView(head);
+        TextView question=text(row,title,17,ink);
+        question.setTypeface(Typeface.DEFAULT_BOLD);
+        question.setPadding(0,0,0,dp(4));
+        question.setMaxLines(2);
+        question.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        if (!snippet.isEmpty()) {
+            TextView summary=text(row,snippet,15,muted);
+            summary.setMaxLines(2);
+            summary.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            summary.setPadding(0,0,0,dp(4));
+        }
+        row.setFocusable(true);
+        row.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        row.setContentDescription("打开对话，"+title+"，"+state);
+        row.setOnClickListener(v -> { if (!busy) openThread(id); });
+    }
+
+    private void turnCard(JSONObject turn) throws Exception {
+        LinearLayout row=card(panel);
+        text(row,turn.getString("text"),16,ink).setTypeface(Typeface.DEFAULT_BOLD);
+        String answer=turn.isNull("answer")?null:turn.getString("answer");
+        String status=turn.getString("agent")+"  ·  "+AgentChoice.progress(turn)+"  ·  #"+turn.getLong("task_id");
+        text(row,status,14,answer==null?muted:sage);
+        if (answer!=null) {
+            text(row,answer,17,ink).setTextIsSelectable(true);
+            row.addView(btn("分享答复",paper,() -> share(answer,null)));
+        }
+    }
+
     private void chats() throws Exception {
         JSONArray all=snapshot.getJSONArray("threads");
-        JSONArray workers=snapshot.getJSONArray("workers");
-        text(panel,thread==0?"最近对话":"对话详情",24,ink);
-        if (thread!=0) panel.addView(btn("← 返回列表",fog,() -> {thread=0;draw();}));
-        if (workers.length()==0) {
-            text(panel,"暂时没有在线执行器。在电脑上用 --worker 启动内置执行器，或用 --adapter 连接自己的程序。",15,muted);
+        boolean online=snapshot.getJSONArray("workers").length()>0;
+        if (thread==0) {
+            text(panel,"对话",24,ink);
+            if (online) panel.addView(btn("＋ 新对话",amber,() -> compose("",false)));
+            else text(panel,"还没有助手在线。请在电脑上启动助手，连接后就能发消息。",15,muted);
+            if (all.length()==0 && online) text(panel,"从一个问题开始。还可以请不同的助手接着做。",15,muted);
+            for (AgentChoice.Activity group : AgentChoice.Activity.values()) {
+                ArrayList<JSONObject> matches=new ArrayList<>();
+                for (int i=0;i<all.length();i++) {
+                    JSONObject item=all.getJSONObject(i);
+                    if (AgentChoice.activity(item.getJSONArray("turns"))==group) matches.add(item);
+                }
+                if (matches.isEmpty()) continue;
+                TextView header=text(panel,group.title+"  ·  "+matches.size(),15,muted);
+                header.setPadding(dp(2),dp(20),0,0);
+                if (Build.VERSION.SDK_INT>=28) header.setAccessibilityHeading(true);
+                for (JSONObject item:matches) conversationRow(item);
+            }
+            return;
         }
         JSONObject current=null;
         for (int i=0;i<all.length();i++) {
             JSONObject item=all.getJSONObject(i);
-            long id=item.getLong("id");
-            if (id==thread) current=item;
+            if (item.getLong("id")==thread) current=item;
         }
-        if (thread!=0 && current==null) {thread=0;draw();return;}
-        if (workers.length()>0) {
-            if (thread!=0) panel.addView(new Space(this),1,dp(8));
-            if (current!=null && AgentChoice.pending(current.getJSONArray("turns"))) {
-                text(panel,"等上一条答复返回后，就可以继续提问。",15,muted);
-            } else {
-                panel.addView(btn(thread==0?"＋ 新对话":"继续提问",amber,() -> compose("",false)));
-            }
+        if (current==null) {openThread(0);return;}
+        panel.addView(btn("← 所有对话",paper,() -> openThread(0)));
+        JSONArray turns=current.getJSONArray("turns");
+        int count=turns.length();
+        if (count==0) return;
+        if (count>1) {
+            panel.addView(new Space(this),1,dp(8));
+            panel.addView(btn(historyExpanded?"收起更早的对话":"更早的对话（"+(count-1)+"）",fog,() -> {
+                historyExpanded=!historyExpanded;
+                draw();
+            }));
+            if (historyExpanded) for (int i=0;i<count-1;i++) turnCard(turns.getJSONObject(i));
         }
-        if (current!=null) {
-            JSONArray turns=current.getJSONArray("turns");
-            for(int i=0;i<turns.length();i++) {
-                JSONObject turn=turns.getJSONObject(i);
-                LinearLayout row=card(panel);
-                text(row,"我  ·  #"+turn.getLong("task_id"),13,muted);
-                text(row,turn.getString("text"),16,ink);
-                text(row,turn.getString("agent"),14,ink);
-                String status=turn.getString("status");
-                String pending=status.equals("claimed")?"正在处理…":status.equals("open")?"等待接单…":"请求已停止或过期。";
-                String answer=turn.isNull("answer") ? null : turn.getString("answer");
-                text(row,answer==null?pending:answer,17,ink);
-                if (answer!=null) row.addView(btn("分享答复",fog,() -> share(answer,null)));
-            }
+        JSONObject last=turns.getJSONObject(count-1);
+        turnCard(last);
+        AgentChoice.Activity activity=AgentChoice.activity(turns);
+        if (activity==AgentChoice.Activity.WAITING) {
+            text(panel,"收到答复后可以继续提问。",15,muted);
+            return;
+        }
+        if (!online) {
+            text(panel,"请在电脑上启动助手，连接后可以继续提问。",15,muted);
+            return;
+        }
+        panel.addView(new Space(this),1,dp(6));
+        String previousAgent=last.getString("agent");
+        if (activity==AgentChoice.Activity.INTERRUPTED) {
+            String original=last.getString("text");
+            text(panel,"请先核对电脑上的执行记录，再选择是否重试。",15,alert);
+            panel.addView(btn("用原问题重新起草",amber,() -> compose(original,false,null,previousAgent)));
         } else {
-            if (all.length()==0) text(panel,"还没有对话。",15,muted);
-            for (int i=0;i<all.length();i++) {
-                JSONObject item=all.getJSONObject(i);
-                long id=item.getLong("id");
-                LinearLayout row=card(panel);
-                row.addView(btn(item.getString("title")+"  →",Color.WHITE,() -> {
-                    thread=id;scroll.scrollTo(0,0);draw();
-                }));
-                JSONArray turns=item.getJSONArray("turns");
-                JSONObject last=turns.getJSONObject(turns.length()-1);
-                text(row,last.getString("agent")+"  ·  "+turns.length()+" 轮",13,muted);
-            }
+            panel.addView(btn("继续提问",amber,() -> compose("",false,null,previousAgent)));
         }
     }
 
@@ -992,18 +1086,29 @@ public final class MainActivity extends Activity {
     }
 
     private void compose(String draft, boolean scheduled, JSONObject step) {
+        compose(draft,scheduled,step,null);
+    }
+
+    private void compose(String draft, boolean scheduled, JSONObject step, String previousAgent) {
         JSONArray workers=snapshot.optJSONArray("workers");
         JSONArray memories=snapshot.optJSONArray("memories");
         LinearLayout form=cardContainer();
         EditText text=field(form,"想让我帮你做什么？",2000);
         text.setText(draft);
         ArrayList<String> names=new ArrayList<>();
+        int preferred=-1;
         for(int i=0;i<workers.length();i++) {
             JSONObject w=workers.optJSONObject(i);
+            if (w.optString("name").equals(previousAgent)) preferred=i;
             names.add(AgentChoice.label(w.optString("name"),w.optString("engine"),null));
         }
+        if (previousAgent!=null && preferred<0)
+            text(form,"上一位助手已离线，请核对这次交给谁。",14,alert);
         Spinner selector=new Spinner(this);
+        selector.setPrompt("选择助手");
         selector.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,names));
+        if (preferred>=0) selector.setSelection(preferred);
+        selector.setMinimumHeight(dp(48));
         form.addView(selector);
         CheckBox delayed=new CheckBox(this);
         delayed.setText("定时发送");
@@ -1025,13 +1130,34 @@ public final class MainActivity extends Activity {
         form.addView(timing);
         delayed.setOnCheckedChangeListener((box,on) -> timing.setVisibility(on?View.VISIBLE:View.GONE));
         ArrayList<CheckBox> boxes=new ArrayList<>();
-        if(memories.length()>0) text(form,"仅本次附上已选记忆",14,muted);
-        for(int i=0;i<memories.length();i++){
-            CheckBox box=new CheckBox(this);
-            box.setText(memories.optJSONObject(i).optString("body"));
-            box.setTextColor(ink);
-            form.addView(box);
-            boxes.add(box);
+        if (memories.length()>0) {
+            LinearLayout list=box(false);
+            list.setVisibility(View.GONE);
+            Button include=btn("附上记忆（0）",fog,() -> {});
+            include.setOnClickListener(view -> {
+                boolean open=list.getVisibility()!=View.VISIBLE;
+                list.setVisibility(open?View.VISIBLE:View.GONE);
+                include.setText((open?"收起记忆":"附上记忆")+"（"+selectedIds(boxes,memories).size()+"）");
+            });
+            form.addView(include);
+            form.addView(list);
+            for (int i=0;i<memories.length();i++) {
+                CheckBox box=new CheckBox(this);
+                box.setText(memories.optJSONObject(i).optString("body"));
+                box.setTextColor(ink);
+                box.setMinHeight(dp(48));
+                box.setOnCheckedChangeListener((view,on) -> {
+                    int count=selectedIds(boxes,memories).size();
+                    if (count>20) {
+                        view.setChecked(false);
+                        notice("一次最多选 20 条记忆。");
+                        count=20;
+                    }
+                    include.setText("收起记忆（"+count+"）");
+                });
+                list.addView(box);
+                boxes.add(box);
+            }
         }
         AlertDialog dialog=dialog(thread==0?"新对话":"继续提问",form,"预览");
         dialog.getButton(-1).setOnClickListener(v -> {
@@ -1119,7 +1245,7 @@ public final class MainActivity extends Activity {
         popup.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(muted);
         if (confirm != null) {
             Button primary = popup.getButton(AlertDialog.BUTTON_POSITIVE);
-            primary.setTextColor(ink);
+            primary.setTextColor(brand);
             primary.setTypeface(Typeface.DEFAULT_BOLD);
             pressFeedback(primary);
             primary.setMinHeight(dp(48));

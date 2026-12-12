@@ -366,20 +366,21 @@ private struct WorkspacePage: ViewModifier {
 private struct Workspace: View {
     @EnvironmentObject private var dock: Companion
     @State private var area: Area = .today
-    @State private var threadID: Int?
+    @State private var chatPath: [ChatRoute] = []
 
     var body: some View {
         Group {
             if let state = dock.state {
                 TabView(selection: $area) {
-                    Today(state: state, area: $area, threadID: $threadID)
+                    Today(state: state, area: $area, chatPath: $chatPath)
                         .tabItem { Label("今天", systemImage: "sun.max") }
                         .tag(Area.today)
-                    Chats(state: state, threadID: $threadID, area: $area)
+                    Chats(state: state, chatPath: $chatPath, area: $area)
                         .tabItem { Label("对话", systemImage: "bubble.left.and.bubble.right") }
+                        .badge(state.threads.filter { $0.activity == .interrupted }.count)
                         .tag(Area.chats)
                     if state.plans != nil {
-                        Plans(state: state, area: $area, threadID: $threadID)
+                        Plans(state: state, area: $area, chatPath: $chatPath)
                             .tabItem { Label("预约", systemImage: "calendar.badge.clock") }
                             .badge(state.scheduled.filter(\.waiting).count)
                             .tag(Area.plans)

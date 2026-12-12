@@ -79,7 +79,8 @@ struct AgentLabel {
 
     func display(_ name: String, model: String? = nil) -> String {
         let detail = model == name || model == "" ? nil : model
-        return [name, title, detail].compactMap { $0 }.joined(separator: " · ")
+        let type = name.caseInsensitiveCompare(title) == .orderedSame ? nil : title
+        return [name, type, detail].compactMap { $0 }.joined(separator: " · ")
     }
 }
 
@@ -196,11 +197,31 @@ struct Conversation: Decodable, Identifiable {
     let id: Int
     let title: String
     let turns: [Turn]
+
+    enum Activity: String, CaseIterable {
+        case interrupted = "需要检查"
+        case waiting = "等待答复"
+        case ready = "可以继续"
+    }
+
+    var activity: Activity {
+        if turns.contains(where: \.pending) { return .waiting }
+        return turns.last?.answer == nil ? .interrupted : .ready
+    }
+
     struct Turn: Decodable, Identifiable {
         let taskId: Int
         let text, agent, status: String
         let answer: String?
         var id: Int { taskId }
+        var progress: String {
+            switch status {
+            case "claimed": return "处理中"
+            case "open": return "等待接手"
+            case "expired": return "已过期"
+            default: return answer == nil ? "未收到答复" : "已回复"
+            }
+        }
         var pending: Bool { status == "open" || status == "claimed" }
     }
 }

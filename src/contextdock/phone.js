@@ -1,8 +1,8 @@
 // Mobile controls are separate from the lists replaced by the board's polling loop.
 Object.assign(messages,{
-  phoneEdit:["Connected · Can edit","手机已连接 · 可编辑"],
-  phoneRead:["Connected · Read only","手机已连接 · 只读"],
-  phoneUntil:["Expires ","到期时间 "],
+  phoneEdit:["Can edit","可编辑"],
+  phoneRead:["Read only","只读"],
+  phoneUntil:["Expires ","到期 "],
   phoneCancel:["Cancel","取消"],
   phoneRequired:["Enter a message before submitting.","请填写内容。"],
   phoneDisconnect:["Disconnect","断开"],
@@ -32,7 +32,10 @@ Object.assign(messages,{
 let phoneNoticeTimer;
 function renderPhoneTools() {
   const panel=$("mobile-tools");
+  $("phone-handoff")?.remove();
+  $("copy").classList.toggle("primary",!phone.edit);
   if (!phone.connected) {
+    $("task-shortcuts").replaceChildren();
     clearTimeout(phoneNoticeTimer);
     $("phone-dialog")?.close();
     $("phone-dialog")?.remove();
@@ -46,16 +49,19 @@ function renderPhoneTools() {
   time.title=expiry.toLocaleString(locale());
   info.append(el("strong","",t(phone.edit?"phoneEdit":"phoneRead")),time);
   mode.append(info);
-  const disconnect=makeButton(t("phoneDisconnect"),"link",()=>openPhoneDialog("disconnect"));
+  const disconnect=makeButton("","icon",()=>openPhoneDialog("disconnect"));
+  disconnect.setAttribute("aria-label",t("phoneDisconnect"));
+  disconnect.title=t("phoneDisconnect");
+  disconnect.append(icon("off"));
   disconnect.id="phone-disconnect";
-  const strip=el("div","panel row split");
+  const strip=el("div","row");
   strip.id="phone-strip";
   strip.append(mode,disconnect);
   if (phone.edit) {
     const handoff=makeButton(t("phoneHandoff"),"primary",()=>openPhoneDialog("handoff"));
     handoff.id="phone-handoff";
-    handoff.append(icon("arrow"));
-    strip.append(handoff);
+    handoff.prepend(icon("send"));
+    $("board-actions").append(handoff);
   }
   const feedback=$("phone-feedback") || el("div");
   feedback.id="phone-feedback";

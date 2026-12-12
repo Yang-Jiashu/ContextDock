@@ -9,6 +9,7 @@ Object.assign(messages,{
   remoteIOS:["On iOS 16.4 or newer, open this page in Safari, tap Share → Add to Home Screen, then open the icon before pairing.","使用 iOS 16.4 或更高版本。先在 Safari 轻点「分享」→「添加到主屏幕」，从图标打开后再配对。"],
   remoteAndroid:["Open this page in Chrome. After pairing, enable alerts and allow notifications.","用 Chrome 打开这个页面。配对后开启提醒，允许浏览器发送通知。"],
   remoteAlerts:["Task completion alerts","任务完成提醒"],
+  remoteShortAlerts:["Alerts","提醒"],
   remoteEnable:["Enable","开启"],
   remoteDisable:["Turn off","关闭"],
   remoteTest:["Test","测试"],
@@ -159,7 +160,8 @@ function pushControls() {
   const toggle=$("push-toggle"), test=$("push-test"), status=$("push-status");
   if (!toggle || !phone.connected) return;
   const issue=pushCapability();
-  toggle.textContent=t(remotePush.busy?"phonePending":phone.subscribed?"remoteDisable":"remoteEnable");
+  toggle.title=t(remotePush.busy?"phonePending":phone.subscribed?"remoteDisable":"remoteEnable");
+  toggle.setAttribute("aria-busy",String(!!remotePush.busy));
   toggle.setAttribute("aria-label",t("remoteAlerts"));
   toggle.setAttribute("aria-pressed",String(phone.subscribed));
   toggle.disabled=!!remotePush.busy || (!phone.subscribed && !!issue);
@@ -278,20 +280,34 @@ function remoteAgentCard(agent) {
   filter.setAttribute("aria-label",t("remoteFilter")+" "+name);
   const title=el("span","row");
   title.append(el("bdi","",name));
-  if (agent.worker) title.append(el("small","pill done",t("remoteWorker")));
-  const metrics=el("small");
-  metrics.textContent=["open","claimed","done"].map(key=>t(key)+" "+agent[key]).join(" · ");
+  if (agent.worker) {
+    const live=el("small","online",t("remoteWorker"));
+    live.title=t("remoteWorker");
+    live.setAttribute("aria-label",t("remoteWorker"));
+    title.append(live);
+    filter.setAttribute("aria-label",filter.getAttribute("aria-label")+" · "+t("remoteWorker"));
+  }
+  const metrics=el("small","row agent-counts");
+  for (const key of ["open","claimed","done"]) {
+    const count=el("span","row",agent[key]);
+    count.title=t(key)+" "+agent[key];
+    count.dataset.status=key;
+    count.prepend(icon(key),el("span","metric-label",t(key)));
+    metrics.append(count);
+  }
+  filter.setAttribute("aria-label",filter.getAttribute("aria-label")+" · "+Array.from(metrics.children,n=>n.title).join(" · "));
   if (agent.last_at) filter.title=timestamp(agent.last_at).title;
   filter.append(title,metrics);
   card.append(filter);
   if (phone.edit) {
-    const send=makeButton(t("handoff"),"agent-send",()=>{
+    const send=makeButton("","agent-send",()=>{
       openPhoneDialog("handoff");
       if ($("phone-to")) $("phone-to").value=name;
     });
     send.dataset.sendAgent=name;
     send.setAttribute("aria-label",t("remoteSend")+" "+name);
-    send.append(icon("arrow"));
+    send.title=t("remoteSend")+" "+name;
+    send.append(icon("send"),el("span","",t("handoff")));
     card.append(send);
   }
   return card;
@@ -311,8 +327,8 @@ function renderRemoteUI() {
     const status=el("p","small");
     status.id="push-status";
     status.setAttribute("role","status");
-    line.append(heading,test,toggle);
-    const alerts=el("div","panel remote-alerts");
+    line.append(icon("bell"),heading,test,toggle);
+    const alerts=el("div","remote-alerts");
     alerts.append(line,status);
     const agents=el("div");
     agents.id="remote-agents";
@@ -321,7 +337,7 @@ function renderRemoteUI() {
     $("clear").addEventListener("click",markRemoteAgent);
     if (!pushCapability()) preparePush();
   }
-  $("push-title").textContent=t("remoteAlerts");
+  $("push-title").replaceChildren(el("span","full-alert",t("remoteAlerts")),el("span","short-alert",t("remoteShortAlerts")));
   pushControls();
   const agents=$("remote-agents");
   const list=agentList();

@@ -15,6 +15,8 @@ const DockGraph=(()=>{
     done:["已完成","Done"]
   };
   const describe=n=>tr(...types[n.kind])+" #"+n.id.split(":")[1];
+  const glyph={goal:"goals",todo:"todos",turn:"chat",thread:"list",memory:"memory"};
+  const help=()=>tr("点选节点查看记录，拖动调整位置","Select a node to inspect it. Drag to arrange.");
   function setup(){
     if(!scene){
       scene=graphScene(select);
@@ -36,6 +38,11 @@ const DockGraph=(()=>{
       "zoom-in":tr("放大","Zoom in"),"zoom-out":tr("缩小","Zoom out"),preview:tr("编辑引用","Edit excerpts")
     }))label($("map-"+id),value);
     $("map-query").placeholder=$("map-query").title;
+    $("map-reset").replaceChildren(icon("resume"),el("span","",tr("最近","Recent")));
+    $("map-selected").setAttribute("aria-live","polite");
+    $("map-empty").setAttribute("role","status");
+    $("map-trail").setAttribute("aria-live","polite");
+    $("map-detail").setAttribute("aria-live","polite");
     $("map-close").onclick=close;
     $("context-map").oncancel=e=>{e.preventDefault();close();};
     $("map-form").onsubmit=e=>{e.preventDefault();load($("map-query").value.trim());};
@@ -48,7 +55,8 @@ const DockGraph=(()=>{
       message("");render();
     };
     $("map-pick").onclick=()=>toggle(session.nodes.get(session.id));
-    $("map-suggest").textContent=tr("推荐相关记录","Suggest records");
+    $("map-suggest").replaceChildren(icon("magic"),el("span","",tr("选入相关记录","Add related")));
+    label($("map-suggest"),tr("选入相关记录，含当前记录最多 5 条","Add related records, up to five including this one"));
     $("map-suggest").onclick=()=>{
       const s=session;
       const add=GraphPack.suggest(s.data,s.id,s.query);
@@ -56,12 +64,12 @@ const DockGraph=(()=>{
       message("");selection();draw();
     };
     $("map-review").onclick=()=>review(false);
-    $("map-back").textContent=tr("返回图谱","Back");
-    $("map-back").onclick=()=>{session.review=null;editor(false);};
+    $("map-back").textContent=tr("返回图谱","Back to graph");
+    $("map-back").onclick=()=>{session.review=null;editor(false);$("map-review").focus({preventScroll:true});};
     $("map-preview").oninput=budget;
-    $("map-append").textContent=tr("追加到草稿","Add to draft");
+    $("map-append").replaceChildren(el("span","",tr("加入草稿","Add to draft")),icon("next"));
     $("map-append").onclick=()=>review(true);
-    $("map-help").textContent=tr("拖动排布 · 缩放查看 · 箭头表示记录方向","Drag to arrange · Zoom to explore · Arrows show recorded direction");
+    $("map-help").textContent=help();
     $("map-key").replaceChildren(...Object.entries(types).map(([k,v])=>el("span","map-"+k,tr(...v))));
   }
   function message(value){$("map-error").textContent=value;}
@@ -75,6 +83,8 @@ const DockGraph=(()=>{
     const dialog=$("context-map");
     session=null;scene?.clear();
     $("map-body").removeAttribute("aria-busy");
+    $("map-body").classList.remove("map-blank");
+    $("map-help").textContent=help();
     $("map-results").hidden=true;
     if(dialog.open)dialog.close();
     if(dialog.contains($("toast")))document.body.append($("toast"));
@@ -87,6 +97,14 @@ const DockGraph=(()=>{
     $("map-body").inert=value;
     for(const id of ["search","list","reset","append","back","preview"])$("map-"+id).disabled=value;
     if(!value)budget();
+  }
+  function empty(query){
+    const title=query?tr("没有匹配的记录","No matching records"):tr("从一条记忆开始","Start with a memory");
+    const hint=query?tr("换个关键词，或返回最近记录。","Try another search or return to recent records."):
+      tr("保存一条偏好。下次提问时选中它，就能在这里看到它和答复的关联。","Save a preference. Include it in a question to see how it connects to the reply.");
+    const action=query?button("light",tr("最近记录","Recent records"),()=>load(""),"resume"):
+      button("solid",tr("新建记忆","New memory"),()=>{close();draft("memory","");},"plus");
+    $("map-empty").replaceChildren(icon(query?"find":"graph"),el("strong","",title),el("p","",hint),action);
   }
   async function load(query,focus="",center=false){
     const s=session;
@@ -103,9 +121,10 @@ const DockGraph=(()=>{
       const data=await mutate("graph",{query,focus});
       if(session!==s)return;
       s.data=data;s.id=data.focus;s.nodes=new Map(data.nodes.map(n=>[n.id,n]));
+      $("map-body").classList.remove("map-blank");
       s.ids=windowIds(s.id);
-      $("map-empty").textContent=s.id?"":query?tr("没有匹配的记录","No matching records"):
-        tr("先创建目标、保存记忆或发起对话。","Create a goal, save a memory or start a chat.");
+      if(s.id)$("map-empty").replaceChildren();
+      else empty(query);
     }catch(e){
       if(session!==s)return;
       s.id="";s.data={nodes:[],edges:[],matches:[]};s.nodes=new Map();
@@ -191,34 +210,46 @@ const DockGraph=(()=>{
   }
   function link(n,caption){
     const b=button("map-link","",()=>select(n.id));
-    const text=el("span");
-    text.append(el("small","map-"+n.kind,caption),el("span","",n.text));
-    b.append(text,icon("next"));
+    const text=el("span","map-link-copy"),pic=el("span","map-symbol map-"+n.kind);
+    pic.append(icon(n.done?"send":glyph[n.kind]));
+    text.append(el("span","",n.text),el("small","",caption));
+    b.append(pic,text,icon("next"));
     return b;
   }
   function trail(s){
     const pane=$("map-trail");
     pane.replaceChildren();
+    $("map-path").setAttribute("aria-pressed",String(!!s.start));
+    $("map-help").textContent=s.start?tr("点选终点，查看它与起点的关系","Select an endpoint to trace its links."):help();
     if(!s.start)return;
     if(s.start===s.id){
-      pane.append(el("p","",tr("再选一条记录，查找双向最短路径。","Pick another record to find the shortest path in either direction.")));
+      pane.append(el("strong","",tr("起点 · ","From ")+describe(s.nodes.get(s.start))),
+        el("p","",tr("点选另一个节点，查看两条记录之间的最短路径。","Pick a second node to see the shortest path between them.")));
       return;
     }
     if(!s.path.length){
       pane.append(el("p","",tr("本批记录中未找到路径。","No path in these records.")));return;
     }
-    pane.append(el("strong","",tr("路径 · "+(s.path.length-1)+" 步","Path · "+(s.path.length-1)+" hops")));
+    const hops=s.path.length-1;
+    pane.append(el("strong","",tr("最短路径 · "+hops+" 步","Shortest path · "+hops+(hops===1?" hop":" hops"))));
     for(let i=1;i<s.path.length;i++){
       const a=s.path[i-1],b=s.path[i];
       const e=s.data.edges.find(e=>(e.source===a&&e.target===b)||(e.source===b&&e.target===a));
-      pane.append(el("div","",describe(s.nodes.get(a))+(a===e.source?" → ":" ← ")+describe(s.nodes.get(b))+" · "+tr(...names[e.kind])));
+      const step=el("div","");
+      step.append(el("span","",describe(s.nodes.get(a))+(a===e.source?" → ":" ← ")+describe(s.nodes.get(b))),
+        el("small","",tr(...names[e.kind])));
+      pane.append(step);
     }
     const ids=new Set([...s.picks.keys(),...s.path]);
-    if(ids.size<=6&&ids.size>s.picks.size)pane.append(button("text",tr("选择整条路径","Select path"),()=>{
+    if(ids.size>6){
+      pane.append(el("p","",tr("一次最多选 6 条，可逐条加入。","Select up to six records individually.")));
+    }else if(ids.size===s.picks.size){
+      pane.firstElementChild.append(el("span","",tr("已全部选入","All selected")));
+    }else pane.append(button("text",tr("选入整条路径","Add entire path"),()=>{
       if(new Set([...s.picks.keys(),...ids]).size>6)return;
       for(const id of ids)if(!s.picks.has(id))s.picks.set(id,s.nodes.get(id));
       selection();draw();
-    }));
+    },"plus"));
   }
   function render(){
     const s=session,n=s.nodes.get(s.id);
@@ -234,7 +265,7 @@ const DockGraph=(()=>{
     pane.replaceChildren(info,el("p","map-text",n.text));
     if(n.due_at)pane.append(el("small","",when(n.due_at)));
     if(n.answer)pane.append(el("p","map-answer",n.answer));
-    $("map-path").replaceChildren(icon("route"),el("span","",s.start?tr("退出路径","End path"):tr("找路径","Find path")));
+    $("map-path").replaceChildren(icon(s.start?"close":"route"),el("span","",s.start?tr("退出路径","End path"):tr("找路径","Find path")));
     const rows=[];
     for(const e of s.data.edges){
       if(e.source!==s.id&&e.target!==s.id)continue;
@@ -243,6 +274,7 @@ const DockGraph=(()=>{
       rows.push(link(other,(out?"→ ":"← ")+tr(...names[e.kind])+" · "+describe(other)));
     }
     $("map-links").replaceChildren(el("h3","",tr("直接关联","Direct links")+" · "+rows.length),...rows);
+    if(!rows.length)$("map-links").append(el("p","fine",tr("当前图谱没有显示与它直接关联的记录。","No direct links in this view.")));
   }
   function toggle(n){
     const s=session;
@@ -251,18 +283,21 @@ const DockGraph=(()=>{
   }
   function selection(){
     const s=session,count=s.picks.size,chosen=s.picks.has(s.id);
+    $("map-body").classList.toggle("map-blank",!s.id&&!count);
     trail(s);
-    $("map-pick").replaceChildren(icon(chosen?"send":"plus"),el("span","",chosen?tr("已选","Selected"):tr("选择","Select")));
+    $("map-pick").replaceChildren(icon(chosen?"send":"plus"),el("span","",chosen?tr("已选入","Selected"):tr("选入上下文","Select record")));
     $("map-pick").setAttribute("aria-pressed",String(chosen));
+    label($("map-pick"),chosen?tr("已选入，点击移除","Selected, press to remove"):tr("选入上下文，预览后可加入草稿","Select record to review for the draft"));
     $("map-pick").disabled=!chosen&&count>=6;
-    $("map-selected").textContent=tr("已选上下文","Selected")+" · "+count+"/6";
+    $("map-selected").replaceChildren(el("span","",tr("已选上下文","Selected context")),el("small","",count+" / 6"));
     $("map-suggest").disabled=!s.id||count>=6;
-    const chips=[...s.picks.values()].map(n=>{
-      const b=button("map-chip map-"+n.kind,describe(n),()=>toggle(n),"close");
+    const chips=[...s.picks.values()].map((n,index)=>{
+      const b=button("map-chip map-"+n.kind,describe(n),()=>toggle(n));
+      b.prepend(el("small","",index+1));b.append(icon("close"));
       label(b,tr("移除 ","Remove ")+describe(n)+" · "+n.text);return b;
     });
     $("map-picks").replaceChildren(...chips);
-    $("map-review").replaceChildren(el("span","",tr("预览引用","Review excerpts")),icon("next"));
+    $("map-review").replaceChildren(el("span","",tr("预览后加入草稿","Review and add to draft")),icon("next"));
     $("map-review").disabled=!count;
   }
   function editor(visible){
@@ -275,7 +310,7 @@ const DockGraph=(()=>{
   function budget(){
     const r=session?.review,value=$("map-preview").value;
     $("map-append").disabled=!r||r.overflow||!value.trim()||value.length>r.limit;
-    $("map-budget").textContent=r?value.length+" / "+r.limit+" · "+tr("草稿上限 2,000 字符","Draft limit 2,000 characters"):"";
+    $("map-budget").textContent=r?value.length+" / "+r.limit+tr(" 字符"," characters"):"";
   }
   function original(s){
     if(draftKey(view,current)!==s.key)throw Error(tr("草稿已切换，请重新打开图谱。","Draft switched. Reopen the graph."));
@@ -305,13 +340,18 @@ const DockGraph=(()=>{
       const limit=Math.max(0,2000-prefix.length);
       const result=GraphPack.build(data,ids,zh(),limit);
       s.review={edges,before,limit,overflow:result.overflow};
-      $("map-review-title").textContent=s.key===null||s.key==="today"?tr("追加到今天的草稿","Add to Today’s draft"):tr("追加到当前对话草稿","Add to this chat’s draft");
+      $("map-review-title").textContent=tr("预览引用","Review excerpts");
+      const note=s.key===null||s.key==="today"?
+        tr("编辑后可加入「今天」的草稿，发送前仍需你确认。","Edit before adding to Today’s draft. You’ll confirm separately before sending."):
+        tr("编辑后可加入当前对话的草稿，发送前仍需你确认。","Edit before adding to this chat’s draft. You’ll confirm separately before sending.");
       $("map-notice").textContent=(result.truncated?tr("长记录已节选。","Long records were shortened. "):"")+
-        tr("可编辑下方引用。这里只追加文字，不会发送。发送前仍可核对历史消息和附带记忆。","Edit the excerpts below. This only appends text. Review chat history and attached memories before sending.");
+        note;
       $("map-preview").maxLength=limit;
       $("map-preview").value=result.text;
       $("map-preview").readOnly=result.overflow;
       editor(true);
+      $("map-review-title").tabIndex=-1;
+      $("map-review-title").focus({preventScroll:true});
       if(result.overflow)message(tr("草稿空间不足，请减少引用或缩短原草稿。","Not enough space. Choose fewer records or shorten the draft."));
     }catch(e){if(session===s)message(errorText(e));}
     finally{if(session===s)loading(s,false);}

@@ -14,6 +14,8 @@
 <script defer src="/continuity.js"></script><script defer src="/memory-source.js"></script>
 <link rel="stylesheet" href="/graph.css">
 <script defer src="/graph-pack.js"></script><script defer src="/graph-view.js"></script><script defer src="/graph.js"></script>
+<link rel="stylesheet" href="/connect-guide.css"><script defer src="/connect-guide.js"></script>
+<script defer src="/activity.js"></script>
 <link rel="stylesheet" href="/dock.css"><script defer src="/dock.js"></script>
 <script defer src="/personal-push.js"></script><script defer src="/personal.js"></script>
 </head>
@@ -46,6 +48,12 @@
 <symbol id="i-stack" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7Zm-10 10 10 5 10-5M2 17l10 5 10-5"/></symbol>
 <symbol id="i-magic" viewBox="0 0 24 24"><path d="M10 4q1 9 8 9-7 1-8 9-1-8-8-9 7 0 8-9Zm9-3v7m-3-3.5h6"/></symbol>
 <symbol id="i-adapter" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-2-14-4 18"/></symbol>
+<symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></symbol>
+<symbol id="i-bolt" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-13h-7z"/></symbol>
+<symbol id="i-branch" viewBox="0 0 24 24"><path d="M4 12h4c6 0 4-7 10-7h2M4 12h4c6 0 4 7 10 7h2M17 2l3 3-3 3m0 8 3 3-3 3"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24"><path d="M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6M10 15l.6-3.8L19 2.8a2 2 0 0 1 2.8 2.8L13.4 14Z"/></symbol>
+<symbol id="i-board" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 8v8m4-8v4m4-4v6"/></symbol>
+<symbol id="i-diag" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
 </defs></svg>
 <div id="gate">
   <form id="pair-form" hidden>
@@ -63,21 +71,39 @@
 <div id="app" hidden>
   <aside>
     <strong class="brand"><img src="/icon-192.png" alt="">ContextDock</strong>
+    <button id="start-chat"><svg><use href="#i-edit"/></svg><span data-t="new"></span></button>
     <nav id="nav"></nav>
     <section class="recents"><h3 data-t="recent"></h3><div id="recent"></div></section>
-    <div class="sidebar-bottom"><a href="/board"><svg><use href="#i-next"/></svg><span data-t="board"></span></a></div>
+    <div class="sidebar-bottom"><a href="/board"><svg><use href="#i-board"/></svg><span data-t="board"></span><svg><use href="#i-diag"/></svg></a></div>
   </aside>
   <main>
     <header class="line">
       <strong class="compact-brand"><img src="/icon-192.png" alt="">ContextDock</strong>
-      <div class="space"><span class="dot"></span><span id="space-name"></span></div>
-      <div class="row"><button id="graph-open" class="round"><svg><use href="#i-graph"/></svg><span></span></button><button id="find" class="round"><svg><use href="#i-find"/></svg></button><button id="bell" class="round"><svg><use href="#i-bell"/></svg></button><button id="settings" class="round"><svg><use href="#i-settings"/></svg></button></div>
+      <div class="space"><span id="space-name"></span><span class="presence"><span class="dot"></span><span id="connected"></span></span></div>
+      <div class="row"><button id="graph-open" class="round"><svg><use href="#i-graph"/></svg><span></span></button><button id="find" class="round"><svg><use href="#i-find"/></svg><span data-t="search"></span><kbd>⌘ K</kbd></button><button id="bell" class="round"><svg><use href="#i-bell"/></svg></button><button id="settings" class="round"><svg><use href="#i-settings"/></svg></button></div>
     </header>
     <p id="offline" role="alert" hidden data-t="offline"></p>
     <div id="content">
       <section id="today" hidden>
         <div id="welcome">
-          <div class="intro"><p id="date"></p><h1 id="greeting"></h1><p id="summary"></p></div>
+          <div class="intro"><p id="date"></p><h1 id="greeting"></h1><button id="summary" class="text"></button></div>
+        </div>
+      </section>
+      <section id="goals" hidden>
+        <div class="line"><h1 data-t="goals"></h1><button id="new-goal" class="solid"><svg><use href="#i-plus"/></svg><span data-t="newGoal"></span></button></div>
+        <p id="goal-note" class="sub"></p>
+        <div class="row goal-tools"><button id="make-plan" class="light" data-t="makePlan"></button><button id="import-goal" class="light" data-t="importGoal"></button></div>
+        <div id="goal-list"></div>
+      </section>
+      <section id="chat" hidden>
+        <div class="line"><h1 data-t="chat"></h1><button id="new" class="light"><svg><use href="#i-plus"/></svg><span data-t="new"></span></button></div>
+        <select id="thread-select"></select>
+        <div id="turns" aria-live="polite"></div>
+      </section>
+      <section id="compose">
+        <div id="linked-step" hidden></div><textarea id="composer" maxlength="2000" rows="3"></textarea>
+        <div id="choices" hidden></div>
+        <div class="line" id="toolbar">
           <div id="landing">
             <div id="runway">
               <div id="agent-dock" role="group"></div>
@@ -98,34 +124,24 @@
               </div>
             </div>
           </div>
-        </div>
-      </section>
-      <section id="goals" hidden>
-        <div class="line"><h1 data-t="goals"></h1><button id="new-goal" class="solid"><svg><use href="#i-plus"/></svg><span data-t="newGoal"></span></button></div>
-        <p id="goal-note" class="sub"></p>
-        <div class="row goal-tools"><button id="make-plan" class="light" data-t="makePlan"></button><button id="import-goal" class="light" data-t="importGoal"></button></div>
-        <div id="goal-list"></div>
-      </section>
-      <section id="chat" hidden>
-        <div class="line"><h1 data-t="chat"></h1><button id="new" class="light"><svg><use href="#i-plus"/></svg><span data-t="new"></span></button></div>
-        <select id="thread-select"></select>
-        <div id="turns" aria-live="polite"></div>
-      </section>
-      <section id="compose">
-        <div id="linked-step" hidden></div><textarea id="composer" maxlength="2000" rows="3"></textarea>
-        <div id="choices" hidden></div>
-        <div class="line">
-          <div class="row"><button id="capture" class="round"><svg><use href="#i-clip"/></svg></button><select id="worker"></select><button id="continue-work" class="text"><svg><use href="#i-resume"/></svg><span data-t="resume"></span></button><button id="include-memory" class="text"><svg><use href="#i-memory"/></svg><span id="memory-count"></span></button></div>
+          <button id="connect-agent" hidden><svg><use href="#i-plus"/></svg><span data-t="connectAgent"></span></button>
+          <select id="worker"></select>
+          <div class="row" id="tools"><button id="capture" class="round"><svg><use href="#i-clip"/></svg></button><button id="continue-work" class="text"><svg><use href="#i-resume"/></svg><span data-t="resume"></span></button><button id="include-memory" class="text"><svg><use href="#i-memory"/></svg><span id="memory-count"></span></button></div>
           <button id="send" class="solid"><span data-t="send"></span><svg><use href="#i-arrow"/></svg></button>
         </div>
       </section>
       <div id="home-info" hidden>
-        <div id="shortcuts"></div><div id="up-next"></div>
-        <section class="home-block"><div class="line"><h2><svg><use href="#i-todos"/></svg><span data-t="yourDay"></span></h2><button class="text" id="all-todos"><span data-t="all"></span><svg><use href="#i-next"/></svg></button></div>
-          <button id="plan-summary" class="text" hidden></button><div id="today-list"></div>
-        </section>
-        <section class="home-block"><div class="line"><h2><svg><use href="#i-chat"/></svg><span data-t="recent"></span></h2><button id="all-chats" class="text"><span data-t="chat"></span><svg><use href="#i-next"/></svg></button></div>
+        <div id="shortcuts"></div>
+        <section class="home-block" id="activity">
+          <div class="line"><h2 data-t="activity"></h2><button class="text" id="all-chats"><span data-t="allChats"></span><svg><use href="#i-next"/></svg></button></div>
+          <div id="status-filters" role="group"></div>
           <div id="latest"></div>
+          <button class="text" id="more-threads" hidden></button>
+        </section>
+        <section class="home-block" id="agenda">
+          <div class="line"><h2 data-t="yourDay"></h2><button class="text" id="all-todos"><span data-t="all"></span><svg><use href="#i-next"/></svg></button></div>
+          <button id="plan-summary" class="text" hidden></button>
+          <div id="up-next"></div><div id="today-list"></div>
         </section>
       </div>
       <section id="todos" hidden>

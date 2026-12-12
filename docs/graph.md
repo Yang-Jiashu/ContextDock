@@ -34,8 +34,8 @@ To create these links yourself, choose **Remember** on a reply, keep **Link orig
 ## Bring selected context into a draft
 
 1. Start a question such as “What am I missing if it rains?” in **Today** or the chat you want to continue. Open **Graph** there. Opening Graph from a page without a message box targets the **Today** draft.
-2. Choose **Select** on individual records or use **Suggest records**. Each suggestion adds up to **five** records, including the focus. It favors unfinished steps, completed replies and linked memories within three links. **Select path** is available when the entire path fits the **six-record** selection limit. Finding a path alone adds nothing. Remove any unwanted entries under **Selected**.
-3. Choose **Review excerpts**. The app checks the selected sources on the computer and loads the direct links between them. Check the source IDs, questions, completed replies and any truncation markers. Edit the text to remove irrelevant or sensitive details.
+2. Choose **Select record** on individual records or use **Add related**. Each suggestion adds up to **five** records, including the focus. It favors unfinished steps, completed replies and linked memories within three links. **Add entire path** is available when the entire path fits the **six-record** selection limit. Finding a path alone adds nothing. Remove any unwanted entries under **Selected**.
+3. Choose **Review and add to draft**. The app checks the selected sources on the computer and loads the direct links between them. Check the source IDs, questions, completed replies and any truncation markers. Edit the text to remove irrelevant or sensitive details.
 4. Choose **Add to draft**. The app checks the sources and links again, then adds your excerpts to the end of the draft. If a source or link changed, reopen Graph and select again. If your draft changed, review the excerpts again.
 5. Check the combined draft. To call a model, use the normal **Review** action (↑ on a small screen), check the recipient and full outgoing content, then confirm. The call may incur charges.
 

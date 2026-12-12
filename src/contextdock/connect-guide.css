@@ -1,0 +1,64 @@
+#connect-guide {
+  color:#22221f; background:#fffefa; border-color:#e7e5dc;
+  box-shadow:0 18px 70px #26231324; overflow:auto;
+}
+#connect-guide .sub { margin:6px 0 18px; color:#66665e }
+#connect-engines {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); padding:4px;
+  background:#f1f0e9; border-radius:15px; gap:2px;
+}
+#connect-engines button {
+  min-height:42px; color:#5a5950; letter-spacing:-.01em; font-size:14px;
+  border:1px solid transparent; min-width:0;
+}
+#connect-engines [aria-pressed=true] {
+  background:white; color:#22221f; font-weight:680; border-color:#e3e0d4;
+  box-shadow:0 2px 5px #30250912;
+}
+#connect-steps { padding:0; list-style:none; counter-reset:guide; margin:20px 0 }
+#connect-steps li {
+  display:grid; grid-template-columns:25px minmax(0,1fr); gap:12px; margin:13px 0;
+  font-size:14px; line-height:1.65; counter-increment:guide; text-wrap:pretty;
+}
+#connect-steps li::before {
+  content:counter(guide); border-radius:50%; height:25px; line-height:25px;
+  text-align:center; font-weight:650; font-size:13px; background:#faedc9; color:#72541c;
+}
+#connect-terminal { padding:0 14px; border:1px solid #e6e3d9; border-radius:16px }
+#connect-terminal summary {
+  display:flex; align-items:center; gap:9px; cursor:pointer; min-height:48px;
+  font-weight:600; font-size:14px; list-style:none;
+}
+#connect-terminal summary::-webkit-details-marker { display:none }
+#connect-terminal summary::after {
+  content:""; margin:0 5px 3px auto; width:7px; height:7px; border:solid currentColor;
+  border-width:0 1.5px 1.5px 0; transform:rotate(45deg); flex:none;
+}
+#connect-terminal[open] summary::after { transform:rotate(225deg); margin-block:4px 0 }
+#connect-command {
+  padding:12px 14px; border-radius:10px; margin:0 0 12px; white-space:pre-wrap;
+  color:#22221f; background:#f3f2eb; overflow-wrap:anywhere; cursor:text;
+  font:13px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;
+  -webkit-user-select:all; user-select:all;
+}
+#connect-terminal .line { flex-wrap:wrap; gap:8px }
+#connect-os { flex:1 1 165px; font-size:14px; min-height:44px; padding:6px 8px }
+#connect-copy { flex:1 1 auto; background:#22221f; color:#fffefa; min-height:44px }
+#connect-terminal .fine { display:block; margin:10px 0 14px; color:#66665e }
+#connect-info:not(:empty) { margin-top:10px; color:#395d4b; font-size:13px; font-weight:600 }
+#connect-guide .connect-scope {
+  display:flex; align-items:flex-start; gap:9px; margin-top:16px; color:#395748;
+  background:#ebf1eb; padding:12px 14px; font-size:13px; border-radius:14px;
+}
+@media(max-width:365px) {
+  #connect-engines { grid-template-columns:1fr 1fr }
+  #connect-os { flex-basis:100% }
+}
+@media(prefers-reduced-motion:no-preference) {
+  #connect-steps { animation:guide-change .2s ease-out }
+  #connect-terminal summary::after { transition:transform .16s ease-out }
+  @keyframes guide-change { from { opacity:.6; transform:translateY(4px) } to { opacity:1; transform:none } }
+}
+@media(forced-colors:active) {
+  #connect-engines [aria-pressed=true] { border-color:Highlight }
+}

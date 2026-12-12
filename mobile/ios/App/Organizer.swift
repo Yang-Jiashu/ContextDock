@@ -9,7 +9,7 @@ struct Today: View {
     @EnvironmentObject private var dock: Companion
     let state: Snapshot
     @Binding var area: Area
-    @Binding var threadID: Int?
+    @Binding var chatPath: [ChatRoute]
     @State private var panel: PersonalPanel?
     @State private var draft = ""
     @State private var schedule = false
@@ -53,6 +53,29 @@ struct Today: View {
         NavigationStack {
             List {
                 Section { summary }
+                Section {
+                    if let recent = state.threads.first(where: { $0.activity == .interrupted }) ?? state.threads.first {
+                        Button {
+                            chatPath = [.thread(recent.id)]
+                            area = .chats
+                        } label: {
+                            HStack {
+                                ConversationRow(thread: recent)
+                                Image(systemName: "chevron.right")
+                                    .font(.footnote.bold()).foregroundStyle(Color.dockSecondary)
+                            }
+                        }
+                        .accessibilityHint("打开对话")
+                    }
+                    if state.phone.edit {
+                        Button("新对话", systemImage: "square.and.pencil") {
+                            chatPath = [.new]
+                            area = .chats
+                        }
+                        .buttonStyle(DockAction())
+                    }
+                }
+                .dockRows()
                 if let goals = state.goals {
                     Section {
                         Button {
@@ -117,7 +140,7 @@ struct Today: View {
             }
             .sheet(item: $panel) { selected in
                 PersonalBrowser(searching: selected == .search) { id in
-                    threadID = id
+                    chatPath = [.thread(id)]
                     panel = nil
                     area = .chats
                 }

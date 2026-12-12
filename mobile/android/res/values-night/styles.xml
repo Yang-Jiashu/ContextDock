@@ -1,0 +1,10 @@
+<resources>
+    <color name="text">#F5F5F1</color>
+    <color name="muted">#BEC3BD</color>
+    <color name="fog">#121412</color>
+    <color name="paper">#20231F</color>
+    <color name="sage">#AED6B9</color>
+    <color name="alert">#FF9A9A</color>
+    <color name="line">#3E433D</color>
+    <style name="PlatformTheme" parent="@android:style/Theme.Material.NoActionBar"/>
+</resources>

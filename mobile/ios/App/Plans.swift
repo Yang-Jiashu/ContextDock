@@ -8,7 +8,7 @@ struct Plans: View {
     @EnvironmentObject private var dock: Companion
     let state: Snapshot
     @Binding var area: Area
-    @Binding var threadID: Int?
+    @Binding var chatPath: [ChatRoute]
     @State private var cancelling: Plan?
 
     var body: some View {
@@ -22,7 +22,10 @@ struct Plans: View {
                 if state.scheduled.isEmpty {
                     ContentUnavailableView("还没有预约", systemImage: "calendar.badge.clock",
                         description: Text("在对话中打开“定时发送”，选好时间后预览并确认。"))
-                    Button("去对话", systemImage: "bubble.left") { area = .chats }
+                    Button("新对话", systemImage: "bubble.left") {
+                        chatPath = [.new]
+                        area = .chats
+                    }
                         .buttonStyle(DockAction())
                 } else {
                     group("即将发送", state.scheduled.filter(\.waiting))
@@ -73,7 +76,7 @@ struct Plans: View {
                                 .disabled(dock.busy)
                         } else if let id = plan.threadId, state.threads.contains(where: { $0.id == id }) {
                             Button("打开会话", systemImage: "arrow.right.circle") {
-                                threadID = id
+                                chatPath = [.thread(id)]
                                 area = .chats
                             }
                             .accessibilityLabel("打开会话，\(plan.title)")

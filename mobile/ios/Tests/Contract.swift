@@ -63,6 +63,17 @@ struct Contract {
         precondition(AgentLabel(engine: "other-v2").title.contains("other-v2"))
         precondition(!AgentLabel(engine: "bad\nengine").title.contains("\n"))
         precondition(!AgentLabel(engine: "codex").external)
+        precondition(AgentLabel(engine: "codex").display("codex") == "codex")
+        func activity(_ status: String, _ answer: String?) -> Conversation.Activity {
+            let turn = Conversation.Turn(taskId: 3, text: "今天的行程", agent: "reader",
+                                         status: status, answer: answer)
+            return Conversation(id: 3, title: turn.text, turns: [turn]).activity
+        }
+        precondition(activity("open", nil) == .waiting)
+        precondition(activity("claimed", nil) == .waiting)
+        precondition(activity("expired", nil) == .interrupted)
+        precondition(activity("stopped", nil) == .interrupted)
+        precondition(activity("done", "已整理") == .ready)
         let service = try DockClient(address: address)
         precondition(a.reminderScope(plain) != a.reminderScope(service.origin))
         let token = service.origin.cookieName + "=" + String(repeating: "a", count: 43)

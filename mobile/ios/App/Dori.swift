@@ -7,10 +7,11 @@ extension Color {
     static let dockInk = swatch(0x141519)
     static let dockText = swatch(0x141519, dark: 0xF6F6F7)
     static let dockSecondary = swatch(0x60636B, dark: 0xBABCC4)
-    static let dockCanvas = swatch(0xF6F6F7, dark: 0x101114)
-    static let dockCard = swatch(0xFFFFFF, dark: 0x202126)
-    static let dockRule = swatch(0xE3E4E8, dark: 0x3D3F47)
+    static let dockCanvas = swatch(0xF7F6F1, dark: 0x121412)
+    static let dockCard = swatch(0xFFFEFB, dark: 0x20231F)
+    static let dockRule = swatch(0xE6E4DA, dark: 0x3E433D)
     static let dockControl = swatch(0x141519, dark: 0xFFC419)
+    static let dockSage = swatch(0x37694D, dark: 0xAED6B9)
     static let dockError = swatch(0xB32730, dark: 0xFF9095)
 
     private static func swatch(_ light: UInt32, dark: UInt32? = nil) -> Color {

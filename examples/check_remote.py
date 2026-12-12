@@ -135,6 +135,28 @@ def check_reduced_motion(page: Page) -> None:
     page.emulate_media(reduced_motion="no-preference")
 
 
+def check_task_navigation(page: Page) -> None:
+    """Status shortcuts should keep the active agent and work across breakpoints."""
+    page.locator('[data-filter-agent="codex"]').tap()
+    active = page.locator('#task-shortcuts [data-status="open"]')
+    expect(active.locator("b")).to_have_text("1")
+    active.tap()
+    expect(page.locator("#tasks-tab")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#compact-filter #status")).to_have_value("open")
+    expect(page.locator("#agent")).to_have_value("codex")
+    expect(page.locator("#tasks")).to_contain_text("Check pagination")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.set_viewport_size({"width": 1080, "height": 780})
+    expect(page.locator("#task-panel #status")).to_have_value("open")
+    page.set_viewport_size({"width": 320, "height": 780})
+    expect(page.locator("#compact-filter #status")).to_have_value("open")
+    active.tap()
+    expect(page.locator("#status")).to_have_value("")
+    page.locator("#clear").tap()
+    page.locator("#notes-tab").tap()
+    expect(page.locator("#compact-filter #kind")).to_be_visible()
+
+
 def check_push_recovery(page: Page, sender: Recorder) -> None:
     """Test a lost endpoint immediately after subscribing, before the next poll."""
     toggle = page.locator("#push-toggle")
@@ -206,6 +228,7 @@ def verify(browser: Browser, url: str, codes, desktop: Store, reviewer: Store, s
         expect(alternate.locator("body")).not_to_contain_text(NOTE)
         pair(alternate, url, codes[1])
         check_reduced_motion(alternate)
+        check_task_navigation(alternate)
         manage(alternate, desktop, reviewer, lease)
         expect(primary.locator("#push-toggle")).to_be_enabled()
         assert primary.evaluate(

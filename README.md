@@ -1,24 +1,26 @@
 <p align="center">
-  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v1.3.0</a> · <a href="docs/graph.md">Graph</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
+  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v1.4.0</a> · <a href="docs/graph.md">Graph</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
 </p>
 
-<p align="center">
-<picture>
-  <source media="(max-width: 600px)" srcset="docs/showcase/cover-en-mobile.png">
-  <img src="docs/showcase/cover-en.png" width="100%" alt="ContextDock personal agent. Ask Codex when to reach the lake for sunrise, then ask Claude on your phone when to leave by bike.">
-</picture>
-</p>
+<h1 align="center"><img src="src/contextdock/icon-192.png" width="36" alt=""> ContextDock</h1>
+<p align="center"><strong>One workspace for the agents you already use.</strong></p>
 
-**ContextDock gives your agents a shared project journal.** Publish a handoff from the terminal, pick it up in an editor, and check the result from Python or an MCP client. Run the personal assistant on your computer to switch agents, review answers and get task alerts on your phone.
-
-**Choose an agent on Today and Dori lands on its icon.** The draft and selected memories stay with you. Review the destination and context before confirming. With no agent online, the dock offers reminders, memory, goals and a daily briefing.
+Start a task on your computer, follow it from your phone, then bring another agent into the same conversation. Review the memories, replies and file excerpts that go with it before you send.
 
 <picture>
+  <source media="(max-width: 600px)" srcset="docs/showcase/dock-mobile-en.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/showcase/dock-en.png">
-  <img width="100%" src="docs/showcase/dock-en.gif" alt="Switching agents on the web while keeping a draft.">
+  <img width="100%" src="docs/showcase/dock-en.gif" alt="Dori follows the selected agent while your draft and active requests stay in view.">
 </picture>
 
 <sub>Recorded in the web app with example data. <a href="docs/showcase/dock-mobile-en.png">Phone view</a> · <a href="docs/brand/README.md">Dori</a> · <a href="docs/showcase/continuity-en.png">Pick up a task</a> · <a href="docs/showcase/source-en.png">Memory sources</a></sub>
+
+### Pick up where you left off
+
+- **A request stopped.** Open the alert on Today, bring the question back into a draft and review the next handoff. An existing draft is preserved.
+- **Work is underway.** Filter by Active to check queue and run times. Choose Replied to open a result and continue the conversation.
+- **Another agent should take over.** Tap or slide between the agent names in the composer. Dori follows your selection. Your draft and selected memories stay in place. Choose Connect agent for setup instructions when none is online.
+- **Bring your tools.** CLI, JSON Lines, Python and MCP clients can read and write the same project journal. Your personal space and project records are separate by default.
 
 ## Bring your own agents
 
@@ -97,7 +99,7 @@ In the web app on your computer or paired phone, open **Graph**, select a record
 
 Codex changes pagination. Claude Code takes the regression test. Cursor checks the mobile layout. Each client reads and writes to one local project journal through MCP. Open **Graph** on the [project dashboard](docs/graph.md) to trace a handoff, check ownership and find other visible tasks that reference the same path.
 
-[![Project dashboard with a handoff from Codex, a test claimed by Claude and a mobile check for Cursor](docs/dashboard.png)](docs/projects.md)
+[![The Atlas project dashboard shows three agents, recent handoffs and task status](docs/dashboard.png)](docs/projects.md)
 
 **Try a handoff without a model.** With the CLI installed, run `contextdock demo --board`. Two local MCP clients create, claim and complete a sample task in a temporary project. Open the printed address to see the result. Press Ctrl+C to exit. If you use a standalone build, replace `contextdock` with the executable path.
 
@@ -120,11 +122,11 @@ Restart each client and review the project trust prompts. VS Code, Gemini CLI an
 
 [Personal guide](docs/personal.md) · [Project guide](docs/projects.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.3.0
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0-linux-x86_64.tar.gz
-[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0-Quickstart.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0.zip
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.4.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0-linux-x86_64.tar.gz
+[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0-Quickstart.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0.zip

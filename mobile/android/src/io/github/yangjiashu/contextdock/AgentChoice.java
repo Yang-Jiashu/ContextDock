@@ -33,7 +33,7 @@ final class AgentChoice {
                 title = engine.matches("[A-Za-z0-9._+@-]{1,64}") ? "其他执行器 · " + engine : "其他执行器";
         }
         String detail = model == null || model.isEmpty() || model.equals(name) ? "" : " · " + model;
-        return name + " · " + title + detail;
+        return name + (name.equalsIgnoreCase(title) ? "" : " · " + title) + detail;
     }
 
     boolean external() {
@@ -55,6 +55,28 @@ final class AgentChoice {
             && agent.equals(preview.optString("agent")) && engine.equals(preview.optString("engine"))
             && !preview.optString("digest").isEmpty()
             && text.equals(input) && memories.equals(ids) && Objects.equals(time, runAt);
+    }
+
+    enum Activity {
+        INTERRUPTED("需要检查"), WAITING("等待答复"), READY("可以继续");
+        final String title;
+        Activity(String value) { title = value; }
+    }
+
+    static Activity activity(JSONArray turns) throws JSONException {
+        if (pending(turns)) return Activity.WAITING;
+        if (turns.length() == 0 || turns.getJSONObject(turns.length()-1).isNull("answer"))
+            return Activity.INTERRUPTED;
+        return Activity.READY;
+    }
+
+    static String progress(JSONObject turn) throws JSONException {
+        switch (turn.getString("status")) {
+            case "claimed": return "处理中";
+            case "open": return "等待接手";
+            case "expired": return "已过期";
+            default: return turn.isNull("answer") ? "未收到答复" : "已回复";
+        }
     }
 
     static boolean pending(JSONArray turns) throws JSONException {

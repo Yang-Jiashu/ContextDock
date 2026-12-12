@@ -16,44 +16,56 @@
 #pair-error,#assign-error,#dispatch-error,#assign-dialog .decision {
   padding:10px 12px; margin:10px 0; border-radius:9px; overflow-wrap:anywhere;
 }
-#remote-tools:not(:empty) {margin-top:12px}
+#remote-tools,.remote-alerts {display:contents}
 #remote-tools button {min-height:44px}
-.remote-alerts {padding:5px 13px}
 .push-row {gap:8px}
-.push-row strong {font-size:13px;flex:1}
+.push-row > svg {color:var(--muted); width:16px}
+.push-row strong {font-size:13px; font-weight:580}
+.short-alert {display:none}
 #push-toggle {position:relative;font-size:13px;border:0;padding:0 1px 0 6px;background:none;color:var(--ink)}
-#push-test {padding-inline:3px;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+#push-test {padding-inline:5px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
 #push-toggle::before {
   content:"";position:absolute;right:19px;top:50%;transform:translateY(-50%);
   width:17px;height:17px;border-radius:50%;background:white;box-shadow:0 1px 3px #0002;
 }
-#push-toggle::after {content:"";width:38px;height:23px;border-radius:20px;background:#787b84}
-#push-toggle[aria-pressed=true]::before {background:var(--black);transform:translate(15px,-50%)}
-#push-toggle[aria-pressed=true]::after {background:var(--gold)}
-#push-status {padding:0 0 6px;font-size:13px}
-#push-status.blocker {padding:8px;border-radius:7px;margin:0 0 6px}
+#push-toggle::after {content:"";width:38px;height:23px;border-radius:20px;background:#868680}
+#push-toggle[aria-pressed=true]::before {transform:translate(15px,-50%)}
+#push-toggle[aria-pressed=true]::after {background:var(--leaf)}
+#push-status {grid-column:1/-1;padding:0 0 7px;font-size:13px; text-align:right}
+#push-status.blocker {padding:8px;border-radius:8px;margin:0 0 6px}
 #remote-agents:not(:empty) {
-  display:flex;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;
-  margin-top:9px;padding-bottom:2px;scrollbar-width:thin;
+  grid-column:1/-1; display:flex; gap:9px; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x proximity;
+  padding:13px 0 6px; margin-top:6px; border-top:1px solid var(--line); scrollbar-width:thin;
 }
 .remote-agent {
-  display:flex;min-width:0;flex:0 0 auto;max-width:92%;background:var(--paper);align-items:stretch;
-  border:1px solid var(--line);border-radius:11px;scroll-snap-align:start;
+  display:flex; min-width:0; flex:0 0 auto; max-width:92%; background:var(--paper); align-items:stretch;
+  border:1px solid var(--line); border-radius:12px; scroll-snap-align:start;
 }
-.remote-agent:has([aria-pressed=true]) {border-color:var(--ink)}
-.remote-agent button {background:none;border:0;font-size:13px}
+.remote-agent:has([aria-pressed=true]) {border-color:var(--muted)}
+.remote-agent button {background:none; border:0; font-size:13px}
 .remote-agent button:focus-visible {outline-offset:-3px}
 .remote-agent button:hover,.agent-filter[aria-pressed=true] {background:var(--surface)}
 .agent-filter {
-  flex-direction:column;align-items:flex-start;gap:3px;padding:8px 11px;text-align:start;
-  flex:1;min-width:0;overflow:hidden;
+  flex-direction:column; align-items:flex-start; gap:3px; padding:8px 12px; text-align:start;
+  flex:1; min-width:0; overflow:hidden;
 }
-.agent-filter .row {gap:7px;max-width:100%}
-.agent-filter bdi {font-size:14px;max-width:210px;overflow:hidden;text-overflow:ellipsis}
-.agent-filter .pill {flex:none;font-size:11px;padding:1px 6px;background:var(--chip);color:var(--on-chip)}
-.agent-filter small {font-size:12px;font-weight:450;white-space:normal;overflow-wrap:anywhere}
-.remote-agent .agent-send {color:var(--ink);border-left:1px solid var(--line);border-radius:0 11px 11px 0;padding-inline:11px;flex:none}
-.agent-send svg {width:14px}
+.agent-filter .row {gap:8px;max-width:100%}
+.agent-filter bdi {font-size:14px;font-weight:610;max-width:185px;overflow:hidden;text-overflow:ellipsis}
+.agent-filter .online {display:flex; flex:none; align-items:center; gap:5px; order:-1; font-size:0; color:var(--sage); font-weight:520}
+.agent-filter .online::before {width:7px; height:7px; box-shadow:0 0 0 3px var(--mist)}
+.agent-filter .agent-counts {gap:13px; font-size:12px; font-weight:500; font-variant-numeric:tabular-nums}
+.agent-counts .row {gap:4px}
+.agent-counts svg {width:13px; height:13px; stroke-width:2}
+.remote-agent .agent-send {color:var(--muted); border-left:1px solid var(--line); border-radius:0 12px 12px 0; width:44px; flex:none}
+.agent-send svg {width:16px}
+.metric-label,.agent-send span {display:none}
+@media (min-width:821px) {
+  .agent-filter .online {order:0; font-size:11px; padding:1px 7px; background:var(--mist); border-radius:6px}
+  .remote-agent {flex:1 0 auto; max-width:390px}
+  .remote-agent .agent-send {width:auto; padding-inline:14px; gap:6px}
+  .agent-filter .agent-counts {gap:14px}
+  .metric-label,.agent-send span {display:inline}
+}
 .phone-actions [data-action=dispatch] {flex-basis:100%;white-space:normal;overflow-wrap:anywhere;padding-block:6px}
 .remote-queued {margin-top:10px}
 #assign-dialog,#dispatch-dialog,#result-dialog {
@@ -84,10 +96,23 @@
     width:100%;margin:auto 0 0;max-width:none;border-radius:18px 18px 0 0;
     padding:17px 17px max(17px,env(safe-area-inset-bottom));
   }
-  #remote-tools:not(:empty) + #alert[hidden] + .filters {margin-top:10px}
+  .push-row {gap:5px}
+  .short-alert {display:inline}
+  .full-alert {display:none}
+  #push-toggle {padding-left:0}
+  #push-status {text-align:left; margin-top:4px}
+  #remote-agents:not(:empty) {gap:8px; padding:10px 0 4px; margin-top:5px}
+  .agent-filter {padding:6px 10px; gap:2px}
+  .agent-filter .agent-counts {gap:10px}
+  .agent-filter bdi {font-size:13px; max-width:140px}
+  .remote-agent .agent-send {width:42px}
 }
 @media (max-width:350px) {
   header:has(#personal-link) .brand {font-size:13px}
+  header:has(#personal-link) .brand svg {width:28px; height:28px}
+  header:has(#personal-link) .path {column-gap:5px}
+  .push-row > svg {display:none}
+  .push-row {gap:3px}
 }
 #pair-form h1 + .pair-guide {margin:14px 0;padding:12px 14px;background:var(--surface);border:0;border-radius:10px}
 #pair-form h1 + .pair-guide p:last-child {display:none}

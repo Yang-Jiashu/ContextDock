@@ -1,90 +1,111 @@
-/* Today. The viewport stays still while the agent tiles rise under Dori. */
-body[data-view=today] main {
-  min-height:100dvh;
-  background:radial-gradient(ellipse 64% 355px at 87% 12%,#ffdbb9b0,transparent),
-    radial-gradient(ellipse 80% 430px at 32% -8%,#d9e6ffde,transparent),
-    linear-gradient(#fff5ef,var(--paper) 460px);
+/* A single lakeside panorama is purely decorative; text sits on the paper fade. */
+body[data-view=today] main { min-height:100dvh; isolation:isolate; position:relative }
+body[data-view=today] main::before {
+  content:""; position:absolute; inset:0 0 auto; height:360px; z-index:-1; pointer-events:none;
+  background:linear-gradient(0deg,var(--paper),transparent 35%),
+    linear-gradient(90deg,#fbfaf5 1%,#fbfaf5f5 24%,#fbfaf5a8 40%,#fbfaf500 63%),
+    url(/daybreak.webp) 74% 58% / max(1200px,100%) auto no-repeat;
 }
-body[data-view=today] header { border-color:#2628380e }
-body[data-view=today] #graph-open,.space { background:#ffffffa6; border:1px solid #fff9 }
+body[data-view=today] header { border-color:transparent }
+header #graph-open { background:transparent; border:1px solid #22221f21; font-size:13px; border-radius:11px }
 #gate { display:flex; flex-direction:column; justify-content:center; gap:14px }
 #retry-load { padding-inline:20px }
-#welcome { gap:10px; min-height:180px; margin-bottom:16px }
-.intro { width:auto; flex:1; min-width:0; padding-top:12px }
-#landing {
-  max-width:53%; overflow:auto hidden; scrollbar-width:thin;
-  scrollbar-color:#14151935 transparent; overscroll-behavior-x:contain;
-}
-#runway { width:max-content; position:relative; padding:78px 5px 21px; margin-inline:auto }
-#agent-dock {
-  --slot:clamp(67px,6vw,84px);
-  display:flex; align-items:center; padding:10px 6px 6px;
-  border:1px solid #fff; border-radius:26px;
-  background:linear-gradient(155deg,#ffffffde,#ffffff7d);
-  box-shadow:0 3px 1px #c8ab9b4d,0 6px 1px #fff9,0 11px 12px #8d5a4330;
-}
-#agent-dock.scrub, #agent-dock.scrub .agent-tile { touch-action:pan-y pinch-zoom }
-#agent-dock .agent-tile {
-  color:#292833; display:flex; gap:7px; flex-direction:column;
-  width:var(--slot); position:relative; border-radius:15px;
-  touch-action:manipulation; user-select:none;
-}
-.agent-tile span:last-child {
-  width:100%; padding-inline:3px; font-size:12px; text-overflow:ellipsis;
-  white-space:nowrap; overflow:hidden; text-align:center; font-weight:550;
-}
-#agent-dock [aria-pressed=true] span:last-child { color:var(--ink); font-weight:780 }
-.agent-tile[aria-pressed=true]::before {
-  content:""; position:absolute; bottom:-5px;
-  width:11px; height:3px; border-radius:4px; background:var(--ink);
-}
-.tile {
-  --top-color:#987bf1; --bottom-color:#694ad0;
-  display:grid; place-items:center; width:65%; height:calc(var(--slot) * .65);
-  border-radius:28%; color:white;
-  background:linear-gradient(158deg,var(--top-color),var(--bottom-color));
-  box-shadow:inset 0 1.5px 1px #ffffff63,inset 0 -2px 2px #12132a1c,
-    0 2px 0 var(--bottom-color),0 4px 4px #34304145;
-  transition:transform .28s cubic-bezier(.22,1.48,.35,1),box-shadow .25s;
-  transform-origin:50% 85%;
-}
-[data-tone=blue] .tile { --top-color:#539aff; --bottom-color:#2054e4 }
-[data-tone=coral] .tile { --top-color:#ff9375; --bottom-color:#ec5632 }
-[data-tone=mint] .tile { --top-color:#28c9ac; --bottom-color:#038370 }
-[data-tone=sky] .tile { --top-color:#62caf8; --bottom-color:#176197 }
-[data-tone=gold] .tile { --top-color:#ffe57f; --bottom-color:#ffb008; color:#2e2613 }
-[data-tone=night] .tile { --top-color:#525769; --bottom-color:#15151d; color:#ffe283 }
-#agent-dock .tile svg { width:59%; height:59%; stroke-width:2.1 }
-.lift .tile {
-  transform:translateY(-6px) scale(1.1);
-  box-shadow:inset 0 1.5px 1px #ffffff70,inset 0 -2px 2px #12132a1c,
-    0 3px 0 var(--bottom-color),0 8px 6px #382d4347;
-}
-.near .tile { transform:translateY(-1px) scale(1.025) }
-#agent-dock button:active .tile { transform:translateY(2px) scale(.95); transition-duration:75ms }
-#perch {
-  position:absolute; width:clamp(64px,5.7vw,79px); left:0; bottom:calc(100% - 83px);
-  pointer-events:none; transform-origin:50% 94%;
-}
-#perch::before {
-  content:""; position:absolute; height:12%; bottom:5%; left:23%; right:20%;
-  border-radius:50%; filter:blur(2.5px); background:#281e2180;
-}
-#dori-bird { width:100%; display:block; position:relative; overflow:visible }
-#dori-eyes { transform-origin:70px 49px }
-#nav-highlight {
-  position:absolute; top:0; left:0; background:var(--gold); border-radius:13px;
-  pointer-events:none;
-}
+#start-chat:hover { border-color:#b6b9af }
 #nav { position:relative; isolation:isolate }
-#nav button { position:relative; touch-action:manipulation }
+#nav-highlight {position:absolute;top:0;left:0;background:#ffdf83;border-radius:11px;pointer-events:none}
+#nav button {position:relative;touch-action:manipulation}
 #nav button[aria-current=page] { background:transparent }
 #nav button[aria-current=page]::before { content:none }
-#composer { field-sizing:content }
+#compose {
+  padding:19px 19px 13px 21px;
+  border:1px solid #252b201a; border-radius:20px;
+  box-shadow:0 12px 30px -12px #342c1c1c,0 2px 5px #342c1c09;
+}
+#compose:focus-within { border-color:#b8ac86; box-shadow:0 8px 32px -12px #46381626,0 0 0 3px #9166150d }
+#composer {field-sizing:content; height:auto; min-height:54px; font-size:17px}
+#composer::placeholder {color:#858780}
+#compose #toolbar {margin-top:10px;gap:12px}
+#compose #tools {justify-content:flex-end;flex:none;margin-left:auto;gap:5px;flex-wrap:nowrap}
+#compose #toolbar.with-dock {align-items:flex-end; margin-top:0}
+#tools button {background:none; color:#5c6058;min-height:40px; padding:0 8px;font-size:13px}
+#tools button svg {width:19px;height:19px}
+#tools #include-memory[aria-expanded=true],#tools #include-memory:has([data-selected]) { background:#f9edc9; color:#342c14 }
+#tools #capture {width:37px}
+#tools {padding-bottom:2px}
+#send { background:#20211f; color:white; border-radius:12px; font-size:14px; min-height:42px; padding:0 15px; gap:6px; margin-bottom:2px }
+#send svg {width:17px;height:17px}
+#send:hover {background:#383a34}
+#connect-agent {background:#f2f2ec; padding:0 13px; font-weight:550; font-size:14px; flex:none}
+#connect-agent svg {width:17px}
+#landing {max-width:100%;min-width:0;overflow:auto hidden;scrollbar-width:none;overscroll-behavior-x:contain;margin-left:-4px}
+#landing::-webkit-scrollbar {display:none}
+#runway {width:max-content;position:relative;padding:42px 4px 4px;margin-top:0}
+#agent-dock {display:flex;gap:5px}
+#agent-dock.scrub, #agent-dock.scrub .agent-tile { touch-action:pan-y pinch-zoom }
+#agent-dock .agent-tile {
+  display:flex;align-items:center;gap:7px; min-height:39px; max-width:143px;
+  touch-action:manipulation;user-select:none; padding:0 11px;
+  color:#4d5048;font-weight:510; font-size:14px; border-radius:11px;
+}
+.agent-tile span:last-child {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile {display:grid;place-items:center;flex:none;transition:transform .28s cubic-bezier(.22,1.4,.35,1);transform-origin:50% 85%}
+#agent-dock .tile svg {width:18px;height:18px;stroke-width:2}
+[data-tone=blue] .tile,[data-engine=codex].avatar {color:#316981}
+[data-tone=coral] .tile,[data-engine=claude].avatar {color:#b65a34}
+[data-tone=mint] .tile,[data-engine=ollama].avatar {color:#30765e}
+[data-tone=violet] .tile,[data-tone=sky] .tile {color:#6e5d88}
+#agent-dock .agent-tile.lift {background:#f2f2ed}
+#agent-dock .agent-tile[aria-pressed=true] {background:#ffde7c;color:#211a0c;font-weight:650}
+#agent-dock .agent-tile[aria-pressed=true] .tile {color:inherit}
+.lift .tile {transform:translateY(-1px) scale(1.05)}
+#perch {position:absolute;top:15px;width:36px;left:0;pointer-events:none;transform-origin:50% 94%}
+#perch::before {content:"";position:absolute;width:76%;height:8%;bottom:9%;left:14%;border-radius:50%;filter:blur(2px);background:#281e213d}
+#dori-bird { width:100%;display:block;position:relative;overflow:visible }
+#dori-eyes {transform-origin:70px 49px}
+#activity {scroll-margin:20px}
+#status-filters {display:flex;flex-wrap:wrap;gap:5px;margin:13px 0 4px}
+#status-filters button {font-size:13px;min-height:33px;font-weight:510;color:#5d615a;gap:6px;padding:4px 10px}
+#status-filters button small {font-size:12px;color:#656860; font-variant-numeric:tabular-nums}
+#status-filters [aria-pressed=true] {color:var(--ink);background:#ebebe5;font-weight:640}
+#latest .thread {gap:13px; padding:16px 0;position:relative}
+#latest .thread:hover {background:none}
+#latest .thread:hover:before {content:"";position:absolute;inset:3px -9px;z-index:-1;background:#f3f3ec;border-radius:12px}
+.thread .avatar {display:grid;place-items:center;width:39px;height:39px;background:#eeecf5;color:#6e5d88;border-radius:13px;flex:none}
+.avatar[data-engine=claude] {background:#faeae0}
+.avatar[data-engine=codex] {background:#e6f0f3}
+.avatar[data-engine=ollama] {background:#e2f1e9}
+#latest .subject,#latest .byline {display:flex;align-items:center;gap:9px}
+.subject strong {font-size:15px;font-weight:600}
+.subject strong,.agent-name,.excerpt {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.agent-name {flex:none;max-width:35%;color:#545750;font-weight:520}
+.excerpt {min-width:0;flex:1}
+.byline time {font-size:12px;flex:none;font-variant-numeric:tabular-nums;color:#696e65}
+.byline .excerpt:before {content:"·";margin-right:9px}
+.phase {font-size:12px;color:#507764;margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:5px}
+.phase:before {content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+[data-phase=working] .phase {color:#376389}
+[data-phase=working] .phase:before {box-shadow:0 0 0 3px #638dba20}
+[data-phase=attention] .phase {color:#a04b26}
+.start-here {padding:20px 2px;max-width:420px}
+.start-here>svg {margin-right:8px;vertical-align:-4px}
+.start-here p {margin-top:6px;font-size:14px;color:var(--muted);max-width:44ch}
+.start-here button {margin-top:4px}
+.start-here button svg {order:1}
+#up-next .next-card {margin:16px 0 4px;background:#f2f2e9;border-radius:14px;padding:14px;gap:11px}
+#up-next .next-card>.grow {font-size:14px}
+#up-next .next-card small {font-size:12px;color:#636559}
+#up-next .next-card>svg:first-child {color:#84611b}
+#up-next .next-card>svg:last-child {width:17px}
+#more-threads {width:100%;font-size:13px;color:var(--muted)}
+@media(hover:hover) {
+  #tools button:enabled:hover,#status-filters button:hover,#connect-agent:hover,#up-next button:hover {background:#ebebe4}
+  #shortcuts button:enabled:hover,header button:enabled:hover {background:#2728190a}
+  #tools button:hover {text-decoration:none}
+}
 #send[aria-busy=true] svg { visibility:hidden }
 #send[aria-busy=true]::after {
   content:""; position:absolute; width:16px; height:16px;
-  border:2px solid var(--ink); border-top-color:transparent; border-radius:50%;
+  border:2px solid white; border-top-color:transparent; border-radius:50%;
 }
 #send[aria-busy=true] span { opacity:0 }
 .turn.reply[data-waiting] small::before { transform-origin:60% 80% }
@@ -112,51 +133,106 @@ body[data-view=today] #graph-open,.space { background:#ffffffa6; border:1px soli
 @keyframes settle { from { transform:translateY(-12px) rotate(-8deg) } }
 @keyframes thinking { 0%,42%,100% { transform:none } 25% { transform:translateY(-3px) rotate(-12deg) } }
 @keyframes open-panel { from { opacity:0; transform:translateY(14px) scale(.985) } }
-@media(max-width:1070px){
-  #agent-dock { --slot:61px }
-  #perch { width:58px }
-  #welcome { margin-bottom:9px }
+@media(min-width:1500px) {
+  body[data-view=today] main::before {height:400px}
+  #welcome {min-height:172px}
 }
-@media(max-width:800px){
-  #nav {
-    position:fixed; inset:auto 0 0;
-    border-color:#14151912; background:#fbfbfbed;
-    -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px);
-    box-shadow:0 -2px 12px #20203308;
+@media(max-width:1170px) {
+  #compose #toolbar {gap:7px}
+  #tools #include-memory:not(:has([data-selected])) span,#continue-work span {display:none}
+  #agent-dock .agent-tile {padding:0 9px;gap:5px}
+}
+@media(max-width:920px) {
+  body[data-view=today] main::before {height:315px;background-size:100% 100%,100% 100%,auto 100%}
+}
+@media(max-width:800px) {
+  #nav {position:fixed;z-index:5;inset:auto 0 0;border-color:#deded7;background:#fbfbf9f5;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+  #nav-highlight {background:none}
+  #nav-highlight::before {content:"";position:absolute;inset:2px 6px 3px;border-radius:14px;background:#ffecb5}
+  #nav button,#nav button[aria-current=page] {font-size:12px;min-height:44px}
+  #status-filters button {min-height:40px}
+  header #graph-open {border:0}
+  #shortcuts button {min-height:44px}
+  #connect-agent {min-height:44px}
+}
+@media(max-width:670px),(min-width:801px) and (max-width:920px) {
+  #greeting {letter-spacing:-.035em}
+  #compose {padding:15px 14px 10px;border-radius:18px}
+  #composer {font-size:16px;min-height:48px}
+  #compose #toolbar.with-dock {display:grid; grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:-3px}
+  #landing {grid-column:1/-1}
+  #tools button,#tools #capture {min-height:42px;font-size:13px}
+  #compose #tools {margin:0;gap:0;justify-content:flex-start;min-width:0}
+  #toolbar:not(.with-dock) #tools {margin-left:auto}
+  #toolbar.with-dock #tools button span,#toolbar.with-dock #tools #include-memory span {display:inline;width:auto;height:auto;color:inherit;background:none}
+  #toolbar.with-dock #include-memory {width:auto}
+  #toolbar.with-dock #tools button {gap:5px;padding:0 7px}
+  #toolbar:not(.with-dock) #tools button span {display:none}
+  #toolbar:not(.with-dock) #tools #include-memory [data-selected] {display:inline;width:7px;height:7px;border-radius:50%;color:transparent;background:#bf7f0d}
+  #toolbar:not(.with-dock) #tools button {width:35px;padding:0}
+  #toolbar:not(.with-dock) #worker {font-size:14px;max-width:36%;padding-inline:7px}
+  #send {min-height:42px; margin:0; padding:0 12px;font-size:14px}
+  #connect-agent {font-size:13px;padding:0 9px;gap:5px}
+  #agent-dock .agent-tile {min-height:41px;font-size:13px}
+  #runway {padding-bottom:0}
+  #tools {padding:0}
+  .home-block>.line {padding-bottom:6px}
+  #activity {margin-top:16px}
+  #status-filters {margin-top:9px;gap:2px}
+  #status-filters button {font-size:12px;padding:0 8px;gap:4px}
+  #latest .thread {padding-block:14px;gap:11px}
+}
+@media(max-width:560px) {
+  body[data-view=today] main::before {
+    height:282px;background:linear-gradient(0deg,var(--paper),transparent 37%),
+      linear-gradient(90deg,#fcf9f2 0%,#fbf7edf0 27%,#fbf7eda8 47%,#fbfaf500 65%),
+      url(/daybreak-small.webp) 74% 0 / 630px 282px no-repeat;
   }
-  #nav-highlight { border-radius:17px; background:transparent }
-  #nav-highlight::before {
-    content:""; position:absolute; inset:1px 4px 4px; border-radius:16px;
-    background:linear-gradient(155deg,#ffdc64,var(--gold)); box-shadow:0 2px 4px #d57e1926;
-  }
-  #nav button { font-size:12px; min-height:44px }
-  #welcome { min-height:145px }
-  #agent-dock { --slot:clamp(58px,8.8vw,71px) }
-  #landing { max-width:58% }
-  #perch { width:60px }
+  #welcome {padding:0 0 13px}
+  header .round,header #find {width:38px}
+  #greeting {font-size:clamp(25px,7.5vw,32px)}
+  #shortcuts button {font-size:12px}
+  #agent-dock {gap:3px}
+  #agent-dock .agent-tile {padding:0 8px}
+  #agent-dock .tile svg {width:15px;height:15px}
+  #toolbar.with-dock #tools #capture {width:33px;justify-content:flex-start}
+  #summary {font-size:13px}
+  #agenda {margin-top:15px}
+  #tools button svg {width:18px;height:18px}
 }
-@media(max-width:610px),(min-width:801px) and (max-width:905px) {
-  #welcome { display:block; margin:0 0 6px }
-  .intro { padding:0 2px; width:100% }
-  #greeting { font-size:clamp(27px,7.6vw,34px); margin:6px 0 5px }
-  #landing { max-width:100%; margin:0 auto }
-  #runway { padding-top:73px }
-  #landing { margin-top:-16px }
-  #perch { width:clamp(51px,13.4vw,61px); bottom:calc(100% - 78px) }
-  #agent-dock { --slot:clamp(53px,16.5vw,72px); padding:8px 4px 6px; border-radius:21px }
-  #agent-dock .agent-tile { gap:5px }
-  #agent-dock .agent-tile span:last-child { font-size:12px }
-  #shortcuts button { background:#ffffff94 }
-  #content { padding-top:16px }
+@media(max-width:450px) {
+  #toolbar:not(.with-dock) #connect-agent {font-size:12px;padding-inline:7px}
+  #toolbar:not(.with-dock) #connect-agent svg {display:none}
 }
-@media(max-width:359px),(max-height:620px){
-  #runway { padding-block:65px 17px }
-  #perch { width:49px; bottom:calc(100% - 70px) }
-  #agent-dock { --slot:54px }
+@media(max-width:410px) {
+  #send {width:42px;padding:0;border-radius:50%}
+  #agent-dock .agent-tile {padding-inline:6px}
+  #toolbar.with-dock #send {width:auto;padding-inline:11px;border-radius:11px}
+  #toolbar.with-dock #send span {position:static;width:auto;height:auto;clip-path:none}
+  #shortcuts button {font-size:12px}
+  #connect-agent {padding-inline:7px}
+  #toolbar:not(.with-dock) #connect-agent svg {display:none}
 }
-@media(prefers-reduced-motion:reduce){
-  .tile,#agent-dock .agent-tile { transition:none }
+@media(max-width:370px) {
+  #compose {padding-inline:10px}
+  .brand,header .compact-brand {font-size:16px}
+  header .compact-brand img {width:26px;height:26px}
+  header .round,header #graph-open,header #find {width:34px;padding:0}
+  #shortcuts svg {display:none}
+  #toolbar:not(.with-dock) #tools button {width:32px}
+  #toolbar:not(.with-dock) #connect-agent {padding-inline:5px;font-size:12px}
+  #compose #toolbar:not(.with-dock) {gap:4px}
+  #toolbar:not(.with-dock) #worker {max-width:33%}
+  #toolbar:not(.with-dock) #send {width:39px;min-height:39px}
+  #toolbar.with-dock #tools #include-memory span {display:none}
+  #toolbar.with-dock #send {font-size:13px}
+  #toolbar.with-dock #tools #include-memory:has([data-selected]) span {display:block;width:7px;height:7px;color:transparent;background:#9e7316}
+  #toolbar.with-dock #tools #include-memory [data-selected] {display:inline}
+  #summary {font-size:12px}
 }
-@media(forced-colors:active){
-  .tile,#nav button[aria-current=page] { border:2px solid }
+@media(prefers-reduced-motion:reduce) {
+  .tile,#agent-dock .agent-tile {transition:none}
+}
+@media(forced-colors:active) {
+  .agent-tile[aria-pressed=true],#nav button[aria-current=page],#status-filters button[aria-pressed=true] {border:2px solid}
 }

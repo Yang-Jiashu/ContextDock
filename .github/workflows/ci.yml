@@ -59,6 +59,7 @@ jobs:
           python -m pip install . playwright
           python -m playwright install --with-deps chromium
           python examples/check_dock.py
+          python examples/check_activity.py
           python examples/check_personal.py
           python examples/check_graph.py
           python examples/check_remote.py

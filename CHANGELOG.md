@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0
+
+- Follow interrupted, active and answered requests from Today. Filter the latest 20 chats by their last turn. Open an interrupted chat to reuse the question in an empty draft without sending it.
+- Choose an agent directly inside the web composer. Follow Dori with a touch gesture or the keyboard. The setup guide has local and remote instructions for users without a connected agent. Search with Ctrl + K or Command + K.
+- Review paths and numbered selections in the context graph, create a first memory from an empty graph and restore recent records after an empty search.
+- Filter task status and agents on the project board without losing the selection at a mobile breakpoint. Both native companions group chats by status. Android follows the system appearance and iOS keeps per-chat drafts for the session.
+- The personal API adds a task update timestamp to each turn. The CLI, shared context protocol and database format remain compatible with 1.3.
+
 ## 1.3.0
 
 - Exchange shared project context through the [versioned CLI, Python and JSON Lines interface](docs/context.md). Discover capabilities, page through incremental updates, switch to read-only mode, and claim and finish tasks at a known revision. Existing MCP clients use the same journal.

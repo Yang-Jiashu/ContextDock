@@ -39,7 +39,7 @@ _MEMORY_USE_INDEX = """
 CREATE INDEX IF NOT EXISTS uses_by_memory ON personal_memory_uses(memory_id,task_id)
 """
 _TURNS = """
-SELECT c.task_id, c.text, COALESCE(t.owner,t.to_agent) AS agent,
+SELECT c.task_id, c.text, t.updated_at, COALESCE(t.owner,t.to_agent) AS agent,
     CASE WHEN t.status='open' AND d.task_id IS NULL THEN 'expired'
          ELSE t.status END AS status, t.summary AS answer
 FROM conversation_turns c JOIN tasks t ON c.task_id=t.id

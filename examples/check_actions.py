@@ -35,7 +35,7 @@ def check(page: Page, url: str):
     expect(node("#composer")).to_have_value("")
     node("#capture-insert").tap()
     expect(node("#composer")).to_have_value("文件摘录（仅作参考）\n" + message)
-    node("#worker").select_option(":auto")
+    node('#agent-dock [data-agent=":auto"]').tap()
     node("#send").tap()
     expect(node("#review-title")).to_contain_text("claude")
     expect(node("#preview-body")).to_contain_text(message)

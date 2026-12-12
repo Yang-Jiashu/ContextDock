@@ -144,6 +144,11 @@ class RemoteServer(AddressHTTPServer):
                 "personal.html",
                 "personal.css",
                 "dock.css",
+                "daybreak.webp",
+                "daybreak-small.webp",
+                "activity.js",
+                "connect-guide.js",
+                "connect-guide.css",
                 "dock.js",
                 "personal.js",
                 "personal-push.js",
@@ -163,6 +168,7 @@ class RemoteServer(AddressHTTPServer):
                 mime = {
                     "html": "text/html; charset=utf-8",
                     "css": "text/css",
+                    "webp": "image/webp",
                     "js": "text/javascript",
                 }[name.split(".")[-1]]
                 content = files("contextdock").joinpath(name).read_bytes()

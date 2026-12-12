@@ -1,115 +1,203 @@
 import SwiftUI
 
+enum ChatRoute: Hashable {
+    case new, thread(Int)
+
+    var threadID: Int? {
+        if case .thread(let id) = self { return id }
+        return nil
+    }
+}
+
+private struct ChatDraft {
+    var input = ""
+    var agent = ""
+    var delayed = false
+    var runAt = Date.now.addingTimeInterval(900)
+    var chosen = Set<Int>()
+    var stepID: Int?
+}
+
+struct ConversationRow: View {
+    let thread: Conversation
+
+    private var tint: Color {
+        switch thread.activity {
+        case .interrupted: return .dockError
+        case .waiting: return .dockSecondary
+        case .ready: return .dockSage
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if let latest = thread.turns.last {
+                Text(verbatim: "\(latest.agent) · \(latest.progress)")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(tint)
+            }
+            Text(verbatim: thread.title).font(.headline).foregroundStyle(Color.dockText).lineLimit(2)
+            if let last = thread.turns.last, let snippet = last.answer ?? (thread.turns.count > 1 ? last.text : nil) {
+                Text(verbatim: snippet).lineLimit(2).font(.subheadline).foregroundStyle(Color.dockSecondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct Chats: View {
     @EnvironmentObject private var dock: Companion
     let state: Snapshot
-    @Binding var threadID: Int?
+    @Binding var chatPath: [ChatRoute]
     @Binding var area: Area
-    @State private var delayed = false
-    @State private var runAt = Date.now.addingTimeInterval(900)
-    @State private var chosen = Set<Int>()
-    @State private var agent = ""
-    @State private var stepID: Int?
+    // Drafts stay in this paired workspace and never move to another thread.
+    @State private var drafts: [ChatRoute: ChatDraft] = [:]
 
-    private var step: StepLink? { state.availableSteps.first { $0.item == stepID } }
-    @State private var input = ""
+    var body: some View {
+        NavigationStack(path: $chatPath) {
+            List {
+                if state.phone.edit {
+                    Button("新对话", systemImage: "square.and.pencil") { chatPath = [.new] }
+                        .buttonStyle(DockAction())
+                        .listRowBackground(Color.dockCard)
+                }
+                if state.threads.isEmpty {
+                    ContentUnavailableView("暂无对话", systemImage: "bubble.left.and.bubble.right",
+                        description: Text("从一个问题开始。还可以请不同的助手接着做。"))
+                }
+                ForEach(Conversation.Activity.allCases, id: \.self) { activity in
+                    let conversations = state.threads.filter { $0.activity == activity }
+                    if !conversations.isEmpty {
+                        Section("\(activity.rawValue) · \(conversations.count)") {
+                            ForEach(conversations) { thread in
+                                NavigationLink(value: ChatRoute.thread(thread.id)) {
+                                    ConversationRow(thread: thread)
+                                }
+                            }
+                        }
+                        .dockRows()
+                    }
+                }
+            }
+            .workspacePage("对话")
+            .refreshable { await dock.refresh() }
+            .navigationDestination(for: ChatRoute.self) { route in
+                ChatDetail(initial: state, route: route, chatPath: $chatPath, area: $area,
+                           draft: Binding(get: { drafts[route] ?? ChatDraft() },
+                                          set: { drafts[route] = $0 }))
+            }
+        }
+    }
+}
+
+private struct ChatDetail: View {
+    @EnvironmentObject private var dock: Companion
+    let initial: Snapshot
+    private var state: Snapshot { dock.state ?? initial }
+    let route: ChatRoute
+    @Binding var chatPath: [ChatRoute]
+    @Binding var area: Area
+    @Binding var draft: ChatDraft
     @State private var approval: Approval?
-
+    private var threadID: Int? { route.threadID }
+    private var step: StepLink? { state.availableSteps.first { $0.item == draft.stepID } }
     private var expiry: Date? { dockDate(state.phone.expiresAt) }
     private var plannedTime: Date? {
-        delayed ? Calendar.current.dateInterval(of: .minute, for: runAt)?.start : nil
+        draft.delayed ? Calendar.current.dateInterval(of: .minute, for: draft.runAt)?.start : nil
     }
     private var validTime: Bool {
-        guard delayed else { return true }
+        guard draft.delayed else { return true }
         guard let expiry, let plannedTime, state.plans != nil else { return false }
         return Plan.eligible(plannedTime, expiry: expiry)
     }
 
     private var current: Conversation? { state.threads.first { $0.id == threadID } }
-    private var text: String { input.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var text: String { draft.input.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var canRequest: Bool {
         guard validTime, !dock.busy, state.phone.edit, !text.isEmpty, text.unicodeScalars.count <= 2000,
-              state.workers.contains(where: { $0.name == agent }) else { return false }
+              state.workers.contains(where: { $0.name == draft.agent }) else { return false }
         if threadID != nil && current == nil { return false }
-        if stepID != nil && step == nil { return false }
+        if draft.stepID != nil && step == nil { return false }
         return current?.turns.contains(where: \.pending) != true
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Picker("会话", selection: $threadID) {
-                        Text("新对话").tag(nil as Int?)
-                        ForEach(state.threads) { thread in
-                            Text(verbatim: thread.title).tag(Optional(thread.id))
+        List {
+            if let thread = current, let latest = thread.turns.last {
+                if thread.turns.count > 1 {
+                    Section {
+                        DisclosureGroup("更早的对话（\(thread.turns.count - 1)）") {
+                            ForEach(thread.turns.dropLast()) { turn in
+                                Text(verbatim: turn.text).font(.body.weight(.medium)).textSelection(.enabled)
+                                answer(turn)
+                            }
                         }
                     }
-                    .onChange(of: threadID) { _, _ in
-                        chosen.removeAll()
-                        stepID = nil
+                    .dockRows()
+                }
+                Section {
+                    Text(verbatim: latest.text).font(.body.weight(.medium)).textSelection(.enabled)
+                    answer(latest)
+                    if thread.activity == .interrupted, state.phone.edit, text.isEmpty {
+                        Button("用原问题重新起草", systemImage: "arrow.counterclockwise") {
+                            draft.input = latest.text
+                        }
+                        .accessibilityHint("仅填入正文，请核对记忆和发送时间")
                     }
                 }
                 .dockRows()
-                if let thread = current {
-                    ForEach(thread.turns) { turn in
-                        Section {
-                            Text(verbatim: turn.text)
-                                .font(.body.weight(.medium))
-                                .textSelection(.enabled)
-                            answer(turn)
-                        }
-                        .dockRows()
-                    }
-                } else if threadID != nil {
-                    Text("当前会话不在最新列表，换一个会话再试。")
-                } else {
-                    Text("选择在线的执行器，或从已有会话继续。每轮都可以更换执行器。")
-                        .foregroundStyle(Color.dockSecondary)
-                }
-                if state.phone.edit { composer }
+            } else if threadID != nil {
+                if dock.busy { ProgressView("正在读取对话…") }
+                else { Text("这段对话已不在最近记录中，请返回查看其他对话。") }
             }
-            .workspacePage("对话")
-            .scrollDismissesKeyboard(.interactively)
-            .refreshable { await dock.refresh() }
-            .onAppear { selectAgent() }
-            .onChange(of: state.workers.map(\.name)) { _, _ in selectAgent() }
-            .onChange(of: state.memories.map(\.id)) { _, ids in chosen.formIntersection(ids) }
-            .sheet(item: $approval) { item in
-                ReviewSheet(item: item, isolated: state.isolated) { outcome in
-                    input = ""
-                    chosen.removeAll()
-                    delayed = false
-                    stepID = nil
-                    approval = nil
-                    switch outcome {
-                    case .sent(let receipt): threadID = receipt.threadId
-                    case .scheduled: area = .plans
-                    }
+            if state.phone.edit && (threadID == nil || current != nil) { composer }
+        }
+        .dockPage(threadID == nil ? "新对话" : "对话")
+        .safeAreaInset(edge: .top, spacing: 0) { Notice() }
+        .scrollDismissesKeyboard(.interactively)
+        .refreshable { await dock.refresh() }
+        .onAppear {
+            selectAgent()
+            draft.chosen.formIntersection(state.memories.map(\.id))
+        }
+        .onChange(of: state.workers.map(\.name)) { _, _ in selectAgent() }
+        .onChange(of: state.memories.map(\.id)) { _, ids in draft.chosen.formIntersection(ids) }
+        .sheet(item: $approval) { item in
+            ReviewSheet(item: item, isolated: state.isolated) { outcome in
+                draft = ChatDraft(agent: item.message.agent)
+                approval = nil
+                switch outcome {
+                case .sent(let receipt): chatPath = [.thread(receipt.threadId)]
+                case .scheduled: area = .plans
                 }
             }
         }
     }
 
     private func selectAgent() {
-        if !state.workers.contains(where: { $0.name == agent }) {
+        if !state.workers.contains(where: { $0.name == draft.agent }) {
             // A worker going offline should never silently retarget an existing draft.
-            agent = text.isEmpty && chosen.isEmpty ? (state.workers.first?.name ?? "") : ""
+            let last = current?.turns.last?.agent
+            let previous = state.workers.first { $0.name == last }
+            draft.agent = text.isEmpty && draft.chosen.isEmpty ? (previous?.name ?? state.workers.first?.name ?? "") : ""
         }
     }
 
     private func preview() {
         guard canRequest else { return }
         let time = plannedTime
-        let message = Message(text: text, agent: agent, thread: threadID, memories: chosen.sorted(), step: step)
+        let message = Message(text: text, agent: draft.agent, thread: threadID, memories: draft.chosen.sorted(), step: step)
         Task {
             await dock.perform(syncAfter: false) { service in
                 let review = try await service.review(message, runAt: time)
                 guard state.workers.contains(where: { $0.name == review.preview.agent && $0.engine == review.preview.engine }) else {
                     throw DockError.conflict
                 }
-                guard validTime, step == message.step, time == plannedTime, text == message.text, agent == message.agent, threadID == message.thread,
-                      chosen.sorted() == message.memories else { return }
+                guard chatPath.last == route, area == .chats, validTime,
+                      step == message.step, time == plannedTime, text == message.text,
+                      draft.agent == message.agent, threadID == message.thread,
+                      draft.chosen.sorted() == message.memories else { return }
                 approval = review
             }
         }
@@ -117,54 +205,59 @@ struct Chats: View {
 
     @ViewBuilder private var composer: some View {
         Section {
-            if state.workers.isEmpty {
-                Text("暂时没有在线执行器。在电脑上用 --worker 启动内置执行器，或用 --adapter 连接自己的程序。")
-                    .foregroundStyle(Color.dockSecondary)
+            if current?.activity == .waiting {
+                Label("收到答复后可以继续提问。", systemImage: "clock")
+                    .font(.footnote).foregroundStyle(Color.dockSecondary)
+            } else if state.workers.isEmpty {
+                TextField("先写下想做的事", text: $draft.input, axis: .vertical).lineLimit(2...8)
+                Text("请在电脑上启动助手。连接后可以预览发送。")
+                    .font(.footnote).foregroundStyle(Color.dockSecondary)
             } else {
-                Picker("交给", selection: $agent) {
-                    if agent.isEmpty { Text("请选择执行器").tag("") }
+                TextField(threadID == nil ? "想让我帮你做什么？" : "继续这段对话…", text: $draft.input, axis: .vertical)
+                    .lineLimit(2...8)
+                Picker("交给", selection: $draft.agent) {
+                    if draft.agent.isEmpty { Text("请选择助手").tag("") }
                     ForEach(state.workers) { worker in
                         Text(verbatim: AgentLabel(engine: worker.engine).display(worker.name)).tag(worker.name)
                     }
                 }
-                if !state.availableSteps.isEmpty || stepID != nil {
-                    Picker("关联目标步骤", selection: $stepID) {
+                if !state.availableSteps.isEmpty || draft.stepID != nil {
+                    Picker("关联目标步骤", selection: $draft.stepID) {
                         Text("不关联").tag(nil as Int?)
-                        if stepID != nil && step == nil {
-                            Text("步骤已不可用").tag(stepID)
+                        if draft.stepID != nil && step == nil {
+                            Text("步骤已不可用").tag(draft.stepID)
                         }
                         ForEach(state.availableSteps, id: \.item) { link in
                             Text(verbatim: link.title).tag(Optional(link.item))
                         }
                     }
-                    if stepID != nil {
+                    if draft.stepID != nil {
                         Text(step == nil ? "步骤已完成、正在执行或已移除，请改选。" :
                             "关联用于跟踪进度。请在消息里写明任务，收到答复后手动勾选完成。")
                             .font(.footnote).foregroundStyle(Color.dockSecondary)
                     }
                 }
                 if !state.memories.isEmpty {
-                    DisclosureGroup("附上记忆（\(chosen.count)）") {
+                    DisclosureGroup("附上记忆（\(draft.chosen.count)）") {
                         ForEach(state.memories) { memory in
                             Toggle(isOn: Binding(
-                                get: { chosen.contains(memory.id) },
+                                get: { draft.chosen.contains(memory.id) },
                                 set: { include in
-                                    if include { chosen.insert(memory.id) } else { chosen.remove(memory.id) }
+                                    if include { draft.chosen.insert(memory.id) } else { draft.chosen.remove(memory.id) }
                                 }
                             )) {
                                 Text(verbatim: memory.body)
                             }
                             .tint(Color.dockAmber)
-                            .disabled(chosen.count >= 20 && !chosen.contains(memory.id))
+                            .disabled(draft.chosen.count >= 20 && !draft.chosen.contains(memory.id))
                         }
                     }
                 }
-                TextField("想问点什么？", text: $input, axis: .vertical).lineLimit(2...8)
                 if text.unicodeScalars.count > 2000 {
                     Text("每条消息最多 2,000 字。").font(.footnote).foregroundStyle(Color.dockError)
                 }
                 if state.plans != nil, let expiry { scheduleControls(expiry) }
-                Button(delayed ? "预览预约内容" : "预览发送内容", systemImage: "doc.text.magnifyingglass") { preview() }
+                Button(draft.delayed ? "预览预约内容" : "预览发送内容", systemImage: "doc.text.magnifyingglass") { preview() }
                     .buttonStyle(DockAction())
                     .disabled(!canRequest)
             }
@@ -175,14 +268,14 @@ struct Chats: View {
     @ViewBuilder private func scheduleControls(_ expiry: Date) -> some View {
         let now = Date.now
         let end = Plan.latest(expiry: expiry, now: now)
-        Toggle("定时发送", isOn: $delayed)
+        Toggle("定时发送", isOn: $draft.delayed)
             .tint(Color.dockAmber)
-            .onChange(of: delayed) { _, enabled in
-                if enabled { runAt = min(Date.now.addingTimeInterval(900), end) }
+            .onChange(of: draft.delayed) { _, enabled in
+                if enabled { draft.runAt = min(Date.now.addingTimeInterval(900), end) }
             }
-        if delayed {
+        if draft.delayed {
             if end > now {
-                DatePicker("本地时间", selection: $runAt, in: now...end, displayedComponents: [.date, .hourAndMinute])
+                DatePicker("本地时间", selection: $draft.runAt, in: now...end, displayedComponents: [.date, .hourAndMinute])
             }
             Text("最晚可选 \(end.formatted(date: .abbreviated, time: .shortened))。保持电脑在线，断开配对会撤销预约。")
                 .font(.footnote).foregroundStyle(Color.dockSecondary)
@@ -195,7 +288,7 @@ struct Chats: View {
     @ViewBuilder private func answer(_ turn: Conversation.Turn) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(verbatim: "\(turn.agent) · #\(turn.id)").font(.caption.bold()).foregroundStyle(Color.dockText)
+                Text(verbatim: turn.agent).font(.caption.bold()).foregroundStyle(Color.dockText)
                 Spacer()
                 if let result = turn.answer {
                     ShareLink(item: result) { Image(systemName: "square.and.arrow.up") }
@@ -205,8 +298,8 @@ struct Chats: View {
             if let result = turn.answer {
                 Text(verbatim: result).textSelection(.enabled)
             } else {
-                Text(turn.pending ? "等待执行器答复…" : "未收到答复，请检查电脑端记录。")
-                    .foregroundStyle(Color.dockSecondary)
+                Text(turn.pending ? turn.progress : "未收到答复，请先核对电脑上的执行记录。")
+                    .foregroundStyle(turn.pending ? Color.dockSecondary : Color.dockError)
             }
         }
     }

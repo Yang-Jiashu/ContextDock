@@ -183,7 +183,7 @@ def check(browser, server, app, agent, token):
     expect(desktop.locator("#sheet-title")).to_have_text("Continue work")
     expect(desktop.locator("#append-continuity")).to_have_text("Append to draft")
     desktop.locator("#sheet-close").click()
-    desktop.locator("#worker").select_option("codex")
+    desktop.locator('#agent-dock [data-agent="codex"]').click()
     desktop.locator("#composer").fill("A new conversation")
     desktop.locator("#send").click()
     expect(desktop.locator("#confirm")).to_be_enabled()

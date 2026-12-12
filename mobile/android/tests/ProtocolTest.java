@@ -124,6 +124,13 @@ public final class ProtocolTest {
         check(AgentChoice.pending(turns));
         turns.getJSONObject(0).put("status","expired");
         check(!AgentChoice.pending(turns));
+        check(AgentChoice.activity(turns)==AgentChoice.Activity.INTERRUPTED);
+        check(AgentChoice.progress(turns.getJSONObject(0)).equals("已过期"));
+        turns.put(new JSONObject().put("status","claimed"));
+        check(AgentChoice.activity(turns)==AgentChoice.Activity.WAITING);
+        turns.getJSONObject(1).put("status","done").put("answer","可以出发");
+        check(AgentChoice.activity(turns)==AgentChoice.Activity.READY);
+        check(AgentChoice.label("codex","codex",null).equals("codex"));
 
         JSONObject worker = new JSONObject().put("name","helper").put("engine","stdio");
         JSONObject preview = new JSONObject(worker.toString()).put("agent","helper").put("digest","approved")

@@ -1,24 +1,26 @@
 <p align="center">
-  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v1.3.0</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
+  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v1.4.0</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
 </p>
 
-<p align="center">
-<picture>
-  <source media="(max-width: 600px)" srcset="docs/showcase/cover-zh-mobile.png">
-  <img src="docs/showcase/cover-zh.png" width="100%" alt="ContextDock 个人助理。电脑上问 Codex 几点到湖边拍日出，手机上让 Claude 接着算骑车出发的时间。">
-</picture>
-</p>
+<h1 align="center"><img src="src/contextdock/icon-192.png" width="36" alt=""> ContextDock</h1>
+<p align="center"><strong>让不同 Agent 接着彼此的工作。</strong></p>
 
-**ContextDock 让不同 Agent 接着彼此的工作。** 同一份项目记录可以从终端、编辑器、Python 程序和 MCP 客户端读写。你也可以在电脑上运行个人助理，用手机切换在线 Agent、查看结果、接收任务完成提醒。
-
-**在「今天」里，点一个图标，小渡就会飞到那个 Agent 上。** 切换时保留草稿和已选记忆。发送前先看接收方和上下文，确认后才会派发。没有运行模型时，图标可以直接用来设提醒、存偏好和建目标。
+在电脑上发起任务，出门后用手机看进度。打开一段对话，换一个 Agent 接着做。哪些记忆、答复或文件摘录一起交给它，由你预览后确认。
 
 <picture>
+  <source media="(max-width: 600px)" srcset="docs/showcase/dock-mobile-zh.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/showcase/dock-zh.png">
-  <img width="100%" src="docs/showcase/dock-zh.gif" alt="在网页助理里切换执行器，草稿跟随保留。">
+  <img width="100%" src="docs/showcase/dock-zh.gif" alt="网页工作区中，小渡跟随选择跳到目标 Agent，原草稿和任务进展保持可见。">
 </picture>
 
 <sub>网页实录，示例数据。<a href="docs/showcase/dock-mobile-zh.png">手机画面</a> · <a href="docs/brand/README.md">小渡 Dori</a> · <a href="docs/showcase/continuity-zh.png">接着做</a> · <a href="docs/showcase/source-zh.png">记忆来源</a></sub>
+
+### 打开「今天」，先看哪件事需要你
+
+- **有任务中断**。点顶部提示，打开未完成的请求，可以把原问题放回草稿。已有草稿会保留。选好接手的 Agent，重新预览后再决定是否发送。
+- **有任务在跑**。按「进行中」筛选，查看排队或运行时间。点「已回复」看结果，打开原对话就能继续。
+- **想换个 Agent**。点按或滑过输入框下方的 Agent 名称，小渡会跟着移动。草稿和已选记忆都会留下。尚未连接时点「连接 Agent」查看电脑上的操作步骤。
+- **想把自己的工具也接进来**。CLI、JSON Lines、Python 和 MCP 客户端可以读写同一个项目的交接记录。个人空间和项目记录默认分开保存。
 
 ## 让自己的工具接入
 
@@ -78,7 +80,7 @@ contextdock --agent qa context snapshot
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/showcase/graph-zh-mobile.png">
-  <img src="docs/showcase/graph-zh.png" width="100%" alt="上下文图谱示例。拍日出目标关联三个步骤，已完成的器材清单连到两轮问答，右侧展示 Claude 的答复和直接关联。">
+  <img src="docs/showcase/graph-zh.png" width="100%" alt="上下文图谱示例。拍日出目标关联三个步骤，已完成的器材清单连到两轮问答，高亮路径可选入上下文。">
 </picture>
 
 在电脑或配对手机的网页版点顶部**图谱**，选一个起点，点**找路径**，再选终点。想接着问时，可以逐条选择，也可以让小渡推荐相关记录。预览并编辑引用，再追加到草稿。**浏览和整理时不会调用模型。** 升级前没有记录的记忆使用关系会留空。
@@ -97,7 +99,7 @@ contextdock --agent qa context snapshot
 
 Codex 改完分页，Claude Code 补回归测试，Cursor 检查移动端。每个客户端通过 MCP 读写同一份项目记录。在看板点[关系图](docs/showcase/project-graph-zh.png)，就能从一个任务查到谁发起了交接、谁在处理，以及哪些任务提到了同一路径。
 
-[![项目看板展示 Codex 的交接、Claude 领取的测试和 Cursor 的移动端任务](docs/dashboard-zh.png)](docs/projects.zh-CN.md)
+[![Atlas 项目看板显示三名 Agent、交接记录和团队任务状态](docs/dashboard-zh.png)](docs/projects.zh-CN.md)
 
 **无需模型就能试交接。** 已安装命令行工具时，运行 `contextdock --lang zh demo --board`。两个本地 MCP 客户端会在临时项目里演示交接、领取和完成。打开终端打印的地址看结果，按 Ctrl+C 退出。使用独立包时，把命令里的 `contextdock` 换成实际程序路径。
 
@@ -120,11 +122,11 @@ contextdock doctor
 
 [个人助理指南](docs/personal.zh-CN.md) · [设计依据与已有项目接入](docs/personal-agent.zh-CN.md) · [更新记录](CHANGELOG.md) · [参与开发](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.3.0
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0-linux-x86_64.tar.gz
-[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0-Starter.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0.zip
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.4.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0-linux-x86_64.tar.gz
+[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0-Starter.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0.zip

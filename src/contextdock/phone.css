@@ -1,22 +1,27 @@
 /* Included only in the paired browser. */
-#mobile-tools:not(:empty) {margin:17px 0 -3px}
-#phone-strip {gap:12px; padding:11px 14px; flex-wrap:wrap}
-#phone-strip strong {font-size:14px; line-height:1.4}
-#phone-strip small {display:block; font-variant-numeric:tabular-nums}
-.phone-mode {gap:11px}
-.phone-mode::before {
-  content:""; flex:none; width:12px; height:21px; border:2px solid currentColor;
-  background:linear-gradient(currentColor,currentColor) center bottom 2px/5px 2px no-repeat;
-  color:var(--ink); border-radius:4px;
+#session-tools:has(#phone-strip) {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
+  margin-top:18px; padding:8px 16px; background:var(--paper); border:1px solid var(--line); border-radius:16px;
 }
-#mobile-tools button,.phone-actions button,#phone-dialog button {min-height:44px; font-size:14px}
-#phone-disconnect {color:var(--muted); font-weight:550; text-decoration:underline; text-underline-offset:3px}
-#phone-handoff {margin-left:auto}
-#phone-handoff svg {width:15px; height:15px}
-.phone-actions {margin-top:12px; flex-wrap:wrap; gap:9px}
-.phone-actions button {flex:1}
-.phone-actions [data-action=claim] {background:var(--gold); color:var(--black); border-color:transparent; font-weight:650}
-.phone-actions [data-action=claim]:hover {background:#f2b600}
+#phone-strip {gap:13px}
+#phone-strip strong {font-size:13px; line-height:1.4; font-weight:600}
+#phone-strip small {font-variant-numeric:tabular-nums; margin-left:10px}
+.phone-mode {gap:11px; min-width:0}
+.phone-mode::before {
+  content:""; flex:none; width:11px; height:18px; border:1.6px solid currentColor;
+  background:linear-gradient(currentColor,currentColor) center bottom 2px/5px 1.5px no-repeat;
+  color:var(--muted); border-radius:4px;
+}
+#phone-disconnect {width:38px; min-height:38px}
+#phone-disconnect:hover {color:#b34e35}
+#phone-handoff svg {width:16px; height:16px}
+.phone-actions {margin-top:14px; flex-wrap:wrap; gap:8px}
+.phone-actions button,#phone-dialog button {min-height:44px; font-size:14px}
+.phone-actions button {flex:1; font-weight:560}
+.phone-actions [data-action=claim] {background:var(--chip); color:var(--on-chip); border-color:transparent}
+.phone-actions [data-action=claim]:hover {background:var(--ink)}
+.phone-actions:has([data-action=dispatch]) [data-action=claim] {background:var(--paper); color:var(--ink); border-color:var(--line)}
+.phone-actions:has([data-action=dispatch]) [data-action=claim]:hover {background:var(--surface)}
 #phone-dialog {
   width:min(480px,95vw); max-width:none; padding:0; max-height:92vh; max-height:92dvh;
   overflow:auto; overflow-wrap:anywhere; overscroll-behavior:contain; scroll-padding-bottom:85px;
@@ -45,17 +50,24 @@
   background:var(--black); color:#fff; border-radius:9px; pointer-events:none; text-align:center;
 }
 @media (max-width:560px) {
-  #phone-strip {gap:8px; padding:11px 13px 13px}
-  #phone-strip strong {font-size:13px}
-  #phone-handoff {flex-basis:100%}
-  .phone-mode {flex:1; min-width:130px}
+  #session-tools:has(#phone-strip) {margin-top:12px;padding:6px 12px}
+  #phone-strip {gap:4px}
+  #phone-strip small {display:block; margin:0; font-size:11px; line-height:1.4}
+  .phone-mode {gap:9px}
   .phone-mode strong {display:block}
+  #phone-handoff {padding-inline:12px; min-height:44px}
+  .phone-actions button {font-size:13px; padding-inline:9px}
   #phone-dialog {margin:auto 0 0; width:100%; border-radius:18px 18px 0 0; border-bottom:none}
   #phone-fields {padding:17px}
   #phone-dialog .phone-controls {padding-inline:17px}
   .phone-controls button {flex:1}
-  .search input,select,.panel-head select {font-size:16px}
-  .mobile button {min-height:42px}
+  .search input {font-size:16px}
+}
+@media (max-width:370px) {
+  .phone-mode::before {display:none}
+  #phone-disconnect {width:32px}
+  #phone-handoff {padding-inline:8px}
+  #phone-handoff svg {display:none}
 }
 @media (max-width:560px) and (prefers-reduced-motion:no-preference) {
   /* Keep native dialog focus, scroll position and dismissal intact. */

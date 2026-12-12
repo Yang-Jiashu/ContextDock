@@ -95,6 +95,7 @@ def test_preview_is_exact_private_and_switches_workers(phone, workers):
             "turns": [
                 {
                     "task_id": 1,
+                    "updated_at": phone.get("task", 1)["task"]["updated_at"],
                     "text": args["text"],
                     "agent": "planner",
                     "status": "done",
@@ -102,6 +103,7 @@ def test_preview_is_exact_private_and_switches_workers(phone, workers):
                 },
                 {
                     "task_id": 2,
+                    "updated_at": phone.get("task", 2)["task"]["updated_at"],
                     "text": "请复核",
                     "agent": "critic",
                     "status": "done",

@@ -43,9 +43,17 @@ def check_theme():
         red, green, blue = (linear(rgb[i : i + 2]) for i in (1, 3, 5))
         return 0.2126 * red + 0.7152 * green + 0.0722 * blue
 
-    for fg, bg in (("ink", "amber"), ("ink", "fog"), ("muted", "fog"), ("ink", "line")):
-        ratio = (luminance(colors[bg]) + 0.05) / (luminance(colors[fg]) + 0.05)
-        assert ratio >= 4.5, (fg, bg, ratio)
+    night = ET.parse(APP / "res/values-night/styles.xml")
+    dark = colors | {node.get("name"): node.text for node in night.findall("color")}
+    for palette in (colors, dark):
+        for fg, bg in [
+            ("ink", "amber"),
+            ("text", "line"),
+            *((fg, bg) for fg in ("text", "muted", "sage", "alert") for bg in ("fog", "paper")),
+        ]:
+            a, b = sorted([luminance(palette[bg]), luminance(palette[fg])])
+            ratio = (b + 0.05) / (a + 0.05)
+            assert ratio >= 4.5, (fg, bg, ratio)
 
 
 def main(tmp):

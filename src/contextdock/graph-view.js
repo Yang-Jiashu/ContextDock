@@ -5,7 +5,6 @@
 function graphScene(inspect) {
   const box=$("map-viewport"), canvas=$("map-canvas");
   const glyph={goal:"goals",todo:"todos",turn:"chat",thread:"list",memory:"memory"};
-  const color={goal:"#ffca31",todo:"#60e1bd",turn:"#84b4ff",thread:"#b9a2ff",memory:"#ff947d"};
   let points=[],edges=[],group,scene,width,height,scale=1,x=0,y=0;
   let moving=null,ignore=false;
   const fingers=new Map();
@@ -148,22 +147,22 @@ function graphScene(inspect) {
     x=y=0;scale=1;position();transform();highlight();
   }
   function drawNode(p,mobile,density){
-    const {g,node,r}=p,c=color[node.kind];
+    const {g,node,r}=p;
     const compact=mobile||density<.86;
     g.replaceChildren();
-    svg("title",g).textContent=node.text;
+    svg("title",g).textContent=scene.describe(node)+" · "+node.text;
     const nearest=Math.min(...points.filter(q=>q!==p).map(q=>Math.hypot(q.x-p.x,q.y-p.y)));
-    svg("circle",g,{r:Math.min(Math.max(r+10,22),nearest/2),fill:"transparent"});
-    p.halo=svg("circle",g,{r:r+10,"pointer-events":"none",fill:c,"fill-opacity":.1});
-    p.ring=svg("circle",g,{r:r+5,stroke:c,"stroke-width":1.5});
-    svg("circle",g,{r,fill:c});
+    svg("circle",g,{class:"map-hit",r:Math.min(Math.max(r+10,22),nearest/2),fill:"transparent"});
+    p.halo=svg("circle",g,{r:r+9,"pointer-events":"none",fill:"#e2ae4e","fill-opacity":.22});
+    p.ring=svg("circle",g,{r:r+4,stroke:"#b17b23","stroke-width":1.6});
+    svg("circle",g,{class:"map-disc",r,"stroke-width":1.25});
     const s=r*1.02;
-    svg("use",g,{href:"#i-"+(node.done?"send":glyph[node.kind]),width:s,height:s,x:-s/2,y:-s/2,stroke:"#10141d","stroke-width":2});
-    const name=node.kind==="turn"&&node.agent?node.agent:node.text.trim().replace(/\s+/gu," ");
+    svg("use",g,{href:"#i-"+(node.done?"send":glyph[node.kind]),width:s,height:s,x:-s/2,y:-s/2,"stroke-width":1.9});
+    const name=node.kind==="turn"&&node.agent?node.agent+" · "+node.id.split(":")[1]:node.text.trim().replace(/\s+/gu," ");
     const available=Math.min(...points.filter(q=>q!==p&&Math.abs(q.y-p.y)<r*2+32).map(q=>Math.abs(p.x-q.x)));
     const max=Math.min(available-8,2*Math.min(p.x,width-p.x)-8,(mobile?110:202)*density);
-    const size=(compact?12:14)*Math.max(.85,density);
-    const text=svg("text",g,{"text-anchor":"middle",y:r+(compact?18:24),fill:"#f6f7fa","font-size":size,"font-weight":600,stroke:"#14171f","stroke-width":4,"paint-order":"stroke"});
+    const size=(compact?12.5:14)*Math.max(.9,density);
+    const text=svg("text",g,{"text-anchor":"middle",y:r+(compact?18:23),fill:"#282a25","font-size":size,"font-weight":600,stroke:"#f8f7f2","stroke-width":5,"paint-order":"stroke"});
     const chars=Array.from(name);
     let low=Math.min(chars.length,2),high=Math.min(chars.length,26);
     const label=len=>chars.slice(0,len).join("")+(len<chars.length?"…":"");
@@ -178,9 +177,9 @@ function graphScene(inspect) {
       text.textContent=label(low);
     }
     p.labelWidth=text.getComputedTextLength();
-    p.tick=svg("g",g,{transform:"translate("+r*.8+" "+(-r*.8)+")"});
-    svg("circle",p.tick,{r:9,fill:"white",stroke:"#13171f","stroke-width":2});
-    svg("path",p.tick,{d:"M-4 0l3 3 5-6",stroke:"#11151d","stroke-width":2});
+    p.tick=svg("g",g,{transform:"translate("+r*.8+" "+(-r*.8)+")","aria-hidden":"true"});
+    svg("circle",p.tick,{r:10,fill:"#375b49",stroke:"#faf9f6","stroke-width":2});
+    p.order=svg("text",p.tick,{"text-anchor":"middle",y:4,fill:"white","font-size":12,"font-weight":700});
   }
   function position(){
     for(const p of points)p.g.setAttribute("transform","translate("+p.x+" "+p.y+")");
@@ -210,7 +209,7 @@ function graphScene(inspect) {
     }
     for(const e of edges){
       const {x,y}=e,hw=e.width/2;
-      const room=width>=530&&e.bright&&occupied.every(([cx,cy,w,h])=>Math.abs(cx-x)>hw+w||Math.abs(cy-y)>12+h);
+      const room=e.bright&&occupied.every(([cx,cy,w,h])=>Math.abs(cx-x)>hw+w||Math.abs(cy-y)>12+h);
       e.caption.setAttribute("visibility",room?"visible":"hidden");
       if(room){
         e.caption.setAttribute("transform","translate("+x+" "+y+")");
@@ -220,26 +219,30 @@ function graphScene(inspect) {
   }
   function highlight(){
     const {id,path,picks}=scene;
+    const order=[...picks.keys()];
     for(const p of points){
       const active=id===p.node.id,onPath=path.includes(p.node.id);
       p.ring.setAttribute("opacity",active||onPath?1:0);
-      p.halo.setAttribute("opacity",active?1:.36);
+      p.halo.setAttribute("opacity",active?1:0);
+      p.order.textContent=order.indexOf(p.node.id)+1||"";
       p.tick.setAttribute("visibility",picks.has(p.node.id)?"visible":"hidden");
       p.g.setAttribute("aria-pressed",String(active));
-      p.g.setAttribute("opacity",path.length>1&&!onPath ? .45 : 1);
+      // Keep the disc opaque so a dimmed edge never shows through its glyph.
+      p.g.classList.toggle("map-muted",path.length>1&&!onPath);
     }
     for(const edge of edges){
       const {a,b,line,tip}=edge;
       const i=path.indexOf(a.node.id),j=path.indexOf(b.node.id);
       const lit=i>=0&&j>=0&&Math.abs(i-j)===1;
       const bright=path.length<2&&(id===a.node.id||id===b.node.id);
-      const c=lit?"#ffcd49":bright?color[scene.nodes.get(id).kind]:color[b.node.kind];
+      const c=lit?"#b57818":bright?"#3b5b4e":"#878b80";
       line.setAttribute("stroke",c);
-      line.setAttribute("stroke-width",lit?3:bright?2.1:1.55);
-      line.setAttribute("opacity",lit ? .96 : bright ? .78 : path.length>1 ? .18 : .53);
+      line.setAttribute("stroke-width",lit?2.7:bright?1.95:1.4);
+      line.setAttribute("opacity",lit ? 1 : bright ? .93 : path.length>1 ? .28 : .76);
       tip.setAttribute("fill",c);
+      tip.setAttribute("opacity",path.length>1&&!lit ? .28 : 1);
       edge.bright=bright||lit;
-      edge.caption.setAttribute("fill",lit?c:"#f4f6fd");
+      edge.caption.setAttribute("fill",lit?"#754912":"#314d41");
     }
     captions();
   }
@@ -278,15 +281,15 @@ function graphScene(inspect) {
     }
     for(const e of edges){
       e.caption=svg("g",group,{"pointer-events":"none","aria-hidden":"true"});
-      const text=svg("text",e.caption,{"text-anchor":"middle",y:4,"font-size":12,"font-weight":500});
+      const text=svg("text",e.caption,{"text-anchor":"middle",y:4,"font-size":12,"font-weight":550});
       text.textContent=scene.relation(e.kind);
       e.width=text.getComputedTextLength()+18;
-      const bg=svg("rect",e.caption,{x:-e.width/2,y:-12,width:e.width,height:24,rx:9,fill:"#262d3c",stroke:"#414959","stroke-width":1});
+      const bg=svg("rect",e.caption,{x:-e.width/2,y:-12,width:e.width,height:24,rx:7,fill:"#fffefa",stroke:"#d5d8cf","stroke-width":1});
       e.caption.prepend(bg);
     }
     for(const p of points){
       const {id,text}=p.node;
-      p.g=svg("g",group,{"data-node":id,role:"button",tabindex:0,"aria-label":scene.describe(p.node)+" · "+text});
+      p.g=svg("g",group,{"data-node":id,class:"map-"+p.node.kind,role:"button",tabindex:0,"aria-label":scene.describe(p.node)+" · "+text});
       p.g.onclick=e=>{if(!ignore||e.detail===0)inspect(id);};
       p.g.onkeydown=e=>{
         if(e.key==="Enter"||e.key===" "){e.preventDefault();inspect(id);}

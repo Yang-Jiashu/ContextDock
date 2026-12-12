@@ -10,6 +10,7 @@ if (!["zh","en"].includes(language)) language=navigator.language.startsWith("zh"
 const zh=()=>language==="zh";
 const tr=(a,b)=>zh()?a:b;
 const copy={
+  activity:["任务动态","Agent activity"],allChats:["对话","Chats"],search:["搜索","Search"],connectAgent:["连接 Agent","Connect agent"],
   resume:["接着做","Pick up"],goals:["目标","Goals"],newGoal:["新建目标","New goal"],makePlan:["让 AI 拆解","Plan with AI"],importGoal:["导入清单","Import a list"],
   pair:["连接个人助理","Pair your assistant"],code:["一次性配对码","One-time pairing code"],
   connect:["连接这台设备","Connect this device"],today:["今天","Today"],chat:["对话","Chats"],
@@ -30,7 +31,7 @@ const copy={
   reminder:["设个提醒","Reminder"],remember:["记住偏好","Remember"],brief:["今日概览","Briefing"],
   answers:["对话回复","Chat replies"],expired:["已停止或未被领取。可在协作面板查看详情。","Stopped or unclaimed. Check the agent dashboard."],
   open:["等待接单…","Queued…"],claimed:["正在处理…","Working…"],me:["我","You"],
-  setup:["还没有在线的执行器。先保存待办和记忆，或在电脑上用 --worker 或 --adapter 接入助理。","Save to-dos and memories here. Connect an agent on your computer with --worker or --adapter to start chatting."],
+  setup:["还没有在线的 Agent。点下方「连接 Agent」查看接入步骤。","Choose Connect agent below to set up your first chat."],
   failed:["连接失败，请检查网络和电脑服务。","Could not connect. Check the network and computer service."],
 };
 const t=k=>copy[k][zh()?0:1];
@@ -97,7 +98,7 @@ function restoreComposer(key){
 }
 const pages=["today","chat","goals","todos","memory"];
 function translate(){
-  setupCapture();setupGoals();DockGraph.setup();
+  setupCapture();setupGoals();DockGraph.setup();ConnectGuide.setup();
   $("retry-load").textContent=tr("重试","Retry");
   $("nav").setAttribute("aria-label",tr("主要功能","Navigation"));
   document.documentElement.lang=zh()?"zh-CN":"en";
@@ -115,7 +116,7 @@ function translate(){
     tr("输入电脑上显示的 10 位配对码，每台设备用不同的码。","Enter the ten digits on your computer. Each device needs its own code.");
   $("pair-tip").textContent=local?tr("链接 10 分钟内有效。若已用完，请重启服务。","Links last ten minutes. Restart the service if all links were used."):
     tr("iPhone 请先在 Safari 选择「分享」→「添加到主屏幕」，从图标启动后再配对。安卓可用 Chrome。","On iPhone, use Safari → Share → Add to Home Screen and pair from the icon. On Android use Chrome.");
-  for(const [id,title] of Object.entries({bell:t("notifications"),settings:t("settings"),"settings-close":tr("关闭","Close"),"continue-work":t("resume"),worker:tr("执行器","Worker"),composer:t("prompt"),"thread-select":t("recent"),"draft-text":tr("内容","Content")})) label($(id),title);
+  for(const [id,title] of Object.entries({bell:t("notifications"),settings:t("settings"),"settings-close":tr("关闭","Close"),"continue-work":t("resume"),worker:tr("选择 Agent","Choose an agent"),composer:t("prompt"),"thread-select":t("recent"),"draft-text":tr("内容","Content")})) label($(id),title);
   $("nav").replaceChildren(...pages.map(id=>{
     const nav=button("",t(id),()=>show(id),id);nav.id="nav-"+id;return nav;
   }));
@@ -156,7 +157,7 @@ async function post(path,data){
 const mutate=(name,data)=>post("/api/personal/"+name,data);
 function lock(message=""){
   clearTimeout(expireTimer); fresh++; generation++;
-  closeCapture();clearActions();resetGoals();DockGraph.close();Dock.clear();
+  closeCapture();clearActions();resetGoals();DockGraph.close();Dock.clear();Activity.clear();ConnectGuide.clear();
   $("retry-load").hidden=true;
   state=null; tag=bearer=""; current=null; view="today";newChat=false;
   delete $("worker").dataset.list;
@@ -164,7 +165,7 @@ function lock(message=""){
   $("allow-tools").checked=false;$("allow-tools").onchange=null;
   try {sessionStorage.removeItem(key);}catch{}
   for(const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
-  for(const id of ["turns","memory-list","choices","todos-list","recent","latest","today-list","thread-select","preview-title","preview-body","review-info","session-name","space-name","worker","toast"]) $(id).replaceChildren();
+  for(const id of ["turns","memory-list","choices","todos-list","recent","latest","today-list","thread-select","preview-title","preview-body","review-info","session-name","space-name","worker","toast","connected","summary"]) $(id).replaceChildren();
   for(const id of ["draft-text","draft-due","composer","pair-code"])$(id).value="";
   $("app").hidden=true;$("gate").hidden=false;$("loading").hidden=true;$("pair-form").hidden=false;
   $("pair-error").textContent=message;
@@ -277,8 +278,11 @@ function brief(){
 }
 function lists(){
   const list=$("todos-list"), home=$("today-list"), memory=$("memory-list");
-  home.replaceChildren(...scheduled().slice(0,5).map(x=>todoRow(x,false)));
-  if(!home.children.length)home.append(empty(tr("今天没有待办，点「设个提醒」安排一件事。","Your day is clear. Set a reminder above."),"todos"));
+  const goal=state.goals.find(g=>!g.completed&&g.total>0);
+  const next=goal?.items.find(id=>state.todos.some(x=>id===x.id&&!x.done));
+  home.replaceChildren(...scheduled().filter(x=>x.id!==next||x.due_at).slice(0,4).map(x=>todoRow(x,false)));
+  if(!home.children.length&&!next&&!state.plans?.some(p=>["scheduled","needs_review"].includes(p.status)))
+    home.append(button("empty",t("addTodo"),()=>draft("todo",""),"plus"));
   list.replaceChildren();
   const groups={overdue:[],today:[],later:[],unscheduled:[],previous:[]};
   const day=localTime(new Date()).slice(0,10);
@@ -299,29 +303,23 @@ function lists(){
   if(!memory.children.length)memory.append(empty(t("nomem"),"memory"));
 }
 function chats(){
-  const latest=$("latest"),recent=$("recent"),turns=$("turns"), select=$("thread-select");
+  const recent=$("recent"),turns=$("turns"), select=$("thread-select");
   const thread=state.threads.find(x=>x.id===current);
   const lastReply=turns.lastElementChild;
   const lastID=lastReply?.id, waiting=lastReply?.hasAttribute("data-waiting");
-  recent.replaceChildren();latest.replaceChildren();turns.replaceChildren();
+  recent.replaceChildren();turns.replaceChildren();
   select.replaceChildren(new Option(t("new"),""));
   for(const [i,x] of state.threads.entries()){
     const pick=()=>show("chat",x.id);
     select.add(new Option(x.title,String(x.id)));
     const link=button("",x.title,pick);
+    link.dataset.phase=Activity.phase(x);
+    link.title=x.title;
     if(view==="chat" && current===x.id)link.setAttribute("aria-current","page");
-    if(i<8)recent.append(link);
-    if(i<3){
-      const last=x.turns.at(-1), line=button("thread",null,pick,"chat");
-      const text=el("div","grow");
-      text.append(el("div","",x.title),el("small","",last.agent+" · "+(last.answer||t(last.status))));
-      line.append(text,icon("next"));latest.append(line);
-    }
+    if(i<7)recent.append(link);
   }
-  if(!state.threads.length){
-    recent.append(el("small","",t("nochat")));
-    latest.append(empty(state.workers.length?tr("输入一个问题，开始与助理对话。","Ask your first question above."):t("setup"),"chat"));
-  }
+  if(!state.threads.length)recent.append(el("small","",t("nochat")));
+  Activity.render();
   select.value=thread?String(thread.id):"";
   select.hidden=!state.threads.length;
   if(thread){
@@ -331,6 +329,19 @@ function chats(){
       a.id="task-"+turn.task_id;
       a.toggleAttribute("data-waiting",["open","claimed"].includes(turn.status));
       a.append(el("small","",turn.agent+" · #"+turn.task_id),el("p","",turn.answer||t(turn.status)));
+      if(turn===thread.turns.at(-1)&&turn.status==="expired"){
+        const retry=button("text",tr("把原问题放入草稿","Use original question"),()=>{
+          const input=$("composer");
+          if(!input.value.trim()){
+            input.value=turn.text;
+            input.dispatchEvent(new Event("input",{bubbles:true}));
+          }else if(input.value!==turn.text){
+            toast(tr("已保留现有草稿，清空后可以放入原问题。","Draft kept. Clear it to reuse the original question."));
+          }
+          input.focus();
+        },"resume");
+        a.append(retry);
+      }
       if(turn.answer){
         const todo=button("text",t("addTodo"),()=>draft("todo",turn.answer.slice(0,240)),"plus");
         const save=button("text",t("remember"),()=>rememberReply(turn),"memory");
@@ -359,9 +370,13 @@ function setupComposer(){
     if(!state.workers.length)worker.add(new Option(tr("本地助理","Local"),""));
   }
   worker.disabled=!state.workers.length;
+  worker.hidden=view!=="chat"||!state.workers.length;
+  $("connect-agent").hidden=!!state.workers.length;
+  $("landing").hidden=view!=="today"||!state.workers.length;
+  $("toolbar").classList.toggle("with-dock",!$("landing").hidden);
   if([...worker.options].some(w=>w.value===old))worker.value=old;
   else if(state.workers.some(w=>w.name==="codex"))worker.value="codex";
-  $("composer").placeholder=view==="chat" && current?tr("继续追问，也可以切换执行器…","Ask a follow-up or switch workers…"):
+  $("composer").placeholder=view==="chat" && current?tr("继续追问，或换一个 Agent 接手…","Ask a follow-up or switch agents…"):
     state.workers.length?t("prompt"):tr("试试「明天下午 3 点提醒我取快递」","Try “Remind me tomorrow at 3 pm to pick up a parcel”");
   selected=new Set([...selected].filter(id=>state.memories.some(m=>m.id===id)));
   const choices=$("choices");
@@ -391,9 +406,8 @@ function render(){
   }
   $("date").textContent=now.toLocaleDateString(zh()?"zh-CN":"en-US",{weekday:"long",month:"long",day:"numeric"});
   $("greeting").textContent=hour<12?tr("早上好","Good morning"):hour<18?tr("下午好","Good afternoon"):tr("晚上好","Good evening");
-  $("summary").textContent=summary();
-  $("space-name").textContent=(state.isolated?t("local"):state.project)+" · "+
-    (state.workers.length?tr(state.workers.length+" 个执行器在线",state.workers.length+" online"):t(state.phone.local?"localOnly":"secure"));
+  $("space-name").textContent=state.isolated?t("local"):state.project;
+  $("connected").textContent=state.workers.length?tr(state.workers.length+" 个 Agent 在线",state.workers.length+" online"):t(state.phone.local?"localOnly":"secure");
   document.querySelector(".dot").classList.toggle("active",state.workers.length>0);
   $("bell").setAttribute("aria-pressed",String(state.phone.subscribed));
   $("session-name").textContent=(state.isolated?t("local"):state.project)+" · "+t(state.phone.local?"localOnly":"secure");
@@ -619,7 +633,14 @@ $("composer").onkeydown=e=>{
   }
 };
 $("include-memory").onclick=()=>{$("choices").hidden=!$("choices").hidden;memoryCount();};
-$("new").onclick=()=>{show("chat",null);$("composer").focus();};
+$("connect-agent").onclick=()=>ConnectGuide.open();
+$("find").querySelector("kbd").textContent=/Mac|iPhone|iPad/.test(navigator.platform)?"⌘ K":"Ctrl K";
+document.addEventListener("keydown",e=>{
+  if(state&&!busy&&!e.isComposing&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"&&!document.querySelector("dialog[open]")){
+    e.preventDefault();$("find").click();
+  }
+});
+$("start-chat").onclick=$("new").onclick=()=>{show("chat",null);$("composer").focus();};
 $("thread-select").onchange=()=>show("chat",Number($("thread-select").value)||null);
 $("all-todos").onclick=()=>show("todos");
 $("all-chats").onclick=()=>show("chat");

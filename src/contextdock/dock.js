@@ -79,15 +79,9 @@ const Dock = (() => {
     animate(active,[{transform:"scale(.9)"},{transform:"translateY(-4px) scale(1.15)",offset:.5},{}],285);
   }
   function tile(name,art,tone,select,value){
-    const b=button("agent-tile",name,()=>{
-      if(value===undefined){
-        highlight(b,true);
-        setTimeout(()=>{if(b.isConnected&&!over)rest();},440);
-      }
-      select();
-    });
+    const b=button("agent-tile",name,select);
     b.dataset.tone=tone;
-    if(value!==undefined)b.dataset.agent=value;
+    b.dataset.agent=value;
     const face=el("span","tile");
     face.append(icon(art));b.prepend(face);
     label(b,name);
@@ -115,14 +109,13 @@ const Dock = (() => {
   }
   function selectedAgent(hop=true){
     const value=$("worker").value;
-    if(hop)animate($("worker"),[{transform:"scale(.95)"},{transform:"scale(1.04)",offset:.6},{}],215);
+    if(hop&&view==="chat")animate($("worker"),[{transform:"scale(.95)"},{transform:"scale(1.04)",offset:.6},{}],215);
     for(const b of tray.querySelectorAll("[data-agent]")){
       const match=b.dataset.agent===value;
       b.setAttribute("aria-pressed",String(match));
       if(match)home=b;
     }
-    reveal(hop);
-    highlight(home,hop);
+    if(view==="today"){reveal(hop);highlight(home,hop);}
   }
   function layout(){
     cancelAnimationFrame(queued);
@@ -148,19 +141,8 @@ const Dock = (() => {
         keys.push(tile(w.name,art,tone,()=>choose(w.name),w.name));
       }
       if(keys.length>1)keys.push(tile(tr("智能选择","Auto"),"magic","night",()=>choose(":auto"),":auto"));
-      if(!keys.length){
-        for(const [i,[art,tone]] of [["time","blue"],["memory","coral"],["goals","mint"],["today","night"]].entries()){
-          const item=$("shortcuts").children[i];
-          const caption=zh()?item.textContent:["Alert","Save","Goal","Brief"][i];
-          const action=tile(caption,art,tone,()=>item.click());
-          label(action,item.textContent);keys.push(action);
-        }
-        home=keys[0];
-      }
-      keys.push(tile(tr("图谱","Graph"),"graph","gold",()=>$("graph-open").click()));
       tray.replaceChildren(...keys);
-      tray.setAttribute("aria-label",state.workers.length?tr("选择执行器或打开图谱","Choose an agent or open Graph"):tr("快捷操作","Quick actions"));
-      $("shortcuts").hidden=!state.workers.length;
+      tray.setAttribute("aria-label",tr("选择 Agent","Choose an agent"));
     }
     if(view==="today"&&(changed||showHome||(state.workers.length&&home?.dataset.agent!==$("worker").value))){
       scrubMode();selectedAgent(false);

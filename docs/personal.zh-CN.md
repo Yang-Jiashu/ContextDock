@@ -4,7 +4,7 @@
 
 小渡（Dori）是 ContextDock 的个人助理。你的对话、目标、待办和已保存的记忆都保存在电脑上。只在电脑上管理待办和偏好时，不需要手机、Tailscale 或 AI 账号。需要模型回答时再接入 Codex、Claude 或本机 Ollama。
 
-点顶部的**图谱**，或从目标卡片、记忆旁的图谱按钮进入。可以回看原始答复，查找两个记录之间的路径，再把需要的内容追加到草稿。点「推荐相关记录」可先选出最多五条，点「预览引用」后仍能编辑。检查好正文再发送。
+点顶部的**图谱**，或从目标卡片、记忆旁的图谱按钮进入。可以回看原始答复，查找两个记录之间的路径，再把需要的内容追加到草稿。点「选入相关记录」可先选出最多五条，点「预览后加入草稿」后仍能编辑。检查好正文再发送。
 
 <p>
   <img src="personal-phone-zh.png" width="245" alt="今天的任务和对话入口">
@@ -13,6 +13,13 @@
 </p>
 
 上图用浏览器模拟手机，问答为测试示例。实际通知需要在自己的设备上验证。
+
+## 在「今天」跟进请求
+
+顶部提示会优先显示需要检查的对话或暂停的预约，再显示逾期待办、进行中的请求或当天待办。点提示可以直达相关记录。「任务动态」只展示个人助理最近的 20 段对话，按每段最后一次请求的状态分组。需要查看整个项目时使用协作面板。时间以电脑记录的任务状态变更为准。
+
+未完成的请求可点「把原问题放入草稿」。这里只放回提问，不会自动重发，也不会替你重新勾选记忆或同意工具权限。已有草稿会保留。检查接手方、所选内容和权限后，再决定是否确认。网页可用 Ctrl + K 或 ⌘ + K 搜索个人记录。
+
 
 ## 安装和升级
 
@@ -23,10 +30,10 @@ Windows、macOS 和 Linux 都可以用 Python 3.11 或以上版本运行。升�
 | 你使用的安装方式 | 在电脑上操作 |
 | --- | --- |
 | [uv](https://docs.astral.sh/uv/) | 在解压的源码目录执行 `uv tool install .`。从旧版升级用 `uv tool install --force .`。 |
-| Python 虚拟环境 | 在已激活的环境里执行 `python -m pip install --upgrade ./contextdock-1.3.0-py3-none-any.whl`。从源码安装则在源码目录用 `python -m pip install --upgrade .`。 |
+| Python 虚拟环境 | 在已激活的环境里执行 `python -m pip install --upgrade ./contextdock-1.4.0-py3-none-any.whl`。从源码安装则在源码目录用 `python -m pip install --upgrade .`。 |
 | 独立程序 | [按系统和处理器选择构建](../packaging/README.md)。升级时保留原路径，或更新已有 MCP 客户端的启动路径。 |
 
-用 `contextdock --version` 确认版本为 1.3.0。Windows PowerShell 找不到命令时，若用 uv 安装，可执行 `uv tool update-shell` 后重开终端。独立程序可按实际路径启动，例如 `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" --lang zh personal --open`。
+用 `contextdock --version` 确认版本为 1.4.0。Windows PowerShell 找不到命令时，若用 uv 安装，可执行 `uv tool update-shell` 后重开终端。独立程序可按实际路径启动，例如 `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" --lang zh personal --open`。
 
 ## 先试三句话
 
