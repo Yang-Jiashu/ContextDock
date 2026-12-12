@@ -97,7 +97,7 @@ function restoreComposer(key){
 }
 const pages=["today","chat","goals","todos","memory"];
 function translate(){
-  setupCapture();setupGoals();
+  setupCapture();setupGoals();DockGraph.setup();
   document.documentElement.lang=zh()?"zh-CN":"en";
   for(const node of document.querySelectorAll("[data-t]")) node.textContent=t(node.dataset.t);
   for(const node of document.querySelectorAll(".language")) {
@@ -154,7 +154,7 @@ async function post(path,data){
 const mutate=(name,data)=>post("/api/personal/"+name,data);
 function lock(message=""){
   clearTimeout(expireTimer); fresh++;
-  closeCapture();clearActions();resetGoals();
+  closeCapture();clearActions();resetGoals();DockGraph.close();
   state=null; tag=bearer=""; current=null; view="today";newChat=false;
   drafts.clear();selected.clear(); pending=null;$("choices").hidden=true;
   $("allow-tools").checked=false;$("allow-tools").onchange=null;
@@ -284,7 +284,7 @@ function lists(){
   if(!list.children.length)list.append(empty(t("empty"),"todos"));
   memory.replaceChildren(...state.memories.map(m=>{
     const box=el("div","memo row");
-    box.append(icon("memory"),memoryWithSource(m),deleteButton("forget",{memory_id:m.id},m.body));
+    box.append(icon("memory"),memoryWithSource(m),DockGraph.shortcut("memory",m.id),deleteButton("forget",{memory_id:m.id},m.body));
     return box;
   }));
   if(!memory.children.length)memory.append(empty(t("nomem"),"memory"));

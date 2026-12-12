@@ -30,6 +30,7 @@ _DATA = {
         "CREATE INDEX turns_by_thread ON conversation_turns(thread_id,task_id)",
     ),
     "personal_memory_sources": (personal._SOURCES,),
+    "personal_memory_uses": (conversations._MEMORY_USES, conversations._MEMORY_USE_INDEX),
     "personal_step_runs": (
         conversations._RUN_SCHEMA,
         "CREATE INDEX step_tasks ON personal_step_runs(item_id,task_id)",
@@ -80,6 +81,14 @@ def _identity(db, restoring):
     ):
         if tables & required and not required <= tables:
             raise ValueError("Incomplete personal data.")
+    if "personal_memory_uses" in tables and (
+        not {"personal_memories", "conversation_turns"} <= tables
+        or db.execute(
+            "SELECT 1 FROM personal_memory_uses u JOIN tasks t ON t.id=u.task_id "
+            "WHERE t.created_by!='phone' LIMIT 1"
+        ).fetchone()
+    ):
+        raise ValueError("Invalid memory use in personal database.")
     if "personal_memory_sources" in tables and (
         not {"personal_memories", "conversation_turns"} <= tables
         or db.execute(

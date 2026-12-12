@@ -1,5 +1,5 @@
 <p align="center">
-  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v1.1.1</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
+  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v1.2.0</a> · <a href="docs/graph.md">Graph</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
 </p>
 
 <p align="center">
@@ -49,6 +49,17 @@ You're heading to the lake for sunrise. Codex suggests a camera, a wide lens, a 
 - **Delegate a step.** Choose **Ask agent** on a [goal](docs/goals.md), review the request and send it now or [schedule it](docs/planner.md). You can grant one request access to [arithmetic, date and free-time tools](docs/agent-tools.md).
 - **Come back tomorrow.** Search old conversations, goals and memories, then quote the part you need. Progress stays on your computer. [Back up your space](docs/backup.md) before moving to another one.
 
+## Where did that memory come from?
+
+You saved “One camera and one lens on bike rides.” Open the [context graph](docs/graph.md) and select the memory. **Follow the solid link back to the original Codex reply. The dashed link shows when you attached the memory to a request for Claude.** Read the reply to see whether it followed your preference.
+
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/showcase/graph-en-mobile.png">
+  <img src="docs/showcase/graph-en.png" width="100%" alt="Example graph of a sunrise trip. A completed step connects two agents’ replies and a saved preference. The panel shows Claude’s reply and direct links.">
+</picture>
+
+In the web app on your computer or paired phone, open **Graph**, select a record, choose **Find path** and pick a destination. Select individual sources or ask for related records. Review and edit the excerpts before adding them to your draft. **Exploring the graph never calls a model.** Earlier requests without attachment records stay unlinked.
+
 ## Use your phone
 
 **Your phone can be on cellular while your computer stays at home.** Connect both devices to the same [Tailscale network](https://tailscale.com/download). Enable MagicDNS and HTTPS certificates and allow Tailscale Serve on the computer. Keep the computer awake, online and running ContextDock.
@@ -61,7 +72,7 @@ You're heading to the lake for sunrise. Codex suggests a camera, a wide lens, a 
 
 ## Share a project across agents
 
-Codex changes pagination. Claude Code takes the regression test. Cursor checks the mobile layout. Each client reads and writes to one local project journal through MCP. The dashboard shows who owns each task and where declared files overlap.
+Codex changes pagination. Claude Code takes the regression test. Cursor checks the mobile layout. Each client reads and writes to one local project journal through MCP. Open **Graph** on the [project dashboard](docs/graph.md) to trace a handoff, check ownership and find other visible tasks that reference the same path.
 
 [![Project dashboard with a handoff from Codex, a test claimed by Claude and a mobile check for Cursor](docs/dashboard.png)](docs/projects.md)
 
@@ -86,11 +97,11 @@ Restart each client and review the project trust prompts. VS Code, Gemini CLI an
 
 [Personal guide](docs/personal.md) · [Project guide](docs/projects.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.1.1
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1-linux-x86_64.tar.gz
-[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1-Quickstart.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1.zip
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.2.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0-linux-x86_64.tar.gz
+[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0-Quickstart.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0.zip

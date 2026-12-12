@@ -357,7 +357,7 @@ function goalCard(goal,items,runs){
   }
   if(goal.removed)section.append(el("small","fine",tr("已删除 "+goal.removed+" 步",goal.removed+" removed")));
   const footer=el("div","line goal-footer");
-  footer.append(button("text",tr("分享进度","Share progress"),()=>shareDraft(handoff.join("\n")),"share"),button("text archive",tr("归档","Archive"),()=>archiveGoal(goal)));
+  footer.append(button("text",tr("分享进度","Share progress"),()=>shareDraft(handoff.join("\n")),"share"),DockGraph.shortcut("goal",goal.id),button("text archive",tr("归档","Archive"),()=>archiveGoal(goal)));
   section.append(footer);return section;
 }
 function renderGoals(){

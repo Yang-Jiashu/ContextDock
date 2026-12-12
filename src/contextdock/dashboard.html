@@ -177,9 +177,6 @@ textarea {width:100%; height:43vh; resize:vertical; margin-top:15px; font:13px/1
   #sync {margin-right:1px; font-size:11px}
   #sync::before {margin-right:5px}
   #meta {font-size:11px}
-  .filters {flex-wrap:wrap}
-  .search {flex-basis:100%}
-  #agent {flex:1}
 }
 @media (max-width:370px) {
   header .wrap {min-height:77px; height:auto}
@@ -193,6 +190,80 @@ textarea {width:100%; height:43vh; resize:vertical; margin-top:15px; font:13px/1
 #pair-notice code {font-size:15px}
 html[data-phone] main:not([data-ready]) {display:none}
 #result-dialog p {overflow-wrap:anywhere;white-space:pre-wrap;margin:12px 0}
+/* The graph is a read-only projection of the filtered board. */
+#graph-open {min-height:44px}
+#graph-dialog {
+  width:min(940px,94vw); max-width:none; padding:0; max-height:92vh; max-height:92dvh;
+  overscroll-behavior:contain; overflow:auto; overflow-wrap:anywhere; box-shadow:0 20px 70px #0003;
+}
+#graph-dialog::backdrop {background:#0b0c1178}
+.graph-head {padding:13px 22px; background:var(--black); color:white; position:sticky; top:0; z-index:1}
+.graph-head h2 {font-size:18px}
+.graph-head h2 svg {width:23px; height:23px; color:var(--gold)}
+#graph-close {color:inherit; background:none; border-color:#474950; min-width:40px}
+#graph-close:hover {background:#303139}
+#graph-close:focus-visible {outline-color:var(--gold)}
+.graph-controls {padding:16px 22px; flex-wrap:wrap; overflow:hidden}
+.graph-controls label {flex:1; min-width:min(100%,360px); font-weight:600; white-space:nowrap}
+#graph-task {flex:1; width:0; font-weight:500; text-overflow:ellipsis; overflow:hidden}
+#graph-task:focus-visible {outline:2px solid var(--gold); outline-offset:0; border-color:transparent}
+#graph-canvas {
+  position:relative; display:grid; grid-template-columns:1fr 1.12fr 1fr; gap:clamp(52px,8vw,100px);
+  padding:26px; align-items:center; background:radial-gradient(var(--line) 1px,transparent 1px) 0 0/16px 16px,var(--bg);
+  border-block:1px solid var(--line); min-height:230px;
+}
+#graph-lines {position:absolute; inset:0; width:100%; height:100%; pointer-events:none; color:var(--muted)}
+#graph-lines path {stroke-width:1.55; opacity:.72}
+#graph-lines path.selected {stroke:var(--focus); stroke-width:2.4; opacity:1}
+.graph-branch {display:grid; gap:13px; grid-auto-rows:1fr; min-width:0}
+.graph-node {
+  display:block; text-align:left; padding:11px 14px; min-height:74px; position:relative; width:100%;
+  border-radius:12px; box-shadow:var(--shadow); line-height:1.4;
+}
+.graph-node:hover {border-color:var(--muted); background:var(--paper)}
+.graph-node[aria-pressed=true] {border-color:var(--gold); box-shadow:0 0 0 2px var(--gold)}
+.graph-node .row {color:var(--muted); gap:6px; font-size:12px; font-weight:550}
+.graph-node .row svg {width:15px; height:15px}
+.graph-node bdi {display:block; text-overflow:ellipsis; white-space:nowrap; overflow:hidden}
+.graph-node>bdi {font-size:15px; font-weight:670; margin-top:5px}
+.graph-node[data-node=files]>bdi {font:13px/1.6 var(--mono)}
+.graph-node[data-node=task] {background:var(--black); color:#fff; border-color:var(--gold); padding:17px}
+.graph-node[data-node=task] .row {color:var(--gold); font-weight:650}
+.graph-node[data-node=task]>bdi {white-space:normal; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; font-size:17px}
+#graph-detail {padding:20px 24px; min-height:146px; line-height:1.65}
+#graph-detail h3 {font-size:16px; margin:4px 0}
+#graph-detail p {white-space:pre-wrap; margin-top:6px}
+#graph-detail .graph-peer {display:flex; width:100%; padding:10px 12px; margin-top:8px; text-align:left; white-space:normal; justify-content:space-between}
+.graph-peer small {display:block; font-family:var(--mono)}
+#graph-dialog .graph-none {padding:44px 20px}
+@media (max-width:680px) {
+  #graph-dialog {width:96vw; max-height:96vh; max-height:96dvh}
+  .graph-head {padding:8px 13px}
+  .graph-controls {padding:12px; gap:6px}
+  .graph-controls label {width:100%; font-size:13px; gap:6px}
+  #graph-task {font-size:16px}
+  #graph-canvas {grid-template-columns:minmax(0,1fr); gap:35px; padding:14px 10px}
+  .graph-branch {grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:7px}
+  .graph-branch:empty {display:none}
+  .graph-node {min-height:62px; padding:9px; border-radius:9px}
+  .graph-node .row {font-size:11px; gap:4px}
+  .graph-node .row svg {width:13px; height:13px}
+  .graph-node>bdi {font-size:13px}
+  .graph-node[data-node=task] {width:min(84%,300px); justify-self:center; padding:12px}
+  .graph-node[data-node=task]>bdi {font-size:15px; -webkit-line-clamp:2}
+  #graph-detail {padding:13px}
+}
+@media (max-width:560px) {
+  .filters {flex-wrap:wrap}
+  .search {flex-basis:100%}
+  #agent {flex:1}
+}
+@media (max-width:410px) {
+  .graph-node {padding:8px 6px}
+  .graph-node .row bdi {white-space:normal}
+  .graph-branch:has(>:nth-child(3)) svg {display:none}
+  #graph-open {padding:0 10px}
+}
 /* PHONE_STYLES */
 </style>
 </head>
@@ -200,6 +271,7 @@ html[data-phone] main:not([data-ready]) {display:none}
 <svg hidden aria-hidden="true" style="position:absolute;width:0;height:0">
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M5 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+  <symbol id="i-graph" viewBox="0 0 24 24"><circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8 10.5 7-4m-7 7 7 4"/></symbol>
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M5 2h9l5 5v15H5zM14 2v6h5M9 13h6m-6 4h4"/></symbol>
   <symbol id="i-box" viewBox="0 0 24 24"><path d="M3 7l9-5 9 5-9 5zM3 12l9 5 9-5M3 17l9 5 9-5"/></symbol>
   <symbol id="i-tasks" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M7 12l3 3 6-7"/></symbol>
@@ -235,6 +307,7 @@ html[data-phone] main:not([data-ready]) {display:none}
   <div class="row filters">
     <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="query" type="search" data-label="search" autocomplete="off"></label>
     <select id="agent" data-label="agent"><option value="" data-i18n="allAgents"></option></select>
+    <button id="graph-open" aria-haspopup="dialog" aria-controls="graph-dialog" disabled><svg aria-hidden="true"><use href="#i-graph"/></svg><span data-i18n="graph"></span></button>
     <button class="link" id="clear" hidden data-i18n="reset"></button>
   </div>
   <p class="small" id="scope" style="margin-bottom:12px" hidden></p>
@@ -259,12 +332,36 @@ html[data-phone] main:not([data-ready]) {display:none}
 </main>
 <div id="toast" role="status" hidden></div>
 <dialog id="manual"><div class="row split"><h2 data-i18n="manual"></h2><button id="close" data-i18n="close"></button></div><textarea readonly data-label="clipboard"></textarea></dialog>
+<dialog id="graph-dialog" aria-labelledby="graph-title">
+  <div class="row split graph-head">
+    <h2 id="graph-title"><svg aria-hidden="true"><use href="#i-graph"/></svg><span data-i18n="graphTitle"></span></h2>
+    <button id="graph-close" data-i18n="close"></button>
+  </div>
+  <div class="row split graph-controls" id="graph-controls">
+    <label class="row"><span data-i18n="focusTask"></span><select id="graph-task" autofocus></select></label>
+    <small id="graph-scope"></small>
+  </div>
+  <div id="graph-canvas" role="group" data-label="graphTitle">
+    <svg id="graph-lines" aria-hidden="true"></svg>
+    <div id="graph-sources" class="graph-branch"></div>
+    <div id="graph-targets" class="graph-branch"></div>
+  </div>
+  <div id="graph-detail" aria-live="polite"></div>
+</dialog>
 <script>
 "use strict";
 const remoteMode=document.documentElement.hasAttribute("data-remote");
 const mobileMode=document.documentElement.hasAttribute("data-phone");
 const $ = id => document.getElementById(id);
 const messages = {
+  graph:["Graph","关系图"], graphTitle:["Project graph","项目关系图"], focusTask:["Focus task","当前任务"],
+  graphHint:["Filtered view · Select a node for details","当前筛选范围 · 点击节点查看来源"],
+  graphEmpty:["No tasks in this view","当前范围没有任务"],
+  graphStart:["Create a task to see its connections here.","创建任务后，可以在这里查看关联的记录。"],
+  creator:["Created by","创建人"], recipient:["Sent to","指定接收人"], owner:["Owner","负责人"],
+  finishedBy:["Completed by","完成人"], sharedTasks:["Tasks sharing files","共用文件的任务"],
+  peerHint:["These tasks reference the same paths. Choose one to explore it.","以下任务引用了相同路径，点击可切换到该任务。"],
+  outside:["is outside this view.","不在当前筛选范围内。"],
   language:["Language","语言"], refresh:["Refresh now","立即刷新"],
   project:["Local project","本地项目"], heading:["Shared context","共享上下文"],
   copy:["Copy handoff","复制交接摘要"], copyHint:["Copy recent notes and tasks matching the current filters","复制当前筛选中的近期记录与任务"],
@@ -564,6 +661,7 @@ function render() {
   $("copy").disabled = !(visible.tasks.length||visible.notes.length);
   renderList("notes");
   renderList("tasks");
+  projectGraph.render();
 }
 function resetLimits() {
   limits.notes=15; limits.tasks=12; render();
@@ -572,6 +670,207 @@ function reset() {
   for (const id of ["query","agent","kind","status"]) $(id).value="";
   resetLimits();
 }
+// The graph never looks through filters, parses free text or requests another record.
+const projectGraph=(()=>{
+  const dialog=$("graph-dialog"), picker=$("graph-task"), canvas=$("graph-canvas");
+  const lines=$("graph-lines"), detail=$("graph-detail"), trigger=$("graph-open");
+  const sources=$("graph-sources"), targets=$("graph-targets");
+
+  // Draw only in the gutters between the three columns (rows on phones).
+  function connect() {
+    lines.replaceChildren();
+    const center=canvas.querySelector("[data-node=task]");
+    if (!dialog.open || !center) return;
+    const origin=lines.getBoundingClientRect(), main=center.getBoundingClientRect();
+    const vertical=matchMedia("(max-width:680px)").matches;
+    const coords=(box,end,offset=.5)=>vertical
+      ? [box.left+box.width*offset-origin.left,box[end?"bottom":"top"]-origin.top]
+      : [box[end?"right":"left"]-origin.left,box.top+box.height*offset-origin.top];
+    for (const node of canvas.querySelectorAll(".graph-branch button")) {
+      const incoming=node.parentNode===sources, box=node.getBoundingClientRect();
+      const branch=Array.from(node.parentNode.children);
+      const port=(branch.indexOf(node)+1)/(branch.length+1);
+      const [x,y]=incoming?coords(box,true):coords(main,true,port);
+      const [u,v]=incoming?coords(main,false,port):coords(box,false);
+      const path=document.createElementNS(lines.namespaceURI,"path");
+      const mid=vertical?(v+y)/2:(u+x)/2;
+      const curve=vertical?`${x} ${mid} ${u} ${mid}`:`${mid} ${y} ${mid} ${v}`;
+      const peer=node.dataset.node==="peers";
+      const arrow=peer?"":vertical?"m-4 -6 4 6 4 -6":"m-6 -4 6 4 -6 4";
+      if (peer) path.setAttribute("stroke-dasharray","4 5");
+      if (node.getAttribute("aria-pressed")==="true") path.classList.add("selected");
+      path.setAttribute("d",`M${x} ${y}C${curve} ${u} ${v}${arrow}`);
+      lines.append(path);
+    }
+  }
+
+  function clearNodes() {
+    sources.replaceChildren();
+    targets.replaceChildren();
+    lines.replaceChildren();
+    canvas.querySelector("[data-node=task]")?.remove();
+    detail.replaceChildren();
+  }
+
+  function selectTask(task,selected) {
+    clearNodes();
+    picker.value=String(task.id);
+    const ref="#"+task.id;
+    const note=visible.notes.find(n=>n.kind==="handoff" && n.id===task.handoff_id);
+    const paths=new Set(task.files.map(pathKey).filter(Boolean));
+    const peers=[];
+    for (const other of visible.tasks) {
+      if (other.id===task.id || !paths.size) continue;
+      const shared=other.files.filter(path=>paths.has(pathKey(path)));
+      if (shared.length) peers.push({other,shared});
+    }
+    function node(branch,key,symbol,label,name,show) {
+      const button=el("button","graph-node");
+      button.dataset.node=key;
+      button.title=label+" · "+name;
+      button.setAttribute("aria-controls","graph-detail");
+      const heading=el("span","row");
+      heading.append(icon(symbol),el("bdi","",label));
+      button.append(heading,el("bdi","",name));
+      if (branch===canvas) targets.before(button);
+      else branch.append(button);
+      button.onclick=()=>{
+        for (const item of canvas.querySelectorAll("button")) item.setAttribute("aria-pressed",String(item===button));
+        detail.replaceChildren();
+        show();
+        connect();
+      };
+    }
+    const actor=(branch,key,label,name)=>node(branch,key,"user",label,name,()=>{
+      detail.append(el("small","",label),el("h3","",name),el("p","",ref+" · "+task.title));
+    });
+    actor(sources,"creator",t("creator"),task.created_by);
+    if (note) {
+      const label=t("handoff")+" #"+note.id;
+      const route=note.agent+(note.to_agent?" → "+note.to_agent:"");
+      node(sources,"handoff","box",label,route,()=>{
+        detail.append(el("small","",label+" · "+route+" · "),timestamp(note.created_at));
+        if (note.origin) detail.append(el("p","small",sourceLabel(note)));
+        detail.append(el("p","",note.body));
+        appendFiles(detail,note.files);
+      });
+    }
+    const role=t(task.status==="done"?"finishedBy":"owner");
+    if (task.owner && task.owner!==task.to_agent) actor(sources,"owner",role,task.owner);
+    node(canvas,"task",task.status,ref+" · "+states[task.status],task.title,()=>{
+      detail.append(el("small","",ref+" · "+states[task.status]+" · "),timestamp(task.updated_at),el("h3","",task.title));
+      if (task.handoff_id!=null && !note) detail.append(el("p","small",t("handoff")+" #"+task.handoff_id+" "+t("outside")));
+      if (task.summary) detail.append(el("p","",task.summary));
+      appendFiles(detail,task.files);
+    });
+    if (task.to_agent) {
+      const label=t("recipient")+(task.owner===task.to_agent?" · "+role:"");
+      actor(targets,"recipient",label,task.to_agent);
+    }
+    if (task.files.length) {
+      const label=t("files")+" · "+task.files.length;
+      node(targets,"files","file",label,task.files[0],()=>{
+        detail.append(el("small","",ref+" · "+label),el("h3","",task.title));
+        appendFiles(detail,task.files);
+      });
+    }
+    if (peers.length) {
+      const label=t("sharedTasks")+" · "+peers.length;
+      const ids=peers.slice(0,3).map(({other})=>"#"+other.id).join(" · ")+(peers.length>3?" …":"");
+      node(targets,"peers","tasks",label,ids,()=>{
+        detail.append(el("small","",label),el("p","",t("peerHint")));
+        // Limit the number of cards, including on boards with hundreds of matches.
+        const list=el("div");
+        const page=el("select");
+        page.setAttribute("aria-label",t("sharedTasks"));
+        for (let i=0;i<peers.length;i+=4) page.add(new Option(`${i+1}–${Math.min(peers.length,i+4)} / ${peers.length}`,i));
+        if (peers.length>4) detail.append(page);
+        detail.append(list);
+        page.onchange=()=>{
+          list.replaceChildren();
+          const start=Number(page.value);
+          for (const {other,shared} of peers.slice(start,start+4)) {
+            const jump=makeButton("","graph-peer",()=>{
+              selectTask(other);
+              picker.focus();
+              dialog.scrollTop=0;
+            });
+            const info=el("span","","#"+other.id+" · "+other.title);
+            info.append(el("small","",shared.join(" · ")));
+            jump.append(info,icon("arrow"));
+            list.append(jump);
+          }
+        };
+        page.onchange();
+      });
+    }
+    const active=canvas.querySelector(`[data-node="${selected}"]`) ||
+      canvas.querySelector(note?"[data-node=handoff]":"[data-node=task]");
+    active.click();
+  }
+
+  function render() {
+    trigger.disabled=!board;
+    if (!dialog.open) return;
+    const key=canvas.querySelector("[aria-pressed=true]")?.dataset.node;
+    const focus=document.activeElement;
+    const restore=canvas.contains(focus);
+    const page=detail.querySelector("select");
+    const task=visible.tasks.find(item=>String(item.id)===picker.value);
+    const first=task||visible.tasks.find(item=>item.handoff_id!=null)||visible.tasks[0];
+    picker.replaceChildren(...visible.tasks.map(item=>new Option("#"+item.id+" · "+shorten(item.title,80),item.id)));
+    $("graph-controls").hidden=canvas.hidden=!first;
+    if (!first) {
+      clearNodes();
+      const blank=el("div","empty graph-none");
+      blank.append(icon("graph"),el("strong","",t("graphEmpty")));
+      blank.append(board.tasks.length?makeButton(t("resetFilters"),"link",()=>{reset();picker.focus();}):t("graphStart"));
+      detail.append(blank);
+      $("graph-close").focus();
+      return;
+    }
+    $("graph-scope").textContent=t("graphHint")+" · r"+board.revision;
+    selectTask(first,task?key:null);
+    const next=detail.querySelector("select");
+    if (task && page && next) {
+      next.selectedIndex=Math.min(page.selectedIndex,next.options.length-1);
+      next.onchange();
+      if (page===focus) next.focus({preventScroll:true});
+    }
+    if (restore) canvas.querySelector("[aria-pressed=true]").focus({preventScroll:true});
+  }
+  picker.onchange=()=>{
+    const task=visible.tasks.find(item=>String(item.id)===picker.value);
+    if (task) selectTask(task);
+  };
+  const size=new ResizeObserver(connect);
+  // Phone lock clears the journal and revokes main[data-ready] without a render.
+  const session=new MutationObserver(()=>{ if (!board) close(); });
+  function cleanup() {
+    if (dialog.open) return;
+    size.disconnect();
+    session.disconnect();
+    clearNodes();
+    picker.replaceChildren();
+    $("graph-scope").textContent="";
+  }
+  function close() {
+    dialog.close();
+    cleanup();
+  }
+  dialog.onclose=cleanup;
+  $("graph-close").onclick=close;
+  trigger.onclick=()=>{
+    if (!board) return;
+    dialog.showModal();
+    render();
+    dialog.scrollTop=0;
+    if (picker.options.length) picker.focus();
+    size.observe(canvas);
+    if (mobileMode) session.observe(document.querySelector("main"),{attributeFilter:["data-ready"]});
+  };
+  return {render};
+})();
 // Validate the full snapshot before replacing the last good board. Older
 // versions do not provide files on tasks.
 function readSnapshot(snapshot) {

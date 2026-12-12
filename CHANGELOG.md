@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+- Explore goals, to-dos, chats, individual replies and saved memories in the [context graph](docs/graph.md) on desktop and mobile web. Search earlier records, refocus, inspect directed links and find a shortest path in the loaded neighborhood.
+- Select up to six sources, preview and edit excerpts, and append them to a draft. The app rechecks sources before preview and checks sources and links again before appending. Sending still needs confirmation.
+- Record explicit memory attachments for newly dispatched turns. Earlier turns stay unlinked where no record exists. Backups preserve the new links and older backups still restore.
+- Open the project dashboard’s read-only graph to trace handoffs and switch between filtered tasks that reference the same path. The graph uses the records already visible on the board.
+
 ## 1.1.1
 
 - Redraw [Dori](docs/brand/README.md) as a single silhouette with a notched tail and two cutout eyes. The artwork pack includes transparent and reversed SVGs, PNGs, a Windows icon and English and Chinese share cards.

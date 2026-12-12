@@ -1,8 +1,10 @@
 # 和小渡 Dori 一起安排一天
 
-[English](personal.md) · [返回首页](../README.zh-CN.md) · [编程项目远程管理](remote.zh-CN.md)
+[English](personal.md) · [返回首页](../README.zh-CN.md) · [用图谱追溯记忆](graph.zh-CN.md) · [编程项目远程管理](remote.zh-CN.md)
 
 小渡（Dori）是 ContextDock 的个人助理。你的对话、目标、待办和已保存的记忆都保存在电脑上。只在电脑上管理待办和偏好时，不需要手机、Tailscale 或 AI 账号。需要模型回答时再接入 Codex、Claude 或本机 Ollama。
+
+点顶部的**图谱**，或从目标卡片、记忆旁的图谱按钮进入。可以回看原始答复，查找两个记录之间的路径，再把需要的内容追加到草稿。点「推荐相关记录」可先选出最多五条，点「预览引用」后仍能编辑。检查好正文再发送。
 
 <p>
   <img src="personal-phone-zh.png" width="245" alt="今天的任务和对话入口">
@@ -21,10 +23,10 @@ Windows、macOS 和 Linux 都可以用 Python 3.11 或以上版本运行。升�
 | 你使用的安装方式 | 在电脑上操作 |
 | --- | --- |
 | [uv](https://docs.astral.sh/uv/) | 在解压的源码目录执行 `uv tool install .`。从旧版升级用 `uv tool install --force .`。 |
-| Python 虚拟环境 | 在已激活的环境里执行 `python -m pip install --upgrade ./contextdock-1.1.1-py3-none-any.whl`。从源码安装则在源码目录用 `python -m pip install --upgrade .`。 |
+| Python 虚拟环境 | 在已激活的环境里执行 `python -m pip install --upgrade ./contextdock-1.2.0-py3-none-any.whl`。从源码安装则在源码目录用 `python -m pip install --upgrade .`。 |
 | 独立程序 | [按系统和处理器选择构建](../packaging/README.md)。升级时保留原路径，或更新已有 MCP 客户端的启动路径。 |
 
-用 `contextdock --version` 确认版本为 1.1.1。Windows PowerShell 找不到命令时，若用 uv 安装，可执行 `uv tool update-shell` 后重开终端。独立程序可按实际路径启动，例如 `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" --lang zh personal --open`。
+用 `contextdock --version` 确认版本为 1.2.0。Windows PowerShell 找不到命令时，若用 uv 安装，可执行 `uv tool update-shell` 后重开终端。独立程序可按实际路径启动，例如 `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" --lang zh personal --open`。
 
 ## 先试三句话
 

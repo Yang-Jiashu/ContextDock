@@ -26,6 +26,18 @@ CREATE TABLE IF NOT EXISTS conversation_turns (
     fingerprint TEXT NOT NULL, digest TEXT NOT NULL UNIQUE
 )
 """
+# Only IDs explicitly selected for this turn belong here. Earlier turns and
+# matching text are not evidence that a memory was attached.
+_MEMORY_USES = """
+CREATE TABLE IF NOT EXISTS personal_memory_uses (
+    task_id INTEGER NOT NULL REFERENCES conversation_turns(task_id),
+    memory_id INTEGER NOT NULL REFERENCES personal_memories(id) ON DELETE CASCADE,
+    PRIMARY KEY (task_id, memory_id)
+) WITHOUT ROWID
+"""
+_MEMORY_USE_INDEX = """
+CREATE INDEX IF NOT EXISTS uses_by_memory ON personal_memory_uses(memory_id,task_id)
+"""
 _TURNS = """
 SELECT c.task_id, c.text, COALESCE(t.owner,t.to_agent) AS agent,
     CASE WHEN t.status='open' AND d.task_id IS NULL THEN 'expired'
@@ -79,7 +91,7 @@ def _fields(store, text, agent, thread_id, memory_ids, lang, step=None, use_tool
         _checked(text, "message", 2000),
         name(agent),
         thread_id,
-        memory_ids,
+        tuple(memory_ids),
         lang,
         step,
         use_tools,
@@ -284,6 +296,13 @@ def send(
             "VALUES (?,?,?,?,?,?)",
             (task_id, thread_id, text, request_hash, fingerprint, digest),
         )
+        if memory_ids:
+            db.execute(_MEMORY_USES)
+            db.execute(_MEMORY_USE_INDEX)
+            db.executemany(
+                "INSERT INTO personal_memory_uses(task_id,memory_id) VALUES (?,?)",
+                ((task_id, memory_id) for memory_id in memory_ids),
+            )
         if use_tools:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS personal_tool_grants ("

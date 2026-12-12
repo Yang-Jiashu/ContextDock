@@ -12,6 +12,8 @@
 <script defer src="/capture.js"></script><script defer src="/actions.js"></script>
 <link rel="stylesheet" href="/goals.css"><script defer src="/goals.js"></script>
 <script defer src="/continuity.js"></script><script defer src="/memory-source.js"></script>
+<link rel="stylesheet" href="/graph.css">
+<script defer src="/graph-pack.js"></script><script defer src="/graph-view.js"></script><script defer src="/graph.js"></script>
 <script defer src="/personal-push.js"></script><script defer src="/personal.js"></script>
 </head>
 <body>
@@ -34,6 +36,10 @@
 <symbol id="i-clip" viewBox="0 0 24 24"><path d="M20 11 11 20a5.5 5.5 0 0 1-8-8l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 1 1-3-3l9-9"/></symbol>
 <symbol id="i-goals" viewBox="0 0 24 24"><path d="M5 21V4m0 1q3-3 7-1t8 0v10q-4 2-8 0t-7 1"/></symbol>
 <symbol id="i-find" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+<symbol id="i-graph" viewBox="0 0 24 24"><circle cx="6" cy="7" r="3.5"/><circle cx="18" cy="5" r="2.5"/><circle cx="15" cy="17" r="4"/><path d="m9.5 6.5 6-1M8 10l4 4m5.5-6.5L16 13"/></symbol>
+<symbol id="i-frame" viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h1m-1 6h1m-1 6h1"/></symbol>
+<symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M9 6h8a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h8"/></symbol>
 </defs></svg>
 <div id="gate">
   <form id="pair-form" hidden>
@@ -58,7 +64,7 @@
     <header class="line">
       <strong class="compact-brand"><img src="/icon-192.png" alt="">ContextDock</strong>
       <div class="space"><span class="dot"></span><span id="space-name"></span></div>
-      <div class="row"><button id="find" class="round"><svg><use href="#i-find"/></svg></button><button id="bell" class="round"><svg><use href="#i-bell"/></svg></button><button id="settings" class="round"><svg><use href="#i-settings"/></svg></button></div>
+      <div class="row"><button id="graph-open" class="round"><svg><use href="#i-graph"/></svg><span></span></button><button id="find" class="round"><svg><use href="#i-find"/></svg></button><button id="bell" class="round"><svg><use href="#i-bell"/></svg></button><button id="settings" class="round"><svg><use href="#i-settings"/></svg></button></div>
     </header>
     <p id="offline" role="alert" hidden data-t="offline"></p>
     <div id="content">
@@ -148,6 +154,49 @@
   <div class="line"><h2 id="share-title"></h2><button class="round" id="share-close"><svg><use href="#i-close"/></svg></button></div>
   <p class="sub" id="share-note"></p><textarea id="share-text" rows="6"></textarea>
   <p id="share-time" class="fine"></p><div class="row" id="share-actions"></div>
+</dialog>
+<dialog id="context-map" aria-labelledby="map-title">
+  <div id="map-top">
+    <div class="row"><img alt="" src="/icon-192.png"><h2 id="map-title"></h2></div>
+    <div class="row" id="map-tools">
+      <form class="row" id="map-form"><input type="search" id="map-query" maxlength="200" autocomplete="off"><button id="map-search" class="round"><svg><use href="#i-find"/></svg></button></form>
+      <button id="map-reset" class="round"><svg><use href="#i-resume"/></svg></button>
+      <button id="map-list" class="light"></button>
+    </div>
+    <button id="map-close" class="round" autofocus><svg><use href="#i-close"/></svg></button>
+  </div>
+  <div id="map-body">
+    <div id="map-stage">
+      <div id="map-hud"><div id="map-count"></div><div id="map-key"></div></div>
+      <div id="map-viewport"><svg id="map-canvas" role="group"></svg></div>
+      <div id="map-empty"></div>
+      <div id="map-controls">
+        <small id="map-help"></small>
+        <div class="row"><button id="map-zoom-out">−</button><button id="map-zoom-in">+</button><button id="map-fit"><svg><use href="#i-frame"/></svg></button></div>
+      </div>
+      <div id="map-results" hidden></div>
+    </div>
+    <div id="map-panel">
+      <div id="map-inspector">
+        <div id="map-trail"></div>
+        <div id="map-detail"></div>
+        <div class="row" id="map-actions"><button class="light" id="map-pick"></button><button class="light" id="map-path"></button><button id="map-center" class="round"><svg><use href="#i-frame"/></svg></button></div>
+        <div id="map-links"></div>
+      </div>
+      <div id="map-selection">
+        <div class="line"><strong id="map-selected"></strong><button class="text" id="map-suggest"></button></div>
+        <div id="map-picks"></div>
+        <button id="map-review" class="solid"></button>
+      </div>
+    </div>
+  </div>
+  <div id="map-editor" hidden>
+    <h2 id="map-review-title"></h2><p class="fine" id="map-notice"></p>
+    <textarea id="map-preview" maxlength="2000" spellcheck="false"></textarea>
+    <div id="map-budget" class="fine"></div>
+    <div class="actions"><button id="map-back" class="light"></button><button id="map-append" class="solid"></button></div>
+  </div>
+  <div id="map-error" role="status"></div>
 </dialog>
 <dialog id="preferences" aria-labelledby="pref-title">
   <div class="line"><h2 id="pref-title" data-t="settings"></h2><button class="round" id="settings-close"><svg><use href="#i-close"/></svg></button></div>

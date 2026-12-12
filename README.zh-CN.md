@@ -1,5 +1,5 @@
 <p align="center">
-  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v1.1.1</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
+  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v1.2.0</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
 </p>
 
 <p align="center">
@@ -49,6 +49,17 @@
 - **挑一步交给模型。** 在[目标](docs/goals.zh-CN.md)里点「交给助理」，预览后立即发送或[预约发送](docs/planner.zh-CN.md)。可单次授权模型[计算金额、推算日期、查找空档](docs/agent-tools.zh-CN.md)。
 - **过几天接着做。** 搜索旧对话、目标和记忆，引用需要的片段。进度保存在电脑上，换机前可以[备份并恢复](docs/backup.zh-CN.md)。
 
+## 这条记忆从哪来，后来给过谁？
+
+你记下了“骑行拍照时只带一机一镜”。打开[上下文图谱](docs/graph.zh-CN.md)，点这条记忆。**沿实线回看 Codex 的原答复，沿虚线看发给 Claude 的那次请求。** 记录能证明当时附上了这条偏好，是否采纳还要看回答。
+
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/showcase/graph-zh-mobile.png">
+  <img src="docs/showcase/graph-zh.png" width="100%" alt="上下文图谱示例。拍日出目标关联三个步骤，已完成的器材清单连到两轮问答，右侧展示 Claude 的答复和直接关联。">
+</picture>
+
+在电脑或配对手机的网页版点顶部**图谱**，选一个起点，点**找路径**，再选终点。想接着问时，可以逐条选择，也可以让小渡推荐相关记录。预览并编辑引用，再追加到草稿。**浏览和整理时不会调用模型。** 升级前没有记录的记忆使用关系会留空。
+
 ## 手机远程管理
 
 **手机用流量，电脑在家运行。** 两台设备需要接入同一个 [Tailscale 私网](https://tailscale.com/download)，开启 MagicDNS 和 HTTPS，允许电脑使用 Tailscale Serve。电脑要保持唤醒、联网，保留控制窗口。
@@ -61,7 +72,7 @@
 
 ## 让多个 Agent 接手同一个项目
 
-Codex 改完分页，Claude Code 补回归测试，Cursor 检查移动端。每个客户端通过 MCP 读写同一份项目记录。看板能显示任务归属和已声明文件的重叠情况。
+Codex 改完分页，Claude Code 补回归测试，Cursor 检查移动端。每个客户端通过 MCP 读写同一份项目记录。在看板点[关系图](docs/showcase/project-graph-zh.png)，就能从一个任务查到谁发起了交接、谁在处理，以及哪些任务提到了同一路径。
 
 [![项目看板展示 Codex 的交接、Claude 领取的测试和 Cursor 的移动端任务](docs/dashboard-zh.png)](docs/projects.zh-CN.md)
 
@@ -86,11 +97,11 @@ contextdock doctor
 
 [个人助理指南](docs/personal.zh-CN.md) · [设计依据与已有项目接入](docs/personal-agent.zh-CN.md) · [更新记录](CHANGELOG.md) · [参与开发](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.1.1
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1-linux-x86_64.tar.gz
-[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1-Starter.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.1.1/ContextDock-1.1.1.zip
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.2.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0-linux-x86_64.tar.gz
+[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0-Starter.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0.zip

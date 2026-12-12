@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "contextdock"
-version = "1.1.1"
+version = "1.2.0"
 description = "A private personal assistant and shared workspace for Codex, Claude, Ollama and MCP agents."
 readme = "README.md"
 license = "Apache-2.0"

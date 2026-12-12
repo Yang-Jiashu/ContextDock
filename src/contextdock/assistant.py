@@ -14,6 +14,8 @@ _FIELDS = {
     "archive": {"goal_id"},
     "import": {"text", "kind"},
     "recall": {"query"},
+    "graph": {"query", "focus"},
+    "graph_sources": {"ids"},
     "step_runs": {"goal_id", "item_id"},
     "parse": {"text", "now"},
     "remember": {"body", "request_id"},
@@ -97,6 +99,10 @@ def mutate(store, path, data, device, *, planner=None):
         from .recall import search
 
         return search(store, **data)
+    if key in {"graph", "graph_sources"}:
+        from .context_graph import graph, graph_sources
+
+        return (graph if key == "graph" else graph_sources)(store, **data)
     if key == "extract":
         from .extract import extract
 
