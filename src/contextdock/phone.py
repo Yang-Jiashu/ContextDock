@@ -7,11 +7,12 @@ import sqlite3
 import ssl
 import time
 from datetime import UTC, datetime, timedelta
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from importlib.resources import files
 from pathlib import Path
 from threading import Lock
 
+from .listener import AddressHTTPServer
 from .store import Store
 
 _MAX_BODY = 32 * 1024
@@ -78,7 +79,7 @@ def _authorized(headers, token):
     )
 
 
-class PhoneServer(ThreadingHTTPServer):
+class PhoneServer(AddressHTTPServer):
     """The application never accepts a project or agent name from a web client."""
 
     allow_reuse_address = False

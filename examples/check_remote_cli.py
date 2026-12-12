@@ -7,13 +7,14 @@ import socket
 import ssl
 import subprocess
 import sys
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Timer
 
 import httpx
 from loopback_https import HOST, Proxy, certificate, running
+
+from contextdock.listener import AddressHTTPServer
 
 
 def verify(binary, root, port, origin):
@@ -115,7 +116,7 @@ def personal(binary, root, *, initial):
 
 
 def check(binary):
-    with TemporaryDirectory() as work, ThreadingHTTPServer((HOST, 0), Proxy) as proxy:
+    with TemporaryDirectory() as work, AddressHTTPServer((HOST, 0), Proxy) as proxy:
         root = Path(work)
         tls, _ = certificate(root)
         proxy.socket = tls.wrap_socket(proxy.socket, server_side=True)

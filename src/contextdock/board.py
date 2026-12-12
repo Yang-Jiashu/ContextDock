@@ -2,13 +2,14 @@
 
 import json
 import sqlite3
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from importlib.resources import files
 
+from .listener import AddressHTTPServer
 from .store import Store
 
 
-def make_server(store: Store, port: int = 8765) -> ThreadingHTTPServer:
+def make_server(store: Store, port: int = 8765) -> AddressHTTPServer:
     if not 0 <= port <= 65535:
         raise ValueError("Port must be in 0..65535")
     document = files("contextdock").joinpath("dashboard.html").read_bytes()
@@ -48,7 +49,7 @@ def make_server(store: Store, port: int = 8765) -> ThreadingHTTPServer:
             self.end_headers()
             self.wfile.write(payload)
 
-    return ThreadingHTTPServer(("127.0.0.1", port), Board)
+    return AddressHTTPServer(("127.0.0.1", port), Board)
 
 
 def serve(store: Store, port: int):

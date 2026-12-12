@@ -11,11 +11,11 @@ import threading
 import time
 from datetime import UTC, datetime, timedelta
 from http.cookies import CookieError, SimpleCookie
-from http.server import ThreadingHTTPServer
 from importlib.resources import files
 from urllib.parse import urlsplit
 
 from . import assistant
+from .listener import AddressHTTPServer
 from .notifications import Notifications
 from .phone import PhoneRequest, _write
 from .store import Store
@@ -99,7 +99,7 @@ def https_origin(value):
     return canonical
 
 
-class RemoteServer(ThreadingHTTPServer):
+class RemoteServer(AddressHTTPServer):
     """Sessions and Web Push private keys live only in this process."""
 
     allow_reuse_address = False

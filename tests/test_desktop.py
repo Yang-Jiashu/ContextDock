@@ -17,11 +17,11 @@ from contextdock import cli, desktop
 
 def _wait_for_start(session):
     try:
-        return session.events.get(timeout=45)
+        return session.events.get(timeout=10)
     except Empty:
         frame = sys._current_frames().get(session.thread.ident)
         detail = "".join(traceback.format_stack(frame)) if frame else "service thread exited"
-        pytest.fail(f"Desktop session did not start in 45 seconds.\n{detail}")
+        pytest.fail(f"Desktop session did not start in 10 seconds.\n{detail}")
 
 
 def test_local_session_uses_a_private_workspace_and_retires_access(tmp_path, monkeypatch, capsys):

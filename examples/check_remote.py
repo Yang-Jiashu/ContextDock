@@ -12,7 +12,6 @@ and external delivery are simulated, so nothing is sent to a phone or provider.
 import argparse
 import json
 import os
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from queue import Queue
 from tempfile import TemporaryDirectory
@@ -20,6 +19,7 @@ from tempfile import TemporaryDirectory
 from loopback_https import HOST, Proxy, certificate, running
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 
+from contextdock.listener import AddressHTTPServer
 from contextdock.remote import make_remote_server
 from contextdock.store import Store
 from contextdock.webpush import PushSender
@@ -215,7 +215,7 @@ def main():
     )
     parser.add_argument("--browser", choices=("chromium", "webkit"), default="chromium")
     engine = parser.parse_args().browser
-    with TemporaryDirectory() as work, ThreadingHTTPServer((HOST, 0), Proxy) as proxy:
+    with TemporaryDirectory() as work, AddressHTTPServer((HOST, 0), Proxy) as proxy:
         root = Path(work)
         desktop, reviewer, phone = (
             Store(root, name, home=root / "journal") for name in ("codex", "claude", "phone")
