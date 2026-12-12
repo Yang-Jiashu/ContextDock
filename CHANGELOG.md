@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0
+
+- Start a private personal space from the desktop control window. Choose local or phone access and combine Codex, Claude and a local Ollama worker.
+- Review a suggested worker, prepare a day plan from to-dos, import document or image text and dictate in supported browsers. Share editable copies, open email drafts and export timed to-dos as iCalendar events.
+- Approve a single future message within a running session. Dispatch checks the original conversation, memories, worker and timing. Sessions keep pending approvals in memory.
+- Add an Android test client with optional foreground polling, and an iOS source project. Web Push remains the iPhone alert path. No app store release or device signing credentials are included.
+
+See the [desktop](docs/desktop.md), [personal](docs/personal.md) and [Chinese](docs/personal.zh-CN.md) guides. The previous MCP, project and remote commands remain available.
+
 ## 0.6.0
 
 - Start a separate personal space with `contextdock personal` on the local computer. View today, manage to-dos and reminders, and save memories. Local rules prepare drafts without a model.

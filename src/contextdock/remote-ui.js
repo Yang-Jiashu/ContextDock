@@ -384,14 +384,19 @@ async function openDispatch(task,label) {
   cancel.focus({preventScroll:true});
   // Confirm exactly the title, path references and optional handoff the CLI will see.
   try {
-    const {task:current,note,engine}=await sendRemote("/api/preview",request);
+    const {task:current,note,engine,model,model_id}=await sendRemote("/api/preview",request);
     if (!dialog.open || !phone.connected) return;
-    if (!["codex","claude"].includes(engine) || current.id!==task.id || current.revision!==task.revision ||
+    if (!["codex","claude","ollama"].includes(engine) || current.id!==task.id || current.revision!==task.revision ||
         current.to_agent!==task.to_agent || current.status!=="open" ||
         typeof current.title!=="string" || !Array.isArray(current.files) ||
         (current.created_by==="phone" && current.handoff_id && note?.id!==current.handoff_id) ||
         (note && typeof note.body!=="string")) throw Error();
     provider.textContent=t("remoteEngine")+" · "+(engine==="codex"?"Codex CLI":"Claude Code")+" ("+engine+")";
+    if(engine==="ollama"){
+      if(!model || !model_id) throw Error();
+      provider.textContent=t("remoteEngine")+" · Ollama · "+model;
+      request.model_id=model_id;
+    }
     provider.hidden=false;
     request.engine=engine;
     review.replaceChildren(el("strong","",current.title));

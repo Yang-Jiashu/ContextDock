@@ -2,11 +2,17 @@
 
 **Capture a to-do on your computer, check your day on your phone and ask a second AI to continue the conversation.**
 
-[中文说明](README.zh-CN.md) · [Personal guide](docs/personal.md) · [Project dashboard](#use-your-phone) · [What's new in 0.6.0](CHANGELOG.md) · [Apache 2.0](LICENSE)
+[中文说明](README.zh-CN.md) · [Personal guide](docs/personal.md) · [Project dashboard](#use-your-phone) · [What's new in 0.7.0](CHANGELOG.md) · [Apache 2.0](LICENSE)
+
+## New in 0.7
+
+- Start and stop the personal service in a [desktop window](docs/desktop.md). Choose Codex, Claude or a [local Ollama model](docs/ollama.md).
+- On the web, [dictate or extract text](docs/capture.md) from documents and images, check the exact message and [send it later](docs/planner.md). Turn an answer into a to-do, open an email draft or share via the system menu. Export timed to-dos to a calendar.
+- Pair a phone over private HTTPS, including over cellular. Both major platforms can use the web app with Web Push. The [Android test client](mobile/android/README.md) and [iPhone source project](mobile/ios/README.md) implement a subset of web features.
 
 ## Start on your computer
 
-With the Quickstart ZIP and Python 3.11 or later, extract everything and start the launcher for your operating system. Choose local or phone access, then optional AI providers. The first run downloads dependencies. [Launcher guide](packaging/quickstart/README.md#english)
+With the Quickstart ZIP and Python 3.11 or later, extract everything and start the launcher for your operating system. Choose local, phone or desktop mode, then optional AI providers. The first run downloads dependencies. [Launcher guide](packaging/quickstart/README.md#english)
 
 To install from source, follow the steps below.
 

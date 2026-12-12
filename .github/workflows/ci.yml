@@ -65,6 +65,9 @@ jobs:
           tests/test_phone.py tests/test_pairing.py tests/test_remote.py
           tests/test_tailnet.py tests/test_worker.py
           tests/test_notifications.py tests/test_webpush.py
+          tests/test_ollama.py tests/test_desktop.py
+          tests/test_extract.py tests/test_extract_api.py
+          tests/test_planner.py tests/test_schedule_api.py
 
       - name: Verify the installed CLI over loopback HTTPS
         run: python examples/check_remote_cli.py

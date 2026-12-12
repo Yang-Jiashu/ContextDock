@@ -1,0 +1,5 @@
+*.xcodeproj/
+build/
+*.xcuserstate
+ContextDock-Simulator.zip
+.DS_Store

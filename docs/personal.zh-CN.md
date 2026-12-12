@@ -2,7 +2,7 @@
 
 [English](personal.md) · [返回首页](../README.zh-CN.md) · [编程项目远程管理](remote.zh-CN.md)
 
-电脑保存你的记录。只在电脑上管理待办和偏好时，不需要手机、Tailscale 或 AI 账号。需要模型回答时再接入 Codex 或 Claude。
+电脑保存你的记录。只在电脑上管理待办和偏好时，不需要手机、Tailscale 或 AI 账号。需要模型回答时再接入 Codex、Claude 或本机 Ollama。
 
 <p>
   <img src="personal-phone-zh.png" width="245" alt="今天的任务和对话入口">
@@ -22,10 +22,10 @@ Windows、macOS 和 Linux 都可以用 Python 3.11 或以上版本运行。升�
 | 你使用的安装方式 | 在电脑上操作 |
 | --- | --- |
 | [uv](https://docs.astral.sh/uv/) | 在解压的源码目录执行 `uv tool install .`。从旧版升级用 `uv tool install --force .`。 |
-| Python 虚拟环境 | 在已激活的环境里执行 `python -m pip install --upgrade ./contextdock-0.6.0-py3-none-any.whl`。从源码安装则在源码目录用 `python -m pip install --upgrade .`。 |
+| Python 虚拟环境 | 在已激活的环境里执行 `python -m pip install --upgrade ./contextdock-0.7.0-py3-none-any.whl`。从源码安装则在源码目录用 `python -m pip install --upgrade .`。 |
 | 独立程序 | [按系统和处理器选择构建](../packaging/README.md)。升级时保留原路径，或更新已有 MCP 客户端的启动路径。 |
 
-用 `contextdock --version` 确认版本为 0.6.0。Windows PowerShell 找不到命令时，若用 uv 安装，可执行 `uv tool update-shell` 后重开终端。独立程序可按实际路径启动，例如 `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" --lang zh personal --open`。
+用 `contextdock --version` 确认版本为 0.7.0。Windows PowerShell 找不到命令时，若用 uv 安装，可执行 `uv tool update-shell` 后重开终端。独立程序可按实际路径启动，例如 `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" --lang zh personal --open`。
 
 ## 先试三句话
 
@@ -53,6 +53,15 @@ contextdock --lang zh personal --worker codex --worker claude
 
 每次输入最多 2,000 字，每条记忆最多 500 字，每次最多选 20 条。发送正文总长上限为 4,000 字，最多带上最近 4 轮能完整放下的已完成问答。太长时请减少记忆或缩短输入。预览有效期 5 分钟。更换执行器或删除已选记忆后，请重新预览。页面可查看最近 20 段会话，每段最近 30 轮。能看到的历史与实际发给模型的内容有所不同，请以预览为准。
 
+## 桌面控制和网页操作
+
+- **启动**。快速启动包选 **3 桌面窗口**，或执行 `contextdock --lang zh desktop`。先选本机或手机模式，再勾选模型并启动。图形控制需要 Tk。也可在快速启动包的本机或手机模式选 **4 Ollama**，输入已经下载的本地模型名，需要支持 `:local` 的 Ollama。
+- **导入**。点回形针，选择文件后内容会传到你的配对电脑。可提取 4 MiB 以内的 UTF-8 文档、可选文字的 PDF 前 10 页，或用另装的 Tesseract 识别图片。核对并选取文字后放入输入框。部分浏览器支持听写，浏览器或系统可能把语音发给识别服务。
+- **规划**。点“今天有什么安排？”，再点“请助理规划”。这会把当天、已逾期和未定时的待办放到新对话草稿里。先编辑再点发送，确认哪些资料可以给模型。
+- **选择模型**。多个执行器在线时可手动选“智能选择”。优先沿用当前对话的在线执行器。新问题按关键词推荐，调试和编程优先 Codex，写作和翻译优先 Claude，其他内容优先 Ollama。找不到对应类型时会依次尝试本机 Ollama、Codex 和其他在线执行器。发送前检查目标，尤其在处理私人文件时。
+- **定时发送**。在发送预览里勾选“稍后自动发送”，选择会话到期前的时间，确认预约。在“待办”里查看或取消。仅限单次，电脑需保持运行。重启服务或主动断开配对会取消预约，关掉网页不会取消。对话、执行器或所选记忆变化，或迟到超过 60 秒时会暂停。需要时重新提问。
+- **分享**。在回复、今日概览或待办中点分享。编辑副本后可以复制、打开邮件草稿或调用系统分享菜单。微信等选项取决于系统和已安装应用。带时间的待办可下载 30 分钟日历事项文件（.ics），导入后与待办分别维护。邮件和消息须在目标应用中确认。
+
 ## 手机配对和提醒
 
 1. 在电脑和手机上[安装并连接 Tailscale](https://tailscale.com/download)，登录同一个私有网络。在[管理页的 DNS 设置](https://login.tailscale.com/admin/dns)开启 MagicDNS 和 HTTPS 证书。电脑域名会记录在公开证书日志中，避免用私人信息命名设备。
@@ -67,6 +76,10 @@ contextdock --lang zh personal --worker codex --worker claude
 5. 在网页右上角打开设置，点「开启通知」，授予系统权限后点「发送测试」。出门前可关掉手机 Wi-Fi，用移动数据刷新一次页面，确认能够访问。
 
 订阅后可接收待办到期和任务完成提醒。通知不含正文，打开页面才能查看详情。请在到期前订阅。已完成或已删除的待办不会再触发提醒。电脑长时间休眠会错过通知，超过到期时间 5 分钟的提醒不会补发。重要事项请另设系统闹钟。重启服务后需重新配对并订阅。[私有 HTTPS 代理与排障](remote.zh-CN.md#已有私有-https-反向代理)
+
+### 原生手机端的范围
+
+Android 8 及以上测试 APK 使用临时签名，更换签名需先卸载。设置中可启用每 30 秒轮询的前台提醒，受省电和系统时限影响。iPhone 原生版提供 iOS 17 及以上的 SwiftUI 源码，需自行用 Mac 和 Xcode 构建签名，未接入原生推送。两个原生客户端目前只接受 Tailscale 的 HTTPS 主机地址，进程退出要重新配对。需要完整功能和锁屏提醒时推荐使用上面的网页版。网页与原生端需分别配对，默认共 3 个名额。两台手机都启用两种客户端时，启动命令加上 `--devices 4`。
 
 ## 谁能看到记录
 

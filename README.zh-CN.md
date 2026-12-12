@@ -2,13 +2,19 @@
 
 **在电脑上记待办，出门用手机查安排。想听听不同看法时，换个 AI 接着聊。**
 
-[English](README.md) · [个人版指南](docs/personal.zh-CN.md) · [项目看板](#手机远程管理) · [0.6.0 更新记录](CHANGELOG.md) · [Apache 2.0](LICENSE)
+[English](README.md) · [个人版指南](docs/personal.zh-CN.md) · [项目看板](#手机远程管理) · [0.7.0 更新记录](CHANGELOG.md) · [Apache 2.0](LICENSE)
 
 ![个人助理的桌面端，使用示例任务和模拟对话](docs/personal-desktop-zh.png)
 
+## 0.7 版可以做什么
+
+- 用[桌面窗口](docs/desktop.zh-CN.md)启停服务，勾选 Codex、Claude 和[本机 Ollama](docs/ollama.zh-CN.md)。
+- 在网页版用[语音、PDF 或图片](docs/capture.zh-CN.md)整理草稿，确认后发送，也可以[预约稍后发送](docs/planner.zh-CN.md)。把回复转成待办、邮件草稿或通过系统菜单分享，有时间的待办可导出到日历。
+- 外出时通过手机流量访问电脑。两种手机都可用网页版和 Web Push。另有 [Android 测试版](mobile/android/README.md)和 [iPhone 客户端源码](mobile/ios/README.md)，原生端目前仅覆盖部分功能。
+
 ## 在电脑上开始
 
-下载了 Quickstart 快速启动包时，先安装 Python 3.11 或更高版本并完整解压。打开与你电脑匹配的启动文件，按菜单选择本机或手机，再选择是否接入 AI。首次安装会下载依赖。[快速启动说明](packaging/quickstart/README.md)
+下载了 Quickstart 快速启动包时，先安装 Python 3.11 或更高版本并完整解压。打开与你电脑匹配的启动文件，按菜单选择本机、手机或桌面窗口，再选择是否接入 AI。首次安装会下载依赖。[快速启动说明](packaging/quickstart/README.md)
 
 
 如果下载的是源码，请在 Windows、macOS 或 Linux 电脑准备好 Python 3.11 及以上版本和 [uv](https://docs.astral.sh/uv/)，在解压后的源码目录打开终端。第一次安装执行第一行，之后只需执行第二行。

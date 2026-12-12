@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "contextdock"
-version = "0.6.0"
-description = "Share project decisions, tasks and handoffs between coding agents over MCP or the command line."
+version = "0.7.0"
+description = "A private personal assistant and shared workspace for Codex, Claude, Ollama and MCP agents."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
@@ -15,7 +15,9 @@ dependencies = [
     "cryptography>=43",
     "httpx>=0.27,<1",
     "mcp>=1.26,<2",
+    "pillow>=12.2,<14",
     "pyjwt>=2.10.1,<3",
+    "pypdf>=6.21.4,<8",
     "segno>=1.6.1,<2",
 ]
 keywords = ["mcp", "codex", "claude-code", "cursor", "agent", "handoff"]
@@ -34,7 +36,8 @@ contextdock = "contextdock.cli:main"
 packages = ["src/contextdock"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/", "tests/", "examples/", "docs/", "packaging/", "LICENSE", "NOTICE", "README.zh-CN.md", "CONTRIBUTING.md", "CHANGELOG.md", "README.md", "pyproject.toml", "uv.lock"]
+include = ["src/", "tests/", "examples/", "docs/", "mobile/", "packaging/", "LICENSE", "NOTICE", "README.zh-CN.md", "CONTRIBUTING.md", "CHANGELOG.md", "README.md", "pyproject.toml", "uv.lock"]
+exclude = ["mobile/android/build/", "mobile/ios/build/", "mobile/ios/*.xcodeproj/", "**/*.apk", "**/*.p12", "**/*.key", "**/*.keystore"]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.11"]

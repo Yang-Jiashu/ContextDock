@@ -7,12 +7,12 @@ import sys
 import venv
 from pathlib import Path
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 ROOT = Path(__file__).resolve().parent
 WHEEL = ROOT / f"contextdock-{VERSION}-py3-none-any.whl"
 ENV = Path.home() / ".contextdock" / "tools" / VERSION
 PYTHON = ENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-WORKERS = {"0": (), "1": ("codex",), "2": ("claude",), "3": ("codex", "claude")}
+WORKERS = {"0": (), "1": ("codex",), "2": ("claude",), "3": ("codex", "claude"), "4": ("ollama",)}
 
 
 def choose(question, options):
@@ -77,13 +77,27 @@ def main():
     os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
     print(f"ContextDock {VERSION} · 个人助理 / Personal assistant")
     install()
-    mode = choose("1 本机浏览器 / Local    2 手机远程 / Remote (Tailscale)", {"1", "2"})
+    mode = choose(
+        "1 本机浏览器 / Local    2 手机远程 / Remote (Tailscale)    3 桌面窗口 / Desktop",
+        {"1", "2", "3"},
+    )
+    if mode == "3":
+        run("contextdock", "--lang", "zh", "desktop")
+        return
     if mode == "2":
         print("手机和电脑须连接同一个 Tailscale 私网。所有配对设备都可读写个人数据。")
         print("Connect both devices to the same tailnet. All paired devices can read and edit.")
     print("AI 需要电脑已安装并登录对应 CLI，模型调用可能计费。")
     print("AI requires signed-in CLIs. Model use may incur fees.")
-    model = choose("0 无模型 / No AI    1 Codex    2 Claude    3 两者 / Both", WORKERS)
+    model = choose("0 无模型 / No AI    1 Codex    2 Claude    3 两者 / Both    4 Ollama", WORKERS)
+    if model == "4":
+        name = (
+            os.environ.get("CONTEXTDOCK_OLLAMA_MODEL")
+            or input("本机已安装的模型名 / Installed Ollama model > ").strip()
+        )
+        if not name:
+            raise ValueError("请输入模型名 / Model name required")
+        os.environ["CONTEXTDOCK_OLLAMA_MODEL"] = name
     args = ["--lang", "zh", "personal", "--open" if mode == "1" else "--remote"]
     for engine in WORKERS[model]:
         args.extend(["--worker", engine])

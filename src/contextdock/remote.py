@@ -133,13 +133,23 @@ class RemoteServer(ThreadingHTTPServer):
         self.personal = personal
         self.local = local
         self.lang = lang
+        self.capture_limit = threading.BoundedSemaphore(2)
         self.document = _document(personal)
         self.public = {
             k: (files("contextdock").joinpath(f).read_bytes(), mime)
             for k, (f, mime) in _PUBLIC.items()
         }
         if personal:
-            for name in ("personal.html", "personal.css", "personal.js", "personal-push.js"):
+            for name in (
+                "personal.html",
+                "personal.css",
+                "personal.js",
+                "personal-push.js",
+                "capture.js",
+                "capture.css",
+                "actions.js",
+                "actions.css",
+            ):
                 mime = {
                     "html": "text/html; charset=utf-8",
                     "css": "text/css",
@@ -169,6 +179,11 @@ class RemoteServer(ThreadingHTTPServer):
         self.expiry = (datetime.now(UTC) + timedelta(hours=hours)).isoformat(
             timespec="milliseconds"
         )
+        self.planner = None
+        if personal:
+            from .planner import Planner
+
+            self.planner = Planner(store, deadline=self.deadline)
         self.sender = sender or PushSender("https://github.com/Yang-Jiashu")
         self.notifications = Notifications(store, self.sender, reminders_enabled=personal)
         super().__init__(("127.0.0.1", port), RemoteRequest)
@@ -213,6 +228,8 @@ class RemoteServer(ThreadingHTTPServer):
         device = self.sessions.get(digest)
         if device:
             # Leave revocation retryable when SQLite is temporarily busy.
+            if self.planner is not None:
+                self.planner.revoke(device)
             self.store.revoke_dispatches(device)
             self.notifications.unsubscribe(device)
             del self.sessions[digest]
@@ -327,6 +344,8 @@ class RemoteRequest(PhoneRequest):
         subscribed = s.notifications.subscribed(device)
         try:
             if self.path == "/api/personal":
+                with s.lock:
+                    plans = s.planner.list_items(device)
                 body, etag = assistant.snapshot(
                     s.store,
                     {
@@ -337,6 +356,7 @@ class RemoteRequest(PhoneRequest):
                         "push_key": s.sender.public_key,
                         "subscribed": subscribed,
                     },
+                    plans=plans,
                 )
                 if not self._session(digest):
                     return self._respond(401, {"error": "Pair this browser"})
@@ -372,6 +392,10 @@ class RemoteRequest(PhoneRequest):
         digest = self._credential()
         if self.path != "/api/pair" and not self._session(digest):
             return self._respond(401, {"error": "Pair this browser"})
+        if self.path == "/api/personal/extract":
+            if not s.edit:
+                return self._respond(403, {"error": "Read-only session"})
+            return self._extract(digest)
         data = self._read_json()
         if data is None:
             return
@@ -422,17 +446,43 @@ class RemoteRequest(PhoneRequest):
         except sqlite3.Error:
             self._respond(503, {"error": "Project temporarily unavailable"})
 
+    def _extract(self, digest):
+        s = self.server
+        if not s.capture_limit.acquire(blocking=False):
+            return self._respond(429, {"error": "Please wait for the other file to finish."})
+        try:
+            data = self._read_json(limit=6 * 1024 * 1024)
+            if data is None:
+                return
+            device = self._session(digest)
+            if not device:
+                return self._respond(401, {"error": "Pair this browser"})
+            try:
+                result = assistant.mutate(s.store, self.path, data, device)
+            except ValueError as exc:
+                return self._respond(422, {"error": str(exc)})
+            except (OSError, RuntimeError, EOFError):
+                return self._respond(503, {"error": "Cannot read this document on the computer."})
+            if not self._session(digest):
+                return self._respond(401, {"error": "Pair this browser"})
+            return self._respond(200, result)
+        finally:
+            s.capture_limit.release()
+
     def _edit(self, data, device):
         store = self.server.store
         if self.server.personal and self.path in assistant.ROUTES:
-            return assistant.mutate(store, self.path, data, device)
+            return assistant.mutate(store, self.path, data, device, planner=self.server.planner)
         keys = {"task_id", "revision"}
         if self.path == "/api/preview" and set(data) == keys:
             return store.preview_dispatch(**data)
         if self.path == "/api/assign" and set(data) == keys | {"to_agent"}:
             return store.route_task(**data)
-        if self.path == "/api/dispatch" and set(data) == keys | {"engine"}:
-            if data["engine"] not in ("codex", "claude"):
+        if self.path == "/api/dispatch":
+            expected = keys | {"engine"}
+            if data.get("engine") == "ollama":
+                expected.add("model_id")
+            if set(data) != expected or data.get("engine") not in ("codex", "claude", "ollama"):
                 raise ValueError("Select the current worker engine")
             return store.route_task(**data, device=device)
         return _write(store, self.path, data)
@@ -550,6 +600,8 @@ def serve_remote(
     personal=False,
     local=False,
     launch=False,
+    stop_event=None,
+    on_ready=None,
 ):
     """Keep the loopback backend and the private proxy in the same foreground lifetime."""
     from contextlib import nullcontext
@@ -576,7 +628,7 @@ def serve_remote(
         local=local,
         lang=lang,
     ) as server:
-        if personal:
+        if personal and on_ready is None:
             print(
                 ("个人空间" if store.isolated else "共享项目，派发内容将写入项目记录")
                 if zh
@@ -587,7 +639,7 @@ def serve_remote(
                 ),
                 flush=True,
             )
-        if not origin and not local:
+        if not origin and not local and on_ready is None:
             print(
                 "正在检查 Tailscale 私网 HTTPS。证书的主机名会进入公开证书透明度日志。"
                 if zh
@@ -605,23 +657,45 @@ def serve_remote(
             thread = threading.Thread(target=server.serve_forever, args=(0.2,), daemon=True)
             thread.start()
             try:
+
+                def stopped():
+                    return stop_event is not None and stop_event.is_set()
+
                 if not local:
-                    _check_route(server, alive, lang)
+                    try:
+                        _check_route(server, lambda: alive() and not stopped(), lang)
+                    except ValueError:
+                        if stopped():
+                            return
+                        raise
+                if stopped():
+                    return
                 from .worker import worker_group
 
                 with worker_group(store, workers or []) as running:
-                    if local:
+                    if on_ready is not None:
+                        on_ready(server)
+                    elif local:
                         _print_local(server, hours, zh, launch)
                     else:
                         _print_access(server, hours, lang)
-                    while not server.finished():
+                    next_plan_check = 0.0
+                    while not stopped() and not server.finished():
                         if not alive() or not thread.is_alive() or not running():
                             raise ValueError(
                                 "远程转发或执行器已停止，请检查后重新运行。"
                                 if zh
                                 else "Remote proxy or worker stopped. Check the computer and start a new session."
                             )
-                        time.sleep(0.5)
+                        if server.planner is not None and time.monotonic() >= next_plan_check:
+                            with server.lock:
+                                if not stopped() and not server.finished():
+                                    server.planner.tick()
+                            next_plan_check = time.monotonic() + 1
+                        if stop_event is None:
+                            time.sleep(0.5)
+                        else:
+                            stop_event.wait(0.5)
             except KeyboardInterrupt:
                 pass
             finally:

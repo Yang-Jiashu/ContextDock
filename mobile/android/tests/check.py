@@ -1,0 +1,139 @@
+"""Exercise the Java client against a disposable, loopback-only desktop. No model calls."""
+
+import os
+import ssl
+import subprocess
+import sys
+import tempfile
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+APP = Path(__file__).resolve().parents[1]
+ROOT = APP.parents[1]
+sys.path[:0] = [str(ROOT / "examples"), str(ROOT / "src")]
+
+from loopback_https import HOST, Proxy, running
+
+from contextdock.assistant import workspace
+from contextdock.remote import make_remote_server
+from contextdock.store import Store
+from contextdock.worker import _lease
+
+
+def main(tmp):
+    source = APP / "src/io/github/yangjiashu/contextdock"
+    jar = os.environ["JSON_JAR"]
+    subprocess.run(
+        [
+            "java",
+            "-m",
+            "jdk.compiler/com.sun.tools.javac.Main",
+            "-encoding",
+            "UTF-8",
+            "-cp",
+            jar,
+            "-d",
+            tmp,
+            *(source / f"{n}.java" for n in ("Client", "Endpoint", "Changes")),
+            APP / "tests/ProtocolTest.java",
+        ],
+        check=True,
+    )
+    host = "desktop.demo.ts.net"
+    hosts = tmp / "hosts"
+    hosts.write_text(f"{HOST} {host}\n")
+    cert, key, trust = tmp / "cert.pem", tmp / "key.pem", tmp / "trust.p12"
+    subprocess.run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "ec",
+            "-pkeyopt",
+            "ec_paramgen_curve:prime256v1",
+            "-nodes",
+            "-keyout",
+            key,
+            "-out",
+            cert,
+            "-days",
+            "1",
+            "-subj",
+            f"/CN={host}",
+            "-addext",
+            f"subjectAltName=DNS:{host}",
+        ],
+        check=True,
+    )
+    subprocess.run(
+        [
+            "keytool",
+            "-importcert",
+            "-noprompt",
+            "-keystore",
+            trust,
+            "-storepass",
+            "changeit",
+            "-file",
+            cert,
+            "-alias",
+            "local",
+        ],
+        check=True,
+    )
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain(cert, key)
+    store = workspace(None, tmp)
+    worker = Store(store.root, "codex", home=store.path.parent, isolated=True)
+    reviewer = Store(store.root, "review", home=store.path.parent, isolated=True)
+
+    class TestProxy(Proxy):
+        def do_POST(self):
+            if self.path == "/api/personal/redirect":
+                self.send_response(307)
+                self.send_header("Location", "/api/disconnect")
+                self.end_headers()
+                return
+            super().do_POST()
+            if self.path == "/api/personal/send":
+                for agent in (worker, reviewer):
+                    job = agent.claim_dispatch()
+                    if job:
+                        agent.change_task(job["task"]["id"], "finish", f"answer-{agent.agent}")
+
+    with (
+        ThreadingHTTPServer((HOST, 0), TestProxy) as proxy,
+        _lease(worker, "codex"),
+        _lease(reviewer, "claude"),
+    ):
+        origin = f"https://{host}:{proxy.server_port}"
+        proxy.socket = tls.wrap_socket(
+            proxy.socket, server_side=True, do_handshake_on_connect=False
+        )
+        with make_remote_server(store, origin, edit=True, personal=True) as backend:
+            proxy.backend_port = backend.server_port
+            with running(proxy), running(backend):
+                subprocess.run(
+                    [
+                        "java",
+                        f"-Djavax.net.ssl.trustStore={trust}",
+                        "-Djavax.net.ssl.trustStorePassword=changeit",
+                        f"-Djdk.net.hosts.file={hosts}",
+                        "-Dsun.net.http.allowRestrictedHeaders=true",
+                        "-cp",
+                        f"{tmp}{os.pathsep}{jar}",
+                        "io.github.yangjiashu.contextdock.ProtocolTest",
+                        origin,
+                    ],
+                    check=True,
+                    input=backend.codes[0] + "\n",
+                    text=True,
+                    timeout=30,
+                )
+                assert not backend.sessions
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as work:
+        main(Path(work))

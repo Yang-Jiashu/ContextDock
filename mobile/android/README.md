@@ -1,0 +1,52 @@
+# ContextDock for Android · 原生伴侣测试版
+
+Android 8.0 及以上。界面为简体中文，使用 Android 平台控件和 HTTPS API。电脑保管工作空间、模型凭证和任务记录。手机可以使用移动数据，无需和电脑连接同一 Wi-Fi。
+
+## 从手机连接
+
+1. 在电脑和手机上登录同一个 Tailscale 私网。电脑需保持开机、联网、允许 Tailscale Serve，并已安装 ContextDock 0.7.0。要调用云端模型，先在电脑上配置和登录对应的 CLI。
+2. 在电脑上执行下面的命令。只保留已配置的执行器参数，也可不带执行器，仅管理待办和记忆。
+
+   ```sh
+   contextdock --lang zh personal --remote --worker codex --worker claude
+   ```
+
+3. 从可信渠道取得测试 APK，核对下载文件的 SHA-256。安装后手动输入电脑显示的完整 HTTPS 地址和一组未使用的 **10 位配对码**。请保留前导零。只允许 `https://<电脑名>.<私网名>.ts.net[:端口]`，使用系统证书校验，拒绝明文、额外路径和重定向。域名格式无法证明设备归属，配对前逐字核对终端内容。
+4. 在「待办」中添加安排、设定本地时间或勾选完成。在「记忆」保存或删除偏好。在「对话」选择在线执行器，可在下一轮切换执行器，也可选取本轮要附带的记忆。没有在线执行器时仍可查阅已有对话。
+5. 点「预览」检查模型、上下文和实际发送内容。点「确认发送」后电脑才会派单。外部模型可能产生费用。已传入模型或写入记录的副本不会随记忆删除而撤回。请勿填写密钥。
+
+可见页面约每 15 秒刷新一次，也可以手动刷新。设置里可查看当前地址、会话到期时间和断开设备。会话 Cookie 仅保留在内存中，进程被回收后需新码重新配对。断开时若电脑离线，服务器上的旧会话会持续到过期或重启服务。配对码用尽时重启电脑上的服务获取新码，原有连接会失效。
+
+## 锁屏和完成提醒
+
+在「设置」选择「开启系统提醒」。Android 13 及以上需允许通知。状态栏会出现一条持续通知，点「停止提醒」可关闭。开启后每 30 秒通过私网检查一次，数据无变化时复用内存中的结果。通知只给出完成编号或待办提示，正文留在应用内。
+
+- 首次同步建立基线。随后只提醒新完成的个人对话和刚到期的未完成待办，超过 5 分钟的待办不补发。点通知打开应用，再到相应标签查看。
+- 前台同步服务会消耗流量和电量。断网、省电限制、移除最近任务、强制停止、会话到期等可能延迟或丢失通知。Android 15 及以上对后台运行的数据同步前台服务有时间限制，通常每 24 小时累计 6 小时。
+- 需要扫码、项目看板、定时派单或浏览器 Web Push 时，使用[网页版](../../README.zh-CN.md)，并给浏览器分配独立配对码。
+
+## Build and verify
+
+The app uses Java and Android platform APIs. There is no WebView, analytics library, or bundled model SDK. The [Android workflow](../../.github/workflows/android.yml) produces a preview artifact only. For a local Linux build, use JDK 17 or 21, Bash, OpenSSL, zip, coreutils and an installed Android SDK with platform 35 and Build Tools 35.0.0. Set `ANDROID_HOME` to the SDK root. Individual paths can be set with `ANDROID_JAR` and `ANDROID_BUILD_TOOLS`.
+
+```sh
+cd mobile/android
+bash build.sh
+sha256sum build/*.apk
+```
+
+The script generates a temporary test key, signs the APK, verifies the signature and checks ZIP alignment. It deletes the key on exit. Every build has a different signature and hash. **Uninstall the previous preview before installing another build.** This is a sideloaded test package. A production release requires a stable, separately managed signing key.
+
+## Run the local protocol tests
+
+From the repository root, use an isolated Python 3.11+ environment, JDK 17+ and OpenSSL. The test-only JSON library substitutes for Android's built-in JSON API on the JVM.
+
+```sh
+python -m pip install .
+export JSON_JAR="$(mktemp -d)/json.jar"
+curl -fsSL https://repo.maven.apache.org/maven2/org/json/json/20250517/json-20250517.jar -o "$JSON_JAR"
+echo "3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796  $JSON_JAR" | sha256sum --check
+python mobile/android/tests/check.py
+```
+
+The fixture runs the desktop server on loopback with a temporary workspace, certificate and JVM-only hosts file. It checks address and cookie validation, redirect refusal, pairing, conditional reads, to-dos, memories, two simulated workers across two turns, prompt confirmation, reminder deduplication and session revocation. No account or real model is used. Device rendering, cellular routing and notification delivery require separate on-device testing.

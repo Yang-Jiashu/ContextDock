@@ -8,6 +8,8 @@
 <title>ContextDock · Personal</title>
 <link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/personal.css">
+<link rel="stylesheet" href="/capture.css"><link rel="stylesheet" href="/actions.css">
+<script defer src="/capture.js"></script><script defer src="/actions.js"></script>
 <script defer src="/personal-push.js"></script><script defer src="/personal.js"></script>
 </head>
 <body>
@@ -25,6 +27,8 @@
 <symbol id="i-bin" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></symbol>
 <symbol id="i-time" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
 <symbol id="i-send" viewBox="0 0 24 24"><path d="m6 12 4 4 8-8"/></symbol>
+<symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M6 11H4v10h16V11h-2"/></symbol>
+<symbol id="i-clip" viewBox="0 0 24 24"><path d="M20 11 11 20a5.5 5.5 0 0 1-8-8l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 1 1-3-3l9-9"/></symbol>
 </defs></svg>
 <div id="gate">
   <form id="pair-form" hidden>
@@ -87,14 +91,14 @@
         <textarea id="composer" maxlength="2000" rows="3"></textarea>
         <div id="choices" hidden></div>
         <div class="line">
-          <div class="row"><select id="worker"></select><button id="include-memory" class="text"><svg><use href="#i-memory"/></svg><span id="memory-count"></span></button></div>
+          <div class="row"><button id="capture" class="round"><svg><use href="#i-clip"/></svg></button><select id="worker"></select><button id="include-memory" class="text"><svg><use href="#i-memory"/></svg><span id="memory-count"></span></button></div>
           <button id="send" class="solid"><span data-t="send"></span><svg><use href="#i-arrow"/></svg></button>
         </div>
       </section>
       <div id="home-info" hidden>
         <div id="shortcuts"></div>
         <section class="home-block"><div class="line"><h2 data-t="yourDay"></h2><button class="text" id="all-todos"><span data-t="all"></span><svg><use href="#i-next"/></svg></button></div>
-          <div id="today-list"></div>
+          <button id="plan-summary" class="text" hidden></button><div id="today-list"></div>
         </section>
         <section class="home-block"><div class="line"><h2 data-t="recent"></h2><button id="all-chats" class="text"><span data-t="chat"></span><svg><use href="#i-next"/></svg></button></div>
           <div id="latest"></div>
@@ -103,7 +107,7 @@
       <section id="todos" hidden>
         <div class="line"><h1 data-t="todos"></h1><button id="add-todo" class="solid"><svg><use href="#i-plus"/></svg><span data-t="addTodo"></span></button></div>
         <p data-t="todoNote" class="sub"></p>
-        <div id="todos-list"></div>
+        <section id="plans" hidden></section><div id="todos-list"></div>
       </section>
       <section id="memory" hidden>
         <div class="line"><h1 data-t="memory"></h1><button id="add-memory" class="solid"><svg><use href="#i-plus"/></svg><span data-t="addMemory"></span></button></div>
@@ -120,8 +124,18 @@
   </div>
   <div id="preview"><strong id="preview-title"></strong><pre id="preview-body"></pre></div>
   <p id="review-info" class="sub"></p><p id="review-error" role="alert"></p>
+  <div id="timing" hidden>
+    <label class="row"><input type="checkbox" id="schedule-run"><span id="schedule-label"></span></label>
+    <div id="timing-controls" hidden><label for="run-at" id="run-label"></label><input id="run-at" type="datetime-local"><p class="fine" id="timing-note"></p></div>
+  </div>
+  <div id="brief-actions" class="row" hidden></div>
   <div class="row" id="local-actions" hidden><button class="light" id="local-todo" data-t="addTodo"></button><button class="light" id="local-memory" data-t="addMemory"></button></div>
   <div class="actions"><button id="cancel" class="light" data-t="cancel"></button><button id="confirm" class="solid"></button></div>
+</dialog>
+<dialog id="share" aria-labelledby="share-title">
+  <div class="line"><h2 id="share-title"></h2><button class="round" id="share-close"><svg><use href="#i-close"/></svg></button></div>
+  <p class="sub" id="share-note"></p><textarea id="share-text" rows="6"></textarea>
+  <p id="share-time" class="fine"></p><div class="row" id="share-actions"></div>
 </dialog>
 <dialog id="preferences" aria-labelledby="pref-title">
   <div class="line"><h2 id="pref-title" data-t="settings"></h2><button class="round" id="settings-close"><svg><use href="#i-close"/></svg></button></div>

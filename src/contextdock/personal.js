@@ -76,6 +76,7 @@ let bearer="", revoking=false, busy=false, fresh=0, expireTimer, lastMinute="", 
 let target={todo:Number(fragment.get("todo")),task:Number(fragment.get("task"))};
 const pages=["today","chat","todos","memory"];
 function translate(){
+  setupCapture();
   document.documentElement.lang=zh()?"zh-CN":"en";
   for(const node of document.querySelectorAll("[data-t]")) node.textContent=t(node.dataset.t);
   for(const node of document.querySelectorAll(".language")) {
@@ -131,6 +132,7 @@ async function post(path,data){
 const mutate=(name,data)=>post("/api/personal/"+name,data);
 function lock(message=""){
   clearTimeout(expireTimer); fresh++;
+  closeCapture();clearActions();
   state=null; tag=bearer=""; current=null; view="today";newChat=false;
   selected.clear(); pending=null;
   try {sessionStorage.removeItem(key);}catch{}
@@ -219,7 +221,7 @@ function todoRow(item,full){
     main.append(el("small",late?"late":"",(late?t("overdue")+" · ":"")+when(item.due_at)));
   }
   row.append(check,main);
-  if(full)row.append(deleteButton("remove",{item_id:item.id},item.title));
+  if(full)row.append(shareButton(item.title,item.due_at,item.id),deleteButton("remove",{item_id:item.id},item.title));
   return row;
 }
 function deleteButton(op,args,text){
@@ -294,7 +296,7 @@ function chats(){
       if(turn.answer){
         const todo=button("text",t("addTodo"),()=>draft("todo",turn.answer.slice(0,240)),"plus");
         const save=button("text",t("remember"),()=>draft("memory",turn.answer.slice(0,500)),"memory");
-        const row=el("div","row");row.append(todo,save);a.append(row);
+        const row=el("div","row");row.append(todo,save,shareButton(turn.answer));a.append(row);
       }
       turns.append(q,a);
     }
@@ -303,15 +305,18 @@ function chats(){
   }
 }
 function memoryCount(){
+  label($("include-memory"),tr("附上记忆","Include memories")+" · "+selected.size);
+  $("memory-count").toggleAttribute("data-selected",selected.size>0);
   $("memory-count").textContent=tr("附上记忆","Memory")+(selected.size?" · "+selected.size:"");
   $("include-memory").setAttribute("aria-expanded",String(!$("choices").hidden));
 }
 function setupComposer(){
   const worker=$("worker"), old=worker.value;
   worker.replaceChildren(...state.workers.map(w=>new Option(w.name,w.name)));
+  if(state.workers.length>1)worker.add(new Option(tr("智能选择","Auto"),":auto"));
   if(!state.workers.length)worker.add(new Option(tr("本地助理","Local"),""));
   worker.disabled=!state.workers.length;
-  if(state.workers.some(w=>w.name===old))worker.value=old;
+  if([...worker.options].some(w=>w.value===old))worker.value=old;
   else if(state.workers.some(w=>w.name==="codex"))worker.value="codex";
   $("composer").placeholder=view==="chat" && current?tr("继续追问，也可以切换执行器…","Ask a follow-up or switch workers…"):
     state.workers.length?t("prompt"):tr("试试「明天下午 3 点提醒我取快递」","Try “Remind me tomorrow at 3 pm to pick up a parcel”");
@@ -357,7 +362,7 @@ function render(){
   $("compose").hidden=!(view==="today"||view==="chat");
   $("home-info").hidden=view!=="today";
   const stay=view==="chat" && window.scrollY+innerHeight>=document.documentElement.scrollHeight-100;
-  lists();chats();setupComposer();renderAlerts(state.phone);
+  lists();renderPlans();chats();setupComposer();renderAlerts(state.phone);
   if(stay)scrollTo(0,chatBottom());
 }
 function chatBottom(){
@@ -379,7 +384,7 @@ function show(next,thread){
   render();
   if(view==="chat"&&current && !$("composer").value){
     const previous=state.threads.find(x=>x.id===current)?.turns.at(-1)?.agent;
-    if(state.workers.some(w=>w.name===previous))$("worker").value=previous;
+    if($("worker").value!==":auto"&&state.workers.some(w=>w.name===previous))$("worker").value=previous;
   }
   scrollTo(0,view==="chat"&&current?chatBottom():0);
 }
@@ -428,6 +433,7 @@ function review(op,args,body,info="",title=""){
     tr("本次会调用模型，可能收费。上方内容和答复将保存在"+(state.isolated?"个人空间":"项目共享记录")+"，其他配对设备可见。","Model fees may apply. The content above and the answer will be saved in "+(state.isolated?"your personal space":"the shared project journal")+" and visible to paired devices."):
     op==="remember"?t("memoryNote"):op==="forget"?tr("删除后，历史对话和项目记录中已分享的副本仍会保留。","Previously shared copies remain in conversations and project history."):
     op==="remove"?tr("删除后不再提醒。","This also cancels the reminder."):"";
+  prepareActions(op,body);
   dlg.showModal();
   if(edit && !body)$("draft-text").focus();
 }
@@ -440,7 +446,7 @@ async function submit(){
   const text=$("composer").value.trim();
   if(!text){$("composer").focus();return;}
   if(sending||!state)return;
-  const which=view,thread=current, agent=$("worker").value, memory_ids=[...selected];
+  const which=view,thread=current, agent=chooseWorker(text), memory_ids=[...selected];
   sending=true;$("send").disabled=true;
   try{
     const suggestion=await mutate("parse",{text,now:clock()});
@@ -457,7 +463,7 @@ async function submit(){
     const question={agent,thread_id:view==="chat"?current:null,memory_ids,lang:language,text};
     const preview=await mutate("preview",question);
     if(!state||which!==view||thread!==current||$("composer").value.trim()!==text)return;
-    review("send",{...question,digest:preview.digest,request_id:randomId()},preview.body,preview.engine,preview.title);
+    review("send",{...question,digest:preview.digest,request_id:randomId()},preview.body,[preview.engine,preview.model].filter(Boolean).join(" · "),preview.title);
   }catch(e){toast(errorText(e));}
   finally{sending=false;$("send").disabled=false;}
 }
@@ -482,17 +488,22 @@ async function confirmAction(){
         if(due && !(Date.parse(data.due_at)>Date.now()))throw Error(tr("提醒时间应在未来。","Choose a future time."));
       }
     }
-    const result=await mutate(op,data);
+    const delayed=op==="send"&&$("schedule-run").checked;
+    if(delayed)data.run_at=dispatchTime();
+    const result=await mutate(delayed?"schedule":op,data);
     if(!state)return;
     $("review").close();pending=null;
     if(fromInput||op==="send")$("composer").value="";
     if(op==="send"){
       selected.clear();$("choices").hidden=true;
-      current=result.thread_id; newChat=false;view="chat";
+      if(!delayed){current=result.thread_id; newChat=false;view="chat";}
     }
     await refresh();
     if(!state)return;
-    if(op==="send")show("chat",result.thread_id);
+    if(delayed){
+      show("todos");
+      toast(tr("已预约，保持电脑和执行器在线。","Scheduled. Keep your computer and worker online."));
+    }else if(op==="send")show("chat",result.thread_id);
     else if(op==="add"||op==="remember"){
       if(fromInput)show(op==="add"?"todos":"memory");
       toast(op==="add"?tr("已添加待办","To-do added"):tr("已保存记忆","Memory saved"));

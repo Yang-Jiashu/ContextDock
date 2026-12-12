@@ -1,0 +1,120 @@
+"""The controller's session lifetime and privacy boundaries work without a display."""
+
+import sys
+import threading
+import time
+from types import SimpleNamespace
+from unittest.mock import Mock
+from urllib.parse import urlsplit
+
+import httpx
+import pytest
+
+from contextdock import cli, desktop
+
+
+def test_local_session_uses_a_private_workspace_and_retires_access(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("CONTEXTDOCK_HOME", str(tmp_path))
+    session = desktop._Session(local=True, engines=[], lang="zh")
+    session.thread.start()
+    try:
+        event, server = session.events.get(timeout=10)
+        assert event == "ready"
+        assert server.personal and server.edit and server.store.isolated
+        with server.lock:
+            view = desktop._access(server)
+        link = urlsplit(view.link())
+        assert link.hostname == "127.0.0.1"
+        assert len(view.codes) == 1
+        assert link.fragment == "pair=" + view.codes[0]
+        assert view.codes[0] not in repr(view)
+        with pytest.raises(ValueError):
+            desktop._qr(view)
+        with httpx.Client(
+            base_url=view.origin, headers={"Origin": view.origin}, trust_env=False
+        ) as client:
+            response = client.post("/api/pair", json={"code": view.codes[0]})
+            assert response.status_code == 200
+            assert (
+                client.get(
+                    "/api/personal",
+                    headers={"Authorization": "Bearer " + response.json()["session"]},
+                ).status_code
+                == 200
+            )
+        with server.lock:
+            after = desktop._access(server)
+        assert after.sessions == 1 and not after.codes and after.link() is None
+    finally:
+        session.stop.set()
+        session.thread.join(10)
+    assert not session.thread.is_alive()
+    assert session.events.get(timeout=2) == ("ended", None)
+    assert not server.sessions and not server.codes
+    assert capsys.readouterr() == ("", "")
+
+
+def test_phone_qr_and_link_omit_access_codes(monkeypatch):
+    server = SimpleNamespace(
+        origin="https://computer.example.ts.net:8443",
+        local=False,
+        lock=threading.Lock(),
+        sessions={},
+        codes=["0000000012"],
+        deadline=time.monotonic() + 86400,
+        expiry="2026-07-14T05:30:01+00:00",
+        pair_until=time.monotonic() + 600,
+    )
+    with server.lock:
+        assert desktop._access(server) is None
+    view = desktop._access(server)
+    assert view.link() == server.origin + "/"
+    encode = Mock(wraps=desktop.segno.make_qr)
+    monkeypatch.setattr(desktop.segno, "make_qr", encode)
+    assert desktop._qr(view).startswith(b"\x89PNG")
+    encode.assert_called_once_with(view.link(), error="m")
+    server.pair_until = time.monotonic() - 1
+    assert not desktop._access(server).codes
+
+
+def test_phone_uses_the_same_session_and_selected_workers(tmp_path, monkeypatch):
+    monkeypatch.setenv("CONTEXTDOCK_HOME", str(tmp_path))
+    session = desktop._Session(
+        local=False, engines=["codex", "claude", "ollama"], lang="en", home=tmp_path / "custom"
+    )
+    serve = Mock(side_effect=ValueError("Tailscale private details"))
+    monkeypatch.setattr(desktop.remote, "serve_remote", serve)
+    session.thread.start()
+    session.thread.join(5)
+    assert serve.call_args.args[0].root == (tmp_path / "custom" / "personal").resolve()
+    options = serve.call_args.kwargs
+    assert not options["local"] and options["devices"] == 3
+    assert options["workers"] == ["codex", "claude", "ollama"]
+    assert options["stop_event"] is session.stop
+    event, error = session.events.get(timeout=1)
+    assert event == "ended" and "Tailscale" in error and "private details" not in error
+
+
+def test_browser_errors_cannot_echo_private_url(monkeypatch):
+    session = desktop._Session(local=True, engines=[], lang="en")
+    browser = Mock(side_effect=OSError("sensitive URL"))
+    monkeypatch.setattr(desktop.webbrowser, "open", browser)
+    session._open("private URL")
+    assert session.events.get(timeout=1) == ("browser", None)
+    session.stop.set()
+    session._open("another URL")
+    browser.assert_called_once_with("private URL")
+
+
+def test_cli_honors_home_and_rejects_project_override(tmp_path, monkeypatch):
+    run = Mock()
+    monkeypatch.setattr(desktop, "run_desktop", run)
+    assert cli.main(["--lang", "zh", "--home", str(tmp_path), "desktop"]) == 0
+    assert cli.main(["--project", str(tmp_path), "desktop"]) != 0
+    run.assert_called_once_with(lang="zh", home=tmp_path)
+
+
+def test_missing_tk_offers_command_line(monkeypatch):
+    monkeypatch.setitem(sys.modules, "tkinter", None)
+    with pytest.raises(ValueError, match="contextdock personal"):
+        desktop.run_desktop()

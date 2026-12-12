@@ -1,5 +1,7 @@
 # Standalone CLI
 
+Opening a standalone binary without arguments starts the personal desktop window. Use `--help` for the CLI or `--lang zh desktop` for Chinese controls. Python installations can open the same window with `contextdock desktop` if Tk is available. The [desktop guide](../docs/desktop.md) covers local and phone access.
+
 Build on the OS and architecture that will run the executable. From the repository root in a fresh Python 3.12 environment, run these commands. Replace the filename for your platform.
 
 ```sh

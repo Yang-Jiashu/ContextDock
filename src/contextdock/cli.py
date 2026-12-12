@@ -68,6 +68,7 @@ def parser() -> argparse.ArgumentParser:
     brief.add_argument("--max-chars", type=int, default=4000, help="Character budget (500..32000)")
     board = commands.add_parser("board", help="Serve a read-only local dashboard")
     board.add_argument("--port", type=int, default=8765, help="Use 0 for an available port")
+    commands.add_parser("desktop", help="Start the desktop control window")
     personal = commands.add_parser(
         "personal", help="Personal assistant with private memory, reminders and optional AI chat"
     )
@@ -80,7 +81,7 @@ def parser() -> argparse.ArgumentParser:
         action="append",
         dest="workers",
         metavar="ENGINE[=NAME]",
-        help="Start a text worker, e.g. codex or claude=reviewer (repeatable)",
+        help="Start a text worker, e.g. codex, claude=reviewer or ollama (repeatable)",
     )
     personal.add_argument("--hours", type=int, default=24, help="Session duration (1..168 hours)")
     personal.add_argument(
@@ -104,7 +105,7 @@ def parser() -> argparse.ArgumentParser:
         action="append",
         dest="workers",
         metavar="ENGINE[=NAME]",
-        help="Start a text worker alongside the private server, e.g. codex or claude=reviewer (repeatable)",
+        help="Start a text worker alongside the private server, e.g. codex, claude=reviewer or ollama (repeatable)",
     )
     remote.add_argument("--hours", type=int, default=24, help="Foreground duration (1..168 hours)")
     remote.add_argument("--devices", type=int, default=2, help="One-use pairing codes (1..5)")
@@ -119,7 +120,7 @@ def parser() -> argparse.ArgumentParser:
     worker = commands.add_parser(
         "worker", help="Wait for explicitly dispatched text tasks on this computer"
     )
-    worker.add_argument("engine", choices=["codex", "claude"])
+    worker.add_argument("engine", choices=["codex", "claude", "ollama"])
     worker.add_argument("--name", help="Unique worker name, defaults to engine")
     worker.add_argument("--interval", type=float, default=4, help="Seconds between checks (1..60)")
     worker.add_argument(
@@ -241,6 +242,13 @@ def run(args) -> dict | None:
             home=args.home,
         )
         return {**result, **resolved}
+    if args.command == "desktop":
+        from .desktop import run_desktop
+
+        if getattr(args, "explicit_project", False):
+            raise ValueError("Desktop uses a private space. Use personal for a project.")
+        run_desktop(lang=args.lang, home=args.home)
+        return None
     if args.command == "personal":
         from .assistant import workspace
         from .remote import serve_remote

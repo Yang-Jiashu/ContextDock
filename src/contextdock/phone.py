@@ -220,7 +220,7 @@ class PhoneRequest(BaseHTTPRequestHandler):
             return self._respond(401, {"error": "Pair again"})
         self._respond(200, {**state, "phone": server.settings}, tag=f'"{state["revision"]}"')
 
-    def _read_json(self):
+    def _read_json(self, limit=_MAX_BODY):
         if (
             self.headers.get_content_type() != "application/json"
             or len(self.headers.get_all("Content-Type", [])) != 1
@@ -236,7 +236,7 @@ class PhoneRequest(BaseHTTPRequestHandler):
         ):
             return self._respond(400, {"error": "Invalid content length"})
         size = int(sizes[0])
-        if size > _MAX_BODY:
+        if size > limit:
             return self._respond(413, {"error": "Request too large"})
         try:
             raw = self.rfile.read(size)

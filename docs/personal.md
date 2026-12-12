@@ -2,7 +2,7 @@
 
 [中文说明](personal.zh-CN.md) · [Home](../README.md) · [Manage a coding project](remote.md)
 
-Your computer stores your records. Local to-dos and preferences work without a phone, Tailscale or an AI account. Connect Codex or Claude when you want a model response.
+Your computer stores your records. Local to-dos and preferences work without a phone, Tailscale or an AI account. Connect Codex, Claude or local Ollama when you want a model response.
 
 Local-only mode keeps its access key in the current tab. Keep the tab open or restart the service for a new one-use link. For the Quickstart ZIP, see the [launcher guide](../packaging/quickstart/README.md#english).
 
@@ -13,10 +13,10 @@ Use Python 3.11+ on Windows, macOS or Linux. Before upgrading, stop running serv
 | Installation | On your computer |
 | --- | --- |
 | [uv](https://docs.astral.sh/uv/) | Run `uv tool install .` in the extracted source directory. Use `uv tool install --force .` for upgrades. |
-| Virtual environment | Activate it and run `python -m pip install --upgrade ./contextdock-0.6.0-py3-none-any.whl`, or run `python -m pip install --upgrade .` from source. |
+| Virtual environment | Activate it and run `python -m pip install --upgrade ./contextdock-0.7.0-py3-none-any.whl`, or run `python -m pip install --upgrade .` from source. |
 | Standalone | [Choose a build for your OS and CPU](../packaging/README.md). Keep the original path or update existing MCP client configurations. |
 
-Check `contextdock --version` for 0.6.0. If Windows PowerShell cannot find a uv installation, run `uv tool update-shell` and reopen the terminal. For a standalone build, use your actual path, for example `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" personal --open`.
+Check `contextdock --version` for 0.7.0. If Windows PowerShell cannot find a uv installation, run `uv tool update-shell` and reopen the terminal. For a standalone build, use your actual path, for example `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" personal --open`.
 
 ## Get started on your computer
 
@@ -44,6 +44,15 @@ contextdock personal --worker codex --worker claude
 
 Use up to 2,000 characters for your message and up to 500 characters per memory. Select at most 20 memories. The combined message has a 4,000-character limit and includes up to four recent completed exchanges that fit in full. Shorten the message or select fewer memories if needed. Previews expire after five minutes. Preview again after a worker change or if you remove a selected memory. The interface shows the latest 20 conversations with up to 30 turns each. Check the preview to see exactly which parts will be sent.
 
+## Desktop controls and web actions
+
+- Choose **3 Desktop** in Quickstart or run `contextdock desktop` to [control the service](desktop.md) using Tk. For a local model, use [Ollama](ollama.md) with an installed model and support for the `:local` source selector.
+- Use the paperclip for [dictation and file excerpts](capture.md). Choosing a file transfers it to the paired computer. Review before inserting. Dictation may use a remote speech service. Image OCR needs Tesseract.
+- Open the day summary and select **Plan with AI** to create an editable draft with today's, overdue and untimed items.
+- With multiple workers online, **Auto** retains the current conversation's worker if available. Otherwise, coding keywords favor Codex, writing and translation favor Claude, and other requests favor Ollama. Fallback order is Ollama, Codex, then the first available worker. Verify the destination before confirming.
+- Select **Schedule this message** in the preview to [send once later](planner.md). Cancel in To-dos. Keep the computer awake. Stopping the service or signing out cancels pending requests. Closing the tab alone leaves them active.
+- Use **Share** on a reply, to-do or day summary to edit a copy, open a mail draft or use the system share sheet. Confirm sending in the receiving app. A timed to-do can be exported as a 30-minute calendar event. Imported events are independent copies.
+
 ## Pair a phone and enable alerts
 
 1. [Install Tailscale](https://tailscale.com/download) on both devices, connect to the same tailnet and enable MagicDNS and HTTPS certificates in [DNS settings](https://login.tailscale.com/admin/dns). The computer's DNS name appears in public certificate logs. Avoid sensitive names.
@@ -58,6 +67,10 @@ Use up to 2,000 characters for your message and up to 500 characters per memory.
 5. Open settings in the top right of the page. Tap **Enable alerts**, grant permission and tap **Send test**. Before leaving home, turn off Wi-Fi on the phone and refresh the page over cellular data.
 
 After subscription, alerts cover due to-dos and task completions. Open the page for the details. Notifications omit message text. Subscribe before the due time. Completed or deleted items no longer trigger reminders. A sleeping computer can miss an alert. Reminders more than five minutes overdue are not sent later. Set a separate alarm for critical events. Pair again and re-enable alerts after restarting the service. [Private HTTPS proxy and troubleshooting](remote.md#existing-private-https-proxy)
+
+### Native companion previews
+
+The Android 8+ test build uses a temporary signing key. Changing keys requires uninstalling first. Optional foreground alerts poll every 30 seconds, subject to OS limits. The iOS 17+ SwiftUI source requires a Mac, Xcode and signing for devices. Use the Home Screen web app for iPhone lock-screen alerts. Both native clients accept Tailscale HTTPS addresses and keep sessions in memory. Each client and browser needs its own pairing code. Use `--devices 4` to pair both clients and both browsers.
 
 ## Who can see your data
 

@@ -11,4 +11,4 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--licenses"]:
         sys.stdout.write(Path(__file__).with_name("LICENSES.txt").read_text(encoding="utf-8"))
     else:
-        raise SystemExit(main())
+        raise SystemExit(main(["desktop"] if len(sys.argv) == 1 else None))

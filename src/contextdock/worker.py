@@ -1,5 +1,6 @@
 """Optional foreground workers for explicitly dispatched text tasks only."""
 
+import hashlib
 import json
 import math
 import os
@@ -10,10 +11,12 @@ import sqlite3
 import subprocess
 import time
 from contextlib import ExitStack, contextmanager, suppress
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile
 from threading import Event, Thread
 
+from . import ollama
 from .store import Store, clean, name
 
 _HEARTBEAT = 8
@@ -38,6 +41,23 @@ def active_workers(db: sqlite3.Connection) -> set[str]:
     return {row[0] for row in rows}
 
 
+def ollama_details(db: sqlite3.Connection, agent: str) -> dict[str, str]:
+    """Bind the preview to the model digest and worker instance without exposing its token."""
+    if db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='worker_ollama'"
+    ).fetchone():
+        row = db.execute(
+            "SELECT l.token,o.model,o.digest FROM worker_leases l "
+            "JOIN worker_ollama o ON o.token=l.token "
+            "WHERE l.agent=? AND l.engine='ollama' AND l.expires>?",
+            (agent, time.time()),
+        ).fetchone()
+        if row:
+            model_id = hashlib.sha256(json.dumps(list(row)).encode()).hexdigest()
+            return {"model": row[1], "model_id": model_id}
+    raise ValueError("Ollama worker is offline. Restart it and preview again.")
+
+
 def _clear_dispatches(db, agent):
     # A short-lived dispatch is for this exact instance. Never transfer it
     # to a new engine that happens to register under the same name.
@@ -48,8 +68,12 @@ def _clear_dispatches(db, agent):
 
 
 @contextmanager
-def _lease(store: Store, engine: str, *, group: Event | None = None):
+def _lease(
+    store: Store, engine: str, *, group: Event | None = None, model: ollama.Model | None = None
+):
     """Only the current token may renew or release a name, even after a crash."""
+    if engine == "ollama" and model is None:
+        model = ollama.connect()
     token = secrets.token_hex(16)
     with store._transaction(write=True) as db:
         db.execute(
@@ -63,6 +87,16 @@ def _lease(store: Store, engine: str, *, group: Event | None = None):
             (store.agent, engine, token, now + _LEASE),
         ).rowcount:
             raise ValueError(f"Worker {store.agent} is already running in this project")
+        if engine == "ollama":
+            # Keep the four-column worker_leases table compatible with older clients.
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS worker_ollama ("
+                "token TEXT PRIMARY KEY, model TEXT NOT NULL, digest TEXT NOT NULL)"
+            )
+            db.execute(
+                "DELETE FROM worker_ollama WHERE token NOT IN (SELECT token FROM worker_leases)"
+            )
+            db.execute("INSERT INTO worker_ollama VALUES(?,?,?)", (token, model.name, model.digest))
         _clear_dispatches(db, store.agent)
 
     stop, lost = Event(), group if group is not None else Event()
@@ -94,6 +128,8 @@ def _lease(store: Store, engine: str, *, group: Event | None = None):
                 "DELETE FROM worker_leases WHERE agent=? AND token=?", (store.agent, token)
             ).rowcount:
                 _clear_dispatches(db, store.agent)
+            if engine == "ollama":
+                db.execute("DELETE FROM worker_ollama WHERE token=?", (token,))
 
 
 def _system_path(root: Path) -> str:
@@ -105,7 +141,9 @@ def _system_path(root: Path) -> str:
     )
 
 
-def _command(engine: str, root: Path) -> list[str]:
+def _command(engine: str, root: Path) -> list[str] | ollama.Model:
+    if engine == "ollama":
+        return ollama.connect()
     # The executable comes solely from the local operator's PATH. No remote
     # value, including any file reference, is used as a path or argument.
     program = shutil.which(engine, path=_system_path(root))
@@ -264,6 +302,11 @@ def _answer(command, engine, job, timeout, lost, root):
     # Keep project configuration and project files out of the model's workdir.
     if lost.is_set():
         raise _Cancelled
+    if engine == "ollama":
+        text = ollama.answer(command, _prompt(job).decode("utf-8"), timeout, lost)
+        if lost.is_set():
+            raise _Cancelled
+        return _summary(engine, BytesIO(text.encode("utf-8")))
     with TemporaryDirectory() as directory, TemporaryFile() as output, TemporaryFile() as request:
         # A file-backed stdin also allows interruption if a child never drains
         # its input pipe on Windows.
@@ -313,12 +356,19 @@ def _process(store, command, engine, job, timeout, lost):
         summary = _answer(command, engine, job, timeout, lost, store.root)
         store.change_task(task_id, "finish", summary, expected_revision=revision)
         failure = None
-    except _Cancelled:
+    except (_Cancelled, ollama.Cancelled):
         failure = "stopped"
-    except subprocess.TimeoutExpired:
+    except (subprocess.TimeoutExpired, TimeoutError):
         failure = "timed out"
+    except ollama.Failure as exc:
+        # Ollama failures contain fixed diagnostics, never the daemon response.
+        failure = f"could not answer. Check local Ollama. {str(exc).rstrip('.')}"
     except (ValueError, OSError, subprocess.SubprocessError, RecursionError):
-        failure = "could not produce a safe answer. Check the CLI version and login"
+        failure = (
+            "could not answer safely. Check local Ollama and restart the worker with its installed model"
+            if engine == "ollama"
+            else "could not produce a safe answer. Check the CLI version and login"
+        )
     finally:
         if failure:
             # Never include subprocess logs or invalid output in a shared note.
@@ -344,14 +394,14 @@ def run_worker(
     store: Store, engine: str, *, interval: float = 4, timeout: int = 600, once: bool = False
 ) -> None:
     """Wait for explicit dispatch. In once mode exit after processing the first job."""
-    if engine not in ("codex", "claude") or store.agent == "phone":
-        raise ValueError("Choose codex or claude and a worker name other than phone")
+    if engine not in ("codex", "claude", "ollama") or store.agent == "phone":
+        raise ValueError("Choose codex, claude or ollama and a worker name other than phone")
     if not math.isfinite(interval) or not 1 <= interval <= 60:
         raise ValueError("Worker interval must be in 1..60 seconds")
     if type(timeout) is not int or not 1 <= timeout <= 86400:
         raise ValueError("Worker timeout must be in 1..86400 seconds")
     command = _command(engine, store.root)
-    with _lease(store, engine) as (lost, token):
+    with _lease(store, engine, model=command if engine == "ollama" else None) as (lost, token):
         _poll(store, command, engine, lost, token, interval=interval, timeout=timeout, once=once)
         if lost.is_set():
             raise ValueError("Worker lost its project lease")
@@ -363,8 +413,8 @@ def worker_group(store: Store, specs: list[str]):
     engines = {}
     for spec in specs:
         engine, sep, label = spec.partition("=")
-        if engine not in ("codex", "claude"):
-            raise ValueError("Use codex, claude or engine=name for --worker")
+        if engine not in ("codex", "claude", "ollama"):
+            raise ValueError("Use codex, claude, ollama or engine=name for --worker")
         agent = name(label if sep else engine)
         if agent == "phone" or agent in engines:
             raise ValueError("Use unique worker names other than phone")
@@ -389,7 +439,14 @@ def worker_group(store: Store, specs: list[str]):
             local = Store(store.root, agent, home=store.path.parent, isolated=store.isolated)
             if local.path != store.path:
                 raise ValueError("Project changed while starting workers")
-            _, token = leases.enter_context(_lease(local, engine, group=stop))
+            _, token = leases.enter_context(
+                _lease(
+                    local,
+                    engine,
+                    group=stop,
+                    model=commands[engine] if engine == "ollama" else None,
+                )
+            )
             threads.append(
                 Thread(target=serve, args=(local, engine, token), name=f"worker-{agent}")
             )

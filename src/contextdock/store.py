@@ -688,13 +688,20 @@ class Store:
     def preview_dispatch(self, task_id, revision):
         with self._transaction() as db:
             row = self._open_task(db, task_id, revision)
-            return {
+            info = {
                 "task": _task(row),
                 "note": self._dispatch_note(db, row),
                 "engine": self._engine(db, row["to_agent"]),
             }
+            if info["engine"] == "ollama":
+                from .worker import ollama_details
 
-    def route_task(self, task_id, revision, *, to_agent=None, device=None, engine=None):
+                info.update(ollama_details(db, row["to_agent"]))
+            return info
+
+    def route_task(
+        self, task_id, revision, *, to_agent=None, device=None, engine=None, model_id=None
+    ):
         """Reassign open work, or explicitly authorize one short-lived worker run."""
 
         with self._transaction(write=True) as db:
@@ -704,6 +711,13 @@ class Store:
                 current_engine = self._engine(db, target)
                 if engine is not None and current_engine != engine:
                     raise ValueError("Worker changed. Preview the task again.")
+                if current_engine == "ollama":
+                    from .worker import ollama_details
+
+                    if model_id != ollama_details(db, target)["model_id"]:
+                        raise ValueError("Worker model changed. Preview the task again.")
+                elif model_id is not None:
+                    raise ValueError("Unexpected model ID")
                 if task_id in self._pending(db):
                     raise ValueError("Task is already waiting for this worker")
                 verb = "dispatched to"

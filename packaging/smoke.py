@@ -25,6 +25,10 @@ def check(binary: Path) -> None:
         "phone.js",
         "phone.css",
         "personal.css",
+        "actions.css",
+        "actions.js",
+        "capture.css",
+        "capture.js",
         "personal.js",
         "personal-push.js",
         "personal.html",
@@ -57,6 +61,8 @@ def check(binary: Path) -> None:
 
         assert "--worker" in run("remote", "--help")
         assert "codex" in run("worker", "--help")
+        assert "ollama" in run("worker", "--help")
+        assert "desktop" in run("desktop", "--help")
         assert "--remote" in run("personal", "--help")
         licenses = run("--licenses")
         assert licenses == binary.with_name("LICENSES.txt").read_text(encoding="utf-8")

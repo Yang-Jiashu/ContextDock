@@ -18,6 +18,9 @@ _FIELDS = {
     "remove": {"item_id"},
     "preview": _ASK,
     "send": _ASK | {"digest", "request_id"},
+    "schedule": _ASK | {"digest", "request_id", "run_at"},
+    "cancel": {"plan_id"},
+    "extract": {"name", "content"},
 }
 ROUTES = {"/api/personal/" + action for action in _FIELDS}
 
@@ -32,7 +35,7 @@ def workspace(project, home):
     return Store(private, "phone", home=private, isolated=True)
 
 
-def snapshot(store, phone):
+def snapshot(store, phone, *, plans=None):
     from . import conversations, personal, reminders
     from .worker import active_workers
 
@@ -56,6 +59,7 @@ def snapshot(store, phone):
         "workers": workers,
         "threads": conversations.history(store),
         "todos": reminders.list_items(store),
+        "plans": plans or [],
         "memories": personal.memories(store),
     }
     # The task revision alone excludes memories, reminders and worker expiry.
@@ -63,15 +67,27 @@ def snapshot(store, phone):
     return body, '"' + hashlib.sha256(body).hexdigest() + '"'
 
 
-def mutate(store, path, data, device):
+def mutate(store, path, data, device, *, planner=None):
     from . import conversations, personal, reminders
 
     key = path.removeprefix("/api/personal/")
     if key not in _FIELDS or set(data) != _FIELDS[key]:
         raise ValueError("Unexpected or missing fields")
+    if key == "extract":
+        from .extract import extract
+
+        return extract(**data)
+    if key in ("schedule", "cancel"):
+        if planner is None:
+            raise ValueError("Scheduling unavailable")
+        if key == "cancel":
+            return planner.cancel(device=device, **data)
+        return planner.schedule(device=device, **data)
     if key == "parse":
         return personal.parse(**data)
     if key == "send":
+        if planner is not None:
+            return planner.send(device=device, **data)
         return conversations.send(store, device=device, **data)
     operations = {
         "preview": conversations.preview,

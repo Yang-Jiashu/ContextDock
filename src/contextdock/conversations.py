@@ -154,14 +154,21 @@ def _review(store, db, fields, nonce):
     lease = db.execute(
         "SELECT token FROM worker_leases WHERE agent=? AND expires>?", (agent, now)
     ).fetchone()
-    if not lease or engine not in ("codex", "claude"):
+    if not lease or engine not in ("codex", "claude", "ollama"):
         raise ValueError("Worker is offline. Preview again.")
     revision, prior = _prior(db, thread_id, now)
     memories = _memories(db, memory_ids)
     title, body = _compose(text, memories, prior, lang)
     # A heartbeat extends expiry without changing the lease secret. Restarting
     # a worker (even with the same name and engine) invalidates all old previews.
-    encoded = _encode([nonce, fields, engine, revision, memories, title, body])
+    binding = [nonce, fields, engine, revision, memories, title, body]
+    details = {}
+    if engine == "ollama":
+        from .worker import ollama_details
+
+        details = ollama_details(db, agent)
+        binding.append(details)
+    encoded = _encode(binding)
     signature = hmac.new(lease[0].encode(), encoded, hashlib.sha256).hexdigest()
     return {
         "agent": agent,
@@ -169,6 +176,7 @@ def _review(store, db, fields, nonce):
         "title": title,
         "body": body,
         "digest": nonce + signature,
+        **details,
     }
 
 

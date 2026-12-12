@@ -1,0 +1,49 @@
+name: iPhone companion
+
+'on':
+  push:
+    paths:
+      - mobile/ios/**
+      - src/contextdock/**
+      - pyproject.toml
+      - .github/workflows/ios.yml
+  pull_request:
+    paths:
+      - mobile/ios/**
+      - src/contextdock/**
+      - pyproject.toml
+      - .github/workflows/ios.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check Swift client against a loopback personal server
+        run: |
+          python -m pip install .
+          PYTHON="$(command -v python)" sh mobile/ios/check.sh
+      - name: Build unsigned iPhone simulator app
+        working-directory: mobile/ios
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+          xcodebuild -project ContextDock.xcodeproj -scheme ContextDock \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          ditto -c -k --keepParent build/Build/Products/Debug-iphonesimulator/ContextDock.app ContextDock-Simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ContextDock-iOS-Simulator
+          path: mobile/ios/ContextDock-Simulator.zip
+          if-no-files-found: error
