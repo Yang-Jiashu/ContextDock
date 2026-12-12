@@ -1,10 +1,10 @@
 # ContextDock
 
-**Leave a task in Codex. Pick it up in Claude Code. Check the result in Cursor.**
+**Leave a task in Codex, pick it up in Claude Code and check the result on your phone.**
 
 ContextDock connects local coding agents to one project journal and task list through MCP or the command line. Record decisions, hand off work and check whether someone has already claimed the files you plan to edit. No account, model key or hosted database is required.
 
-[中文说明](README.zh-CN.md) · [What's new in 0.3.0](CHANGELOG.md) · [Interactive example](docs/index.html) · [Standalone builds](packaging/README.md) · [Apache 2.0](LICENSE)
+[中文说明](README.zh-CN.md) · [Use your phone](#use-your-phone) · [What's new in 0.4.0](CHANGELOG.md) · [Interactive example](docs/index.html) · [Standalone builds](packaging/README.md) · [Apache 2.0](LICENSE)
 
 ![Example handoff between three agents in the local dashboard](docs/dashboard.png)
 
@@ -20,6 +20,20 @@ contextdock demo
 Two MCP clients simulate a handoff, claim and completion using separate server processes. Add `--board` to view the result at the printed local address. No model is called. For a browser-only walkthrough, open `docs/index.html` from the source download.
 
 You can also run `python -m pip install .` in a virtual environment or use a [standalone executable](packaging/README.md). Keep the executable or Python environment in place. Project configurations store absolute paths.
+
+## Use your phone
+
+The computer runs ContextDock and the coding agents. Your phone opens the same project journal in a browser, with no app or cloud account. Keep the computer awake and the command running.
+
+1. Connect both devices to the **same trusted private Wi-Fi**. The default HTTP connection sends credentials and project data in plaintext. Avoid public networks and port forwarding.
+2. On the computer, open the project directory and run `contextdock phone` for read-only access.
+3. Within five minutes, scan the terminal QR code with your phone or open the printed link. Keep both private. Each link pairs one browser once.
+
+**To edit from your phone**, stop the command with Ctrl+C, run `contextdock phone --edit` and scan the new code. Send a handoff to an agent, optionally attach a follow-up task, or claim open work. You can finish or release tasks owned by `phone`. All phone sessions use this same label, including across restarts. Only grant editing to someone you trust with those tasks.
+
+- **Session** · Access lasts 30 minutes from startup. Set `--minutes` to 5–240. Refreshing the same tab can reuse the session via `sessionStorage`. Tap **Disconnect** to revoke access or stop the command with Ctrl+C. Restart it for a new code.
+- **Connection** · If the QR code points to the wrong adapter, use `contextdock phone --host 192.168.1.15 --port 0` with the computer's actual private IPv4 address (RFC 1918). Port 0 selects a free port. Check that the network allows devices to reach each other. The regular `contextdock board` stays read-only and accessible only on the computer.
+- **HTTPS** · Add `--cert cert.pem --key key.pem` to use a certificate trusted by the phone. Its subject alternative names must include the computer's selected IP address.
 
 ## Connect a project
 
@@ -131,6 +145,6 @@ The resource `contextdock://project/brief` returns a JSON snapshot. `context_rea
 - Run `contextdock info` to locate the SQLite journal under `~/.contextdock/`. Git subdirectories and linked worktrees share the main checkout identity. Independent clones normally have separate journals. Without Git, select the same directory for each client.
 - For separate storage, set `CONTEXTDOCK_HOME` or use `--home /absolute/path` before the command during setup and later use. Export before moving a checkout. Stop clients before backing up the database.
 - Use a trusted local account. Labels do not authenticate participants. Storage and exports are plaintext. Local processes can reach a running dashboard. Keep secrets out of notes and check shared claims before acting. Pattern checks can miss sensitive content. Client reads may reach a model provider.
-- To disconnect, remove the `contextdock` entry and any marked instruction block. Uninstalling the package leaves the database in place.
+- To disconnect an MCP client, remove its `contextdock` entry and any marked instruction block. Uninstalling the package leaves the database in place.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for tests and the optional real Codex check. Project code uses the [Apache License 2.0](LICENSE). Dependencies have their own licenses.

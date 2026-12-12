@@ -1,10 +1,10 @@
 # ContextDock
 
-**在 Codex 里留下任务，在 Claude Code 里接手，再从 Cursor 查看结果。**
+**在 Codex 里留下任务，在 Claude Code 里接手，拿起手机就能查看结果。**
 
 ContextDock 让同一台电脑上的编程 Agent 通过 MCP 或命令行共用项目记录和任务列表。换工具时可以带走分支信息、测试结果、待办事项和关键决策。开始改代码前，还能查到谁已经认领了同一个文件。
 
-[English](README.md) · [0.3.0 更新记录](CHANGELOG.md) · [浏览器交互演示](docs/index.html) · [独立安装包构建指南](packaging/README.md) · [Apache 2.0](LICENSE)
+[English](README.md) · [手机扫码连接](#手机扫码连接) · [0.4.0 更新记录](CHANGELOG.md) · [浏览器交互演示](docs/index.html) · [独立安装包构建指南](packaging/README.md) · [Apache 2.0](LICENSE)
 
 ![ContextDock 本地面板中的协作示例](docs/dashboard-zh.png)
 
@@ -19,7 +19,26 @@ contextdock --lang zh demo
 
 演示会在临时项目中启动两个独立的 MCP 服务进程，用模拟任务演示交接、领取和完成。加上 `--board` 后，可以打开终端打印的本机地址查看结果。全程无需调用模型。只想先看效果，也可以直接打开源码包里的 `docs/index.html`。
 
-其他安装方式包括在虚拟环境中执行 `python -m pip install .`、安装 `contextdock-0.3.0-py3-none-any.whl` 或使用[独立可执行文件](packaging/README.md)。配置会记录本机绝对路径，请保留安装环境。安装完成后 ContextDock 可离线运行，无需注册账号或填写模型密钥。
+其他安装方式包括在虚拟环境中执行 `python -m pip install .`、安装 `contextdock-0.4.0-py3-none-any.whl` 或使用[独立可执行文件](packaging/README.md)。配置会记录本机绝对路径，请保留安装环境。安装完成后 ContextDock 可离线运行，无需注册账号或填写模型密钥。
+
+## 手机扫码连接
+
+电脑运行 ContextDock 和编程 Agent，手机用浏览器打开同一份项目记录，无需安装 App 或注册云账号。使用期间请保持电脑唤醒，终端命令持续运行。
+
+1. 让手机和电脑连上**同一个可信的私人 Wi-Fi**。默认 HTTP 会明文传输访问凭据和项目内容。请避开公共网络，不要把端口映射到公网。
+2. 在电脑上进入项目目录，运行 `contextdock --lang zh phone`，默认只读。
+3. 启动后 5 分钟内，用手机扫描终端二维码或打开终端里的链接。每个链接仅能配对一次，请勿转发链接或二维码截图。
+
+**想在手机上操作任务**，先按 Ctrl+C 停止服务，再运行 `contextdock --lang zh phone --edit`，扫描新二维码。你可以向指定 Agent 发送交接、附上后续任务、领取待办，以及完成或释放归属 `phone` 的任务。每次配对都共用 `phone` 这个名字，能操作之前用该名字领取的任务。只给可信的人开放编辑权限。
+
+- **连接时长**从电脑启动命令时算起，默认 30 分钟，`--minutes` 可设为 5 到 240。浏览器允许使用 `sessionStorage` 时，刷新同一标签页可保持配对。点击手机上的「断开」撤销访问，或在电脑按 Ctrl+C 停止服务。重新运行命令即可生成新二维码。
+- **扫码打不开时**，先检查路由器是否允许设备互访。如果电脑有多张网卡，运行 `contextdock --lang zh phone --host 192.168.1.15 --port 0`，把地址换成电脑在该网络上的实际私有 IPv4 地址（RFC 1918）。端口 0 表示自动选择空闲端口。原有的 `contextdock board` 仍仅供电脑本机只读访问。
+- **需要 HTTPS 时**，加上 `--cert cert.pem --key key.pem`。证书须受手机信任，且主题备用名称（SAN）中须包含电脑所用的 IP 地址。
+
+<p>
+  <img src="docs/phone-tasks-zh.png" width="270" alt="手机领取电脑上的任务">
+  <img src="docs/phone-handoff-zh.png" width="270" alt="在手机上给 Codex 发交接">
+</p>
 
 ## 接入实际项目
 
@@ -135,6 +154,6 @@ contextdock import switch.contextdock.json
 - 用 `contextdock info` 查看 SQLite 数据库路径，默认在 `~/.contextdock/`。Git 子目录和关联 worktree 共用主工作树的项目记录。独立克隆通常各自隔离。非 Git 项目请让各客户端选择同一目录。
 - 单独隔离记录可设置 `CONTEXTDOCK_HOME` 或在子命令前加 `--home /absolute/path`。初始化、命令行和面板都要指向同一目录。移动项目前先导出，备份数据库前先停用相关客户端。
 - 仅在可信的本机账号下使用。Agent 名没有身份认证功能。记录和导出文件以明文存储，本机其他进程可能访问面板。请勿写入密钥或敏感信息，自动检查可能漏报。先核对其他 Agent 留下的记录再操作。客户端读取的内容可能送到模型服务商。
-- 停用时删除相应配置里的 `contextdock` 项和指令文件里带标记的规则块。卸载软件会保留数据库。
+- 停用某个 MCP 客户端时，删除相应配置里的 `contextdock` 项和指令文件里带标记的规则块。卸载软件会保留数据库。
 
 [开发指南](CONTRIBUTING.md) 包含测试命令及可选的真实 Codex 验证。项目采用 [Apache 2.0](LICENSE) 许可证，依赖项遵循各自许可。

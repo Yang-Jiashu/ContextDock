@@ -4,14 +4,17 @@ build-backend = "hatchling.build"
 
 [project]
 name = "contextdock"
-version = "0.3.0"
+version = "0.4.0"
 description = "Share project decisions, tasks and handoffs between coding agents over MCP or the command line."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{name = "ContextDock contributors"}]
 requires-python = ">=3.11"
-dependencies = ["mcp>=1.26,<2"]
+dependencies = [
+    "mcp>=1.26,<2",
+    "segno>=1.6.1,<2",
+]
 keywords = ["mcp", "codex", "claude-code", "cursor", "agent", "handoff"]
 classifiers = [
     "Development Status :: 4 - Beta",

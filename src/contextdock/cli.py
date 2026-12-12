@@ -17,7 +17,9 @@ def parser() -> argparse.ArgumentParser:
         prog="contextdock", description="Shared project memory for MCP agents."
     )
     root.add_argument("--version", action="version", version=f"ContextDock {__version__}")
-    root.add_argument("--lang", choices=["en", "zh"], help="Language used for demo and brief")
+    root.add_argument(
+        "--lang", choices=["en", "zh"], help="Language used for demo, brief and phone"
+    )
     root.add_argument(
         "--project", type=Path, default=Path.cwd(), help="Project or checkout directory"
     )
@@ -56,6 +58,17 @@ def parser() -> argparse.ArgumentParser:
     brief.add_argument("--max-chars", type=int, default=4000, help="Character budget (500..32000)")
     board = commands.add_parser("board", help="Serve a read-only local dashboard")
     board.add_argument("--port", type=int, default=8765, help="Use 0 for an available port")
+    phone = commands.add_parser("phone", help="Pair a phone on a trusted private Wi-Fi network")
+    phone.add_argument(
+        "--edit", action="store_true", help="Allow handoffs and task actions as phone"
+    )
+    phone.add_argument(
+        "--minutes", type=int, default=30, help="Session duration from launch (5..240)"
+    )
+    phone.add_argument("--host", help="Computer's private LAN IPv4 address (default auto)")
+    phone.add_argument("--port", type=int, default=0, help="Listen on this port (default auto)")
+    phone.add_argument("--cert", type=Path, help="TLS certificate chain trusted by the phone")
+    phone.add_argument("--key", type=Path, help="TLS private key for --cert")
     read = commands.add_parser("read", help="Read recent state or updates since a revision")
     read.add_argument("--after", type=int)
     read.add_argument("--limit", type=int, default=20)
@@ -157,6 +170,20 @@ def run(args) -> dict | None:
             home=args.home,
         )
         return {**result, **resolved}
+    if args.command == "phone":
+        from .phone import serve_phone
+
+        serve_phone(
+            Store(args.project, "phone", home=args.home),
+            host=args.host,
+            port=args.port,
+            edit=args.edit,
+            minutes=args.minutes,
+            cert=args.cert,
+            key=args.key,
+            lang=args.lang,
+        )
+        return None
     store = Store(args.project, args.agent, home=args.home)
     if args.command == "doctor":
         from .doctor import diagnose

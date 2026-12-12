@@ -1,0 +1,54 @@
+/* Included only in the paired browser. */
+#mobile-tools:not(:empty) {margin:17px 0 -3px}
+#phone-strip {gap:12px; padding:11px 14px; flex-wrap:wrap}
+#phone-strip strong {font-size:14px; line-height:1.4}
+#phone-strip small {display:block; font-variant-numeric:tabular-nums}
+.phone-mode {gap:11px}
+.phone-mode::before {
+  content:""; flex:none; width:12px; height:21px; border:2px solid currentColor;
+  background:linear-gradient(currentColor,currentColor) center bottom 2px/5px 2px no-repeat;
+  color:var(--focus); border-radius:4px;
+}
+#mobile-tools button,.phone-actions button,#phone-dialog button {min-height:44px; font-size:14px}
+#phone-disconnect {color:var(--muted); font-weight:500; text-decoration:underline; text-underline-offset:3px}
+#phone-handoff {margin-left:auto}
+#phone-handoff svg {width:15px; height:15px}
+.phone-actions {margin-top:12px; flex-wrap:wrap; gap:9px}
+.phone-actions button {flex:1}
+#phone-dialog {
+  width:min(480px,95vw); max-width:none; padding:0; max-height:92vh; max-height:92dvh;
+  overflow:auto; overflow-wrap:anywhere; overscroll-behavior:contain; scroll-padding-bottom:85px;
+}
+#phone-fields {padding:19px 21px 14px}
+#phone-title {font-size:19px; margin-bottom:5px}
+#phone-fields p {color:var(--muted); font-size:14px}
+#phone-fields .phone-target {color:var(--ink); margin:10px 0; font-size:15px; white-space:pre-wrap}
+#phone-fields label {font-size:14px; font-weight:600; display:block; margin-top:12px}
+#phone-dialog input,#phone-dialog textarea {
+  display:block; width:100%; min-height:44px; padding:9px 10px; height:auto; margin:4px 0 0;
+  background:var(--bg); border:1px solid var(--line); font:400 16px/1.45 system-ui,sans-serif;
+}
+#phone-dialog .phone-controls {
+  position:sticky; bottom:0; background:var(--paper); border-top:1px solid var(--line);
+  padding:12px 21px max(12px,env(safe-area-inset-bottom));
+}
+.phone-controls .row {justify-content:flex-end; flex-wrap:wrap}
+#phone-error {padding:9px 11px; border-radius:8px; margin-bottom:10px; overflow:auto; max-height:18vh}
+#phone-feedback:not(:empty) {
+  position:fixed; z-index:2; bottom:max(22px,env(safe-area-inset-bottom)); left:50%;
+  transform:translateX(-50%); width:max-content; max-width:90%; padding:11px 15px;
+  background:#18342d; color:#fff; border-radius:9px; pointer-events:none; text-align:center;
+}
+@media (max-width:560px) {
+  #phone-strip {gap:6px; padding:9px 12px}
+  #phone-strip strong {font-size:13px}
+  #phone-handoff {flex-basis:100%}
+  .phone-mode {flex:1; min-width:130px}
+  .phone-mode strong {display:block}
+  #phone-dialog {margin:auto 0 0; width:100%; border-radius:18px 18px 0 0; border-bottom:none}
+  #phone-fields {padding:17px}
+  #phone-dialog .phone-controls {padding-inline:17px}
+  .phone-controls button {flex:1}
+  .search input,select,.panel-head select {font-size:16px}
+  .mobile button {min-height:42px}
+}

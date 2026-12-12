@@ -19,6 +19,8 @@ With a compatible Codex CLI and Git installed, `uv run python examples/check_cod
 
 For the live dashboard, follow [the Playwright smoke check](examples/check_dashboard.py). It uses an isolated local journal and a headless browser. Run [the Linux upgrade check](examples/check_upgrade.py) with the old archive and the newly built executable to exercise both releases on one temporary journal.
 
+[The phone checks](examples/check_phone.py) use disposable data over loopback. Run them with both Chromium and WebKit to exercise touch controls, pairing, write access, reconnecting and revocation. Test physical devices separately on a trusted network. Never post the terminal QR or a pairing link.
+
 ## What to test
 
 - For a new client, show the configuration shape and cover conflicts, idempotency, whitespace in paths and standalone launches.

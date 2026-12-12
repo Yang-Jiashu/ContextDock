@@ -252,6 +252,11 @@ class Store:
         )
         return [_task(row) for row in rows]
 
+    def revision(self) -> int:
+        """Check for changes without materializing task and note records."""
+        with self._transaction() as db:
+            return db.execute("SELECT COALESCE(MAX(id),0) FROM notes").fetchone()[0]
+
     def read(self, after: int | None = None, limit: int = 20, *, board: bool = False) -> dict:
         incremental = after is not None
         if after is None:
@@ -525,7 +530,13 @@ class Store:
             return {"conflicts": self._conflicts(db, paths)}
 
     def change_task(
-        self, task_id: int, action: str, summary: str | None = None, *, allow_overlap: bool = False
+        self,
+        task_id: int,
+        action: str,
+        summary: str | None = None,
+        *,
+        allow_overlap: bool = False,
+        expected_revision: int | None = None,
     ) -> dict:
         if not 0 < task_id <= 2**63 - 1 or action not in ("claim", "release", "finish"):
             raise ValueError("Invalid task operation or ID")
@@ -534,6 +545,8 @@ class Store:
             row = db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
             if not row:
                 raise ValueError(f"Task #{task_id} not found")
+            if expected_revision is not None and row["revision"] != expected_revision:
+                raise ValueError("Task changed. Refresh and check its latest state.")
             paths = json.loads(row["files"])
             if action == "claim":
                 if row["status"] != "open":

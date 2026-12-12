@@ -19,9 +19,10 @@ def check(binary: Path) -> None:
     assert checksum.strip() == f"{digest}  {binary.name}"
 
     archive = CArchiveReader(str(binary))
-    asset = next(k for k in archive.toc if k.replace("\\", "/") == "contextdock/dashboard.html")
-    source = Path(__file__).resolve().parents[1] / "src/contextdock/dashboard.html"
-    assert archive.extract(asset) == source.read_bytes()
+    for name in ("dashboard.html", "phone-client.js", "phone.js", "phone.css"):
+        asset = next(k for k in archive.toc if k.replace("\\", "/") == f"contextdock/{name}")
+        source = Path(__file__).resolve().parents[1] / "src/contextdock" / name
+        assert archive.extract(asset) == source.read_bytes()
 
     with tempfile.TemporaryDirectory() as work:
         project = Path(work) / "中文 project"

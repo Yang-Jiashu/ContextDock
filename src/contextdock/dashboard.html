@@ -182,6 +182,11 @@ textarea {width:100%; height:43vh; resize:vertical; margin-top:15px; font:13px/1
   html:lang(en) h1 {font-size:19px}
   .filters {gap:5px}
 }
+#pair-notice {max-width:440px;margin:12vh auto 0;padding:24px}
+#pair-notice p {margin:10px 0 16px}
+#pair-notice code {font-size:15px}
+html[data-phone] main:not([data-ready]) {display:none}
+/* PHONE_STYLES */
 </style>
 </head>
 <body>
@@ -208,11 +213,13 @@ textarea {width:100%; height:43vh; resize:vertical; margin-top:15px; font:13px/1
     <button id="refresh" class="icon" data-title="refresh" data-label="refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v6h-6M4 19v-6h6M5 9a8 8 0 0 1 15 2M4 13a8 8 0 0 0 15 2"/></svg></button>
   </div>
 </div></header>
+<section id="pair-notice" class="wrap panel" role="status" hidden></section>
 <main class="wrap">
   <div class="row split">
     <div><h1 data-i18n="heading"></h1><p id="meta">正在读取本地记录…</p></div>
     <button id="copy" class="primary" disabled data-title="copyHint"><svg aria-hidden="true"><use href="#i-copy"/></svg><span data-i18n="copy"></span></button>
   </div>
+  <div id="mobile-tools"></div>
   <div id="alert" role="alert" hidden></div>
   <div class="row filters">
     <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="query" type="search" data-label="search" autocomplete="off"></label>
@@ -243,6 +250,7 @@ textarea {width:100%; height:43vh; resize:vertical; margin-top:15px; font:13px/1
 <dialog id="manual"><div class="row split"><h2 data-i18n="manual"></h2><button id="close" data-i18n="close"></button></div><textarea readonly data-label="clipboard"></textarea></dialog>
 <script>
 "use strict";
+const mobileMode=document.documentElement.hasAttribute("data-phone");
 const $ = id => document.getElementById(id);
 const messages = {
   language:["Language","语言"], refresh:["Refresh now","立即刷新"],
@@ -313,6 +321,10 @@ function setLanguage(next) {
     render();
   }
   renderConnection();
+  if (mobileMode) {
+    pairingNotice();
+    if (phone.connected) renderPhoneTools();
+  }
 }
 function renderConnection() {
   const stale=connection==="stale";
@@ -484,6 +496,7 @@ function taskView(task) {
     item.append(warning);
   }
   item.append(meta);
+  if (mobileMode) phoneTaskActions(item,task);
   return item;
 }
 function empty(name) {
@@ -494,6 +507,11 @@ function empty(name) {
   } else if (board[name].length) {
     blank.append(el("strong","",t("none")),makeButton(t("resetFilters"),"link",reset));
   } else {
+    if (mobileMode) {
+      const msg=name==="notes" ? (zh()?"暂无项目动态":"No updates yet") : (zh()?"暂无任务":"No tasks yet");
+      blank.append(el("strong","",msg));
+      return blank;
+    }
     const type=name==="notes"?"Notes":"Tasks";
     const command=t("command"+type);
     const start=el("div","quick");
@@ -660,17 +678,34 @@ function copySummary() {
   copyText(lines.join("\n"),t("copied"));
 }
 async function refresh() {
+  if (mobileMode && !phone.token) return;
   if ($("refresh").disabled) return;
   $("refresh").disabled=true;
   const controller = new AbortController();
   const timer = setTimeout(()=>controller.abort(),9000);
   try {
-    const response = await fetch("/api/board",{cache:"no-store",signal:controller.signal});
-    if (!response.ok) throw new Error("unavailable");
-    const snapshot = await response.text();
-    if (snapshot!==lastSnapshot) {
-      updateBoard(readSnapshot(snapshot));
-      lastSnapshot=snapshot;
+    const headers={};
+    if (mobileMode) {
+      headers.Authorization="Bearer "+phone.token;
+      if (phone.tag) headers["If-None-Match"]=phone.tag;
+    }
+    const response=await fetch("/api/board",{
+      cache:"no-store",signal:controller.signal,headers,credentials:"omit",redirect:"error"
+    });
+    if (mobileMode && response.status===401) { lockPhone(); return; }
+    if (!response.ok && response.status!==304) throw new Error("unavailable");
+    if (response.status!==304) {
+      const snapshot=await response.text();
+      if (mobileMode && !phone.token) return;
+      if (snapshot!==lastSnapshot) {
+        const data=readSnapshot(snapshot);
+        if (mobileMode) {
+          if (!phone.connected) setPhoneSession(data.phone,response.headers.get("Date"));
+          phone.tag=response.headers.get("ETag");
+        }
+        updateBoard(data);
+        lastSnapshot=snapshot;
+      }
     }
     syncedAt=new Date();
     connection="live";
@@ -678,6 +713,10 @@ async function refresh() {
     connection="stale";
   } finally {
     renderConnection();
+    if (mobileMode && !phone.connected) {
+      pairingNotice();
+      if (phone.token) $("sync").textContent=zh()?"正在重连…":"Reconnecting…";
+    }
     clearTimeout(timer);
     $("refresh").disabled=false;
   }
@@ -701,8 +740,10 @@ for (const id of ["en","zh"]) $(id).onclick=()=>{
   try { localStorage.setItem("contextdock.language",id); } catch {}
   setLanguage(id);
 };
+/* PHONE_SCRIPT */
 setLanguage(lang);
-refresh();
+if (mobileMode) startPhone();
+else refresh();
 setInterval(()=>{if (!document.hidden) refresh();},4000);
 </script>
 </body>

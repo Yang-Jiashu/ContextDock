@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- Pair a phone browser with `contextdock phone` on a trusted private Wi-Fi network. The computer hosts the journal and must stay awake. The usual `board` command remains local to the computer.
+- Access is read-only by default. With `--edit`, send handoffs with optional tasks, claim work and finish or release tasks owned by the shared `phone` label.
+- Each QR code or link pairs one browser within five minutes. Sessions expire 30 minutes after startup by default. Use `--minutes` to adjust the duration or disconnect early.
+- HTTP sends data in plaintext. To enable HTTPS, supply `--cert` and `--key` with a certificate trusted by the phone and valid for the selected private IP address.
+
 ## 0.3.0
 
 ### Collaboration

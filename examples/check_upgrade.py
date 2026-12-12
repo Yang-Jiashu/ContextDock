@@ -1,4 +1,4 @@
-"""Test a ContextDock 0.2.0 to 0.3.0 upgrade on Linux x86_64.
+"""Test a ContextDock 0.2.0 or 0.3.0 to 0.4.0 upgrade on Linux x86_64.
 
 Run both builds in a temporary project, replacing the executable at the original path.
 Supply trusted local builds only. The checksum in the old archive checks integrity
@@ -31,7 +31,7 @@ def install_old(archive_path, binary):
             check(archive.getmember(name).isfile(), f"Not a regular file in the archive: {name}")
         payload = archive.extractfile(BINARY).read()
         expected = archive.extractfile(BINARY + ".sha256").read().split()[0].decode("ascii")
-    check(hashlib.sha256(payload).hexdigest() == expected, "0.2.0 executable checksum mismatch")
+    check(hashlib.sha256(payload).hexdigest() == expected, "Old executable checksum mismatch")
     binary.write_bytes(payload)
     binary.chmod(0o700)
 
@@ -69,7 +69,8 @@ def exercise(root, archive, candidate, check_show):
             return result.stdout.strip()
         return json.loads(result.stdout)
 
-    check(invoke("human", "--version") == "ContextDock 0.2.0", "Unexpected old build")
+    old_version = invoke("human", "--version").removeprefix("ContextDock ")
+    check(old_version in {"0.2.0", "0.3.0"}, "Unexpected old build")
     (source / "AGENTS.md").write_text("# Keep my custom rules\n", encoding="utf-8")
     (source / ".codex").mkdir()
     (source / ".codex/config.toml").write_text("# Keep existing settings\n", encoding="utf-8")
@@ -99,17 +100,19 @@ def exercise(root, archive, candidate, check_show):
     claimed = invoke("claude", "task", "claim", task["id"])
     open_task = invoke("cursor", "task", "create", "Keep this task open")
     previous = invoke("claude", "read")
-    old_export = root / "v02.json"
+    old_export = root / "old.json"
     previous_count = invoke("human", "export", old_export)["notes"]
     check(previous_count == len(previous["notes"]) >= 5, previous)
-    print(f"v0.2.0 fixture ready. {previous_count} records, 2 tasks, 6 clients.", flush=True)
+    print(
+        f"v{old_version} fixture ready. {previous_count} records, 2 tasks, 6 clients.", flush=True
+    )
 
     # Replace only the executable. No edits to the database, client config or user files.
     replacement = root / "staging"
     shutil.copyfile(candidate, replacement)
     replacement.chmod(0o700)
     replacement.replace(executable)
-    check(invoke("human", "--version") == "ContextDock 0.3.0", "Expected a v0.3.0 build")
+    check(invoke("human", "--version") == "ContextDock 0.4.0", "Expected a v0.4.0 build")
     restored = invoke("claude", "read")
     check(previous["revision"] == restored["revision"], restored)
     ensure_retained(previous, restored, "notes")
@@ -117,7 +120,7 @@ def exercise(root, archive, candidate, check_show):
     check(invoke("codex", *handoff)["id"] == first["id"], "Old request ID was not preserved")
     check(invoke("claude", "search", "NAÏVE")["notes"][0]["id"] == first["id"], "Unicode lookup")
     preview = invoke("human", *init, "--dry-run")
-    check("AGENTS.md" in preview["changed"], preview)
+    check(("AGENTS.md" in preview["changed"]) == (old_version == "0.2.0"), preview)
     check(
         all((source / p).read_bytes() == data for p, data in old_paths.items()),
         "Dry run modified client settings",
@@ -142,7 +145,7 @@ def exercise(root, archive, candidate, check_show):
         check(detail["task"]["files"] == [] and detail["task"]["handoff_id"] is None, detail)
         ensure_retained({"tasks": [claimed]}, {"tasks": [detail["task"]]}, "tasks")
     print(
-        "v0.3.0 preserved the journal, request IDs, six MCP clients and custom rules.", flush=True
+        "v0.4.0 preserved the journal, request IDs, six MCP clients and custom rules.", flush=True
     )
 
     invoke("codex", "task", "finish", task["id"], "Non-owner", reject=True)
@@ -163,7 +166,7 @@ def exercise(root, archive, candidate, check_show):
     check(
         tasks[task["id"]]["status"] == "done" and tasks[open_task["id"]]["status"] == "open", tasks
     )
-    new_export = root / "v03.json"
+    new_export = root / "new.json"
     count = invoke("human", "export", new_export)["notes"]
     check(count == len(current["notes"]) > previous_count, current)
 
@@ -195,7 +198,7 @@ def exercise(root, archive, candidate, check_show):
     ensure_retained(current, final, "tasks")
     check(final["revision"] == current["revision"] and len(final["notes"]) == count, final)
     print(
-        f"PASS v0.2.0 -> v0.3.0. {previous_count} original records, {count} final records, "
+        f"PASS v{old_version} -> v0.4.0. {previous_count} original records, {count} final records, "
         "ownership enforced, old and new bundles deduplicated and round-trip verified."
     )
 
@@ -208,8 +211,8 @@ def main():
             "ContextDock-0.2.0-linux-x86_64.tar.gz dist/contextdock-linux-x86_64 --check-show"
         ),
     )
-    parser.add_argument("archive", type=Path, help="Original v0.2.0 Linux x86_64 .tar.gz")
-    parser.add_argument("binary", type=Path, help="New v0.3.0 Linux x86_64 executable")
+    parser.add_argument("archive", type=Path, help="Original v0.2.0 or v0.3.0 Linux x86_64 .tar.gz")
+    parser.add_argument("binary", type=Path, help="New v0.4.0 Linux x86_64 executable")
     parser.add_argument(
         "--check-show", action="store_true", help="Inspect a migrated task with show task ID"
     )

@@ -6,6 +6,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Event
+from types import SimpleNamespace
 
 import pytest
 
@@ -181,7 +182,8 @@ def test_watch_outputs_transitions_only(journal, monkeypatch, capsys):
         if len(calls) == 3:
             raise KeyboardInterrupt
 
-    monkeypatch.setattr("contextdock.checkpoint.time.sleep", sleep)
+    # Keep subprocess's own sleep intact while Git is running under load.
+    monkeypatch.setattr(git_status, "time", SimpleNamespace(sleep=sleep))
     with pytest.raises(KeyboardInterrupt):
         watch(journal, 1.5)
     assert calls == [1.5] * 3
