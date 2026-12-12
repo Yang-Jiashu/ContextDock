@@ -1,5 +1,5 @@
 <p align="center">
-  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v1.4.0</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
+  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v1.4.1</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
 </p>
 
 <h1 align="center"><img src="src/contextdock/icon-192.png" width="36" alt=""> ContextDock</h1>
@@ -8,12 +8,14 @@
 在电脑上发起任务，出门后用手机看进度。打开一段对话，换一个 Agent 接着做。哪些记忆、答复或文件摘录一起交给它，由你预览后确认。
 
 <picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/showcase/moonrise-mobile-zh.png">
   <source media="(max-width: 600px)" srcset="docs/showcase/dock-mobile-zh.png">
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/showcase/moonrise-zh.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/showcase/dock-zh.png">
   <img width="100%" src="docs/showcase/dock-zh.gif" alt="网页工作区中，小渡跟随选择跳到目标 Agent，原草稿和任务进展保持可见。">
 </picture>
 
-<sub>网页实录，示例数据。<a href="docs/showcase/dock-mobile-zh.png">手机画面</a> · <a href="docs/brand/README.md">小渡 Dori</a> · <a href="docs/showcase/continuity-zh.png">接着做</a> · <a href="docs/showcase/source-zh.png">记忆来源</a></sub>
+<sub>网页实录，示例数据。<a href="docs/showcase/dock-zh.png">晨光</a> · <a href="docs/showcase/moonrise-zh.png">月夜</a> · <a href="docs/showcase/dock-mobile-zh.png">手机晨光</a> · <a href="docs/showcase/moonrise-mobile-zh.png">手机月夜</a> · <a href="docs/brand/README.md">小渡 Dori</a> · <a href="docs/showcase/continuity-zh.png">接着做</a> · <a href="docs/showcase/source-zh.png">记忆来源</a></sub>
 
 ### 打开「今天」，先看哪件事需要你
 
@@ -79,7 +81,9 @@ contextdock --agent qa context snapshot
 你记下了“骑行拍照时只带一机一镜”。打开[上下文图谱](docs/graph.zh-CN.md)，点这条记忆。**沿实线回看 Codex 的原答复，沿虚线看发给 Claude 的那次请求。** 记录能证明当时附上了这条偏好，是否采纳还要看回答。
 
 <picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/showcase/graph-dark-zh-mobile.png">
   <source media="(max-width: 600px)" srcset="docs/showcase/graph-zh-mobile.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/showcase/graph-dark-zh.png">
   <img src="docs/showcase/graph-zh.png" width="100%" alt="上下文图谱示例。拍日出目标关联三个步骤，已完成的器材清单连到两轮问答，高亮路径可选入上下文。">
 </picture>
 
@@ -122,11 +126,11 @@ contextdock doctor
 
 [个人助理指南](docs/personal.zh-CN.md) · [设计依据与已有项目接入](docs/personal-agent.zh-CN.md) · [更新记录](CHANGELOG.md) · [参与开发](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.4.0
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0-linux-x86_64.tar.gz
-[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0-Starter.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0.zip
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.4.1
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1-linux-x86_64.tar.gz
+[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1-Starter.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1.zip

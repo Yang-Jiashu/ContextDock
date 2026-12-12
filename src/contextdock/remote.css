@@ -8,7 +8,6 @@
   background:var(--bg); font:650 23px var(--mono); letter-spacing:.25em;
   padding-left:.25em; text-align:center;
 }
-#pair-code::placeholder {color:var(--muted);opacity:.78}
 #pair-submit {min-height:46px;width:100%;font-size:15px}
 .pair-guide {border-top:1px solid var(--line);margin-top:22px;padding-top:18px}
 #pair-notice .pair-guide p {color:var(--muted);font-size:13px;margin:9px 0 0}
@@ -26,9 +25,9 @@
 #push-test {padding-inline:5px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
 #push-toggle::before {
   content:"";position:absolute;right:19px;top:50%;transform:translateY(-50%);
-  width:17px;height:17px;border-radius:50%;background:white;box-shadow:0 1px 3px #0002;
+  width:17px;height:17px;border-radius:50%;background:var(--on-chip);box-shadow:0 1px 3px #0002;
 }
-#push-toggle::after {content:"";width:38px;height:23px;border-radius:20px;background:#868680}
+#push-toggle::after {content:"";width:38px;height:23px;border-radius:20px;background:var(--muted)}
 #push-toggle[aria-pressed=true]::before {transform:translate(15px,-50%)}
 #push-toggle[aria-pressed=true]::after {background:var(--leaf)}
 #push-status {grid-column:1/-1;padding:0 0 7px;font-size:13px; text-align:right}
@@ -50,7 +49,7 @@
   flex:1; min-width:0; overflow:hidden;
 }
 .agent-filter .row {gap:8px;max-width:100%}
-.agent-filter bdi {font-size:14px;font-weight:610;max-width:185px;overflow:hidden;text-overflow:ellipsis}
+.agent-filter bdi {font-size:14px;font-weight:620;max-width:185px;overflow:hidden;text-overflow:ellipsis}
 .agent-filter .online {display:flex; flex:none; align-items:center; gap:5px; order:-1; font-size:0; color:var(--sage); font-weight:520}
 .agent-filter .online::before {width:7px; height:7px; box-shadow:0 0 0 3px var(--mist)}
 .agent-filter .agent-counts {gap:13px; font-size:12px; font-weight:500; font-variant-numeric:tabular-nums}
@@ -63,7 +62,7 @@
   .agent-filter .online {order:0; font-size:11px; padding:1px 7px; background:var(--mist); border-radius:6px}
   .remote-agent {flex:1 0 auto; max-width:390px}
   .remote-agent .agent-send {width:auto; padding-inline:14px; gap:6px}
-  .agent-filter .agent-counts {gap:14px}
+  .agent-filter .agent-counts {gap:12px}
   .metric-label,.agent-send span {display:inline}
 }
 .phone-actions [data-action=dispatch] {flex-basis:100%;white-space:normal;overflow-wrap:anywhere;padding-block:6px}
@@ -103,7 +102,7 @@
   #push-status {text-align:left; margin-top:4px}
   #remote-agents:not(:empty) {gap:8px; padding:10px 0 4px; margin-top:5px}
   .agent-filter {padding:6px 10px; gap:2px}
-  .agent-filter .agent-counts {gap:10px}
+  .agent-filter .agent-counts {gap:9px}
   .agent-filter bdi {font-size:13px; max-width:140px}
   .remote-agent .agent-send {width:42px}
 }

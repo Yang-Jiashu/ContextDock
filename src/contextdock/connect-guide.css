@@ -1,18 +1,23 @@
 #connect-guide {
-  color:#22221f; background:#fffefa; border-color:#e7e5dc;
-  box-shadow:0 18px 70px #26231324; overflow:auto;
+  --guide-count:#faefd6; --guide-number:#74511b;
+  --guide-note:#eaf2ee; --guide-success:#305c4b;
+  overflow:auto;
 }
-#connect-guide .sub { margin:6px 0 18px; color:#66665e }
+html[data-theme=dark] #connect-guide {
+  --guide-count:#403428; --guide-number:var(--gold);
+  --guide-note:#203b3a; --guide-success:#a2d9c7;
+}
+#connect-guide .sub { margin:6px 0 18px; color:var(--muted) }
 #connect-engines {
   display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); padding:4px;
-  background:#f1f0e9; border-radius:15px; gap:2px;
+  background:var(--tint); border-radius:15px; gap:2px;
 }
 #connect-engines button {
-  min-height:42px; color:#5a5950; letter-spacing:-.01em; font-size:14px;
+  min-height:42px; color:var(--muted); letter-spacing:-.01em; font-size:14px;
   border:1px solid transparent; min-width:0;
 }
 #connect-engines [aria-pressed=true] {
-  background:white; color:#22221f; font-weight:680; border-color:#e3e0d4;
+  background:var(--surface); color:var(--ink); font-weight:650; border-color:var(--gold);
   box-shadow:0 2px 5px #30250912;
 }
 #connect-steps { padding:0; list-style:none; counter-reset:guide; margin:20px 0 }
@@ -22,9 +27,9 @@
 }
 #connect-steps li::before {
   content:counter(guide); border-radius:50%; height:25px; line-height:25px;
-  text-align:center; font-weight:650; font-size:13px; background:#faedc9; color:#72541c;
+  text-align:center; font-weight:650; font-size:13px; background:var(--guide-count); color:var(--guide-number);
 }
-#connect-terminal { padding:0 14px; border:1px solid #e6e3d9; border-radius:16px }
+#connect-terminal { padding:0 14px; border:1px solid var(--line); border-radius:16px }
 #connect-terminal summary {
   display:flex; align-items:center; gap:9px; cursor:pointer; min-height:48px;
   font-weight:600; font-size:14px; list-style:none;
@@ -37,18 +42,18 @@
 #connect-terminal[open] summary::after { transform:rotate(225deg); margin-block:4px 0 }
 #connect-command {
   padding:12px 14px; border-radius:10px; margin:0 0 12px; white-space:pre-wrap;
-  color:#22221f; background:#f3f2eb; overflow-wrap:anywhere; cursor:text;
+  color:var(--ink); background:var(--tint); overflow-wrap:anywhere; cursor:text;
   font:13px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;
   -webkit-user-select:all; user-select:all;
 }
 #connect-terminal .line { flex-wrap:wrap; gap:8px }
 #connect-os { flex:1 1 165px; font-size:14px; min-height:44px; padding:6px 8px }
-#connect-copy { flex:1 1 auto; background:#22221f; color:#fffefa; min-height:44px }
-#connect-terminal .fine { display:block; margin:10px 0 14px; color:#66665e }
-#connect-info:not(:empty) { margin-top:10px; color:#395d4b; font-size:13px; font-weight:600 }
+#connect-copy { flex:1 1 auto; min-height:44px }
+#connect-terminal .fine { display:block; margin:10px 0 14px; color:var(--muted) }
+#connect-info:not(:empty) { margin-top:10px; color:var(--guide-success); font-size:13px; font-weight:600 }
 #connect-guide .connect-scope {
-  display:flex; align-items:flex-start; gap:9px; margin-top:16px; color:#395748;
-  background:#ebf1eb; padding:12px 14px; font-size:13px; border-radius:14px;
+  display:flex; align-items:flex-start; gap:9px; margin-top:16px; color:var(--guide-success);
+  background:var(--guide-note); padding:12px 14px; font-size:13px; border-radius:14px;
 }
 @media(max-width:365px) {
   #connect-engines { grid-template-columns:1fr 1fr }

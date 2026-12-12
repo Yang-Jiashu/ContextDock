@@ -10,6 +10,7 @@ if (!["zh","en"].includes(language)) language=navigator.language.startsWith("zh"
 const zh=()=>language==="zh";
 const tr=(a,b)=>zh()?a:b;
 const copy={
+  appearance:["外观","Appearance"],system:["跟随系统","System"],dawn:["晨光","Dawn"],night:["月夜","Moonlight"],
   activity:["任务动态","Agent activity"],allChats:["对话","Chats"],search:["搜索","Search"],connectAgent:["连接 Agent","Connect agent"],
   resume:["接着做","Pick up"],goals:["目标","Goals"],newGoal:["新建目标","New goal"],makePlan:["让 AI 拆解","Plan with AI"],importGoal:["导入清单","Import a list"],
   pair:["连接个人助理","Pair your assistant"],code:["一次性配对码","One-time pairing code"],
@@ -98,7 +99,7 @@ function restoreComposer(key){
 }
 const pages=["today","chat","goals","todos","memory"];
 function translate(){
-  setupCapture();setupGoals();DockGraph.setup();ConnectGuide.setup();
+  Appearance.setup(tr);setupCapture();setupGoals();DockGraph.setup();ConnectGuide.setup();
   $("retry-load").textContent=tr("重试","Retry");
   $("nav").setAttribute("aria-label",tr("主要功能","Navigation"));
   document.documentElement.lang=zh()?"zh-CN":"en";

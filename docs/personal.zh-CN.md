@@ -6,6 +6,8 @@
 
 点顶部的**图谱**，或从目标卡片、记忆旁的图谱按钮进入。可以回看原始答复，查找两个记录之间的路径，再把需要的内容追加到草稿。点「选入相关记录」可先选出最多五条，点「预览后加入草稿」后仍能编辑。检查好正文再发送。
 
+**选择外观**　网页默认跟随系统。在「今天」点日期旁的太阳或月亮，可以切换[晨光](showcase/dock-zh.png)和[月夜](showcase/moonrise-zh.png)。要恢复自动切换，打开「设置 → 外观 → 跟随系统」。选项保存在当前浏览器里，只对同一访问地址生效。电脑和手机可以独立设置。
+
 <p>
   <img src="personal-phone-zh.png" width="245" alt="今天的任务和对话入口">
   <img src="personal-reminder-zh.png" width="245" alt="核对自动识别的提醒时间">
@@ -30,10 +32,10 @@ Windows、macOS 和 Linux 都可以用 Python 3.11 或以上版本运行。升�
 | 你使用的安装方式 | 在电脑上操作 |
 | --- | --- |
 | [uv](https://docs.astral.sh/uv/) | 在解压的源码目录执行 `uv tool install .`。从旧版升级用 `uv tool install --force .`。 |
-| Python 虚拟环境 | 在已激活的环境里执行 `python -m pip install --upgrade ./contextdock-1.4.0-py3-none-any.whl`。从源码安装则在源码目录用 `python -m pip install --upgrade .`。 |
+| Python 虚拟环境 | 在已激活的环境里执行 `python -m pip install --upgrade ./contextdock-1.4.1-py3-none-any.whl`。从源码安装则在源码目录用 `python -m pip install --upgrade .`。 |
 | 独立程序 | [按系统和处理器选择构建](../packaging/README.md)。升级时保留原路径，或更新已有 MCP 客户端的启动路径。 |
 
-用 `contextdock --version` 确认版本为 1.4.0。Windows PowerShell 找不到命令时，若用 uv 安装，可执行 `uv tool update-shell` 后重开终端。独立程序可按实际路径启动，例如 `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" --lang zh personal --open`。
+用 `contextdock --version` 确认版本为 1.4.1。Windows PowerShell 找不到命令时，若用 uv 安装，可执行 `uv tool update-shell` 后重开终端。独立程序可按实际路径启动，例如 `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" --lang zh personal --open`。
 
 ## 先试三句话
 

@@ -379,7 +379,12 @@ function renderGoals(){
     const goal=active[0];
     const next=goal.items.map(id=>items.get(id)).find(x=>x&&!x.done);
     if(next){
-      const go=button("next-card",null,()=>focusGoal(goal.id),"goals");
+      const go=button("next-card",null,()=>focusGoal(goal.id));
+      const ring=el("span","progress-ring");
+      ring.setAttribute("aria-hidden","true");
+      ring.style.setProperty("--arc",(goal.done/goal.total*360)+"deg");
+      ring.append(icon("goals"));
+      go.append(ring);
       const text=el("div","grow");
       const run=runs.get(next.id);
       text.append(el("small","",goal.title+" · "+goal.done+"/"+goal.total),el("div","",next.title));

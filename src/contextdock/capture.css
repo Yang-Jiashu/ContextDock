@@ -1,19 +1,36 @@
-#capture-dialog h2 { margin:0 0 14px }
-#capture-dialog p { font-size:14px; color:var(--muted); line-height:1.55 }
+#capture-dialog h2 { margin:0 0 10px }
+#capture-dialog p { font-size:14px; color:var(--muted); line-height:1.6; text-wrap:pretty }
 #capture-dialog .over { color:var(--danger) }
 #capture-dialog button { min-height:44px }
-#capture-choose,#capture-mic { margin-top:10px }
-#capture-voice,#capture-editor { margin-top:16px; padding-top:14px; border-top:1px solid var(--line) }
-#capture-voice label { display:flex; align-items:flex-start; gap:12px; font-size:14px; cursor:pointer }
+#capture-dialog #capture-choose {
+  width:100%; gap:10px; margin-top:16px; min-height:62px;
+  background:var(--paper); border:1px dashed var(--muted); border-radius:15px;
+}
+#capture-choose::before {
+  content:"+"; display:grid; place-items:center; width:24px; height:24px;
+  border-radius:50%; color:var(--ink); background:var(--tint); font-size:19px; font-weight:480;
+  line-height:1;
+}
+#capture-mic { margin:10px 0 0 32px }
+#capture-voice,#capture-editor { margin-top:17px; padding-top:15px; border-top:1px solid var(--line) }
+#capture-voice label { display:flex; align-items:flex-start; gap:12px; font-size:14px; cursor:pointer; text-wrap:pretty }
 #capture-voice input { margin-top:2px }
-#capture-status:not(:empty) { margin-top:12px }
-#capture-label { font-weight:600 }
-#capture-warning { margin:4px 0 9px }
-#capture-text { max-height:30vh; max-height:30dvh; min-height:90px; font-size:16px; line-height:1.5 }
+#capture-status:not(:empty) { margin-top:12px; padding:10px 12px; background:var(--tint); border-radius:10px }
+#capture-label { font-weight:620 }
+#capture-warning { margin:4px 0 10px }
+#capture-text { max-height:30vh; max-height:30dvh; min-height:90px; font-size:16px; line-height:1.6 }
 #capture-controls { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 10px; margin-top:7px }
-#capture-dialog .actions { margin-top:14px }
+#capture-count { font-variant-numeric:tabular-nums }
+#capture-dialog .actions { margin-top:16px }
 #capture-dialog .actions button { min-width:0 }
+@media (hover:hover) {
+  #capture-dialog #capture-choose:enabled:hover { background:var(--tint); border-color:var(--action) }
+}
 @media (max-width:560px) {
-  #capture-dialog .actions { position:sticky; bottom:0; background:white; padding-top:6px }
+  #capture-dialog { padding-bottom:0; scroll-padding-bottom:78px }
+  #capture-dialog .actions {
+    position:sticky; bottom:0; background:var(--surface);
+    padding:10px 0 calc(16px + env(safe-area-inset-bottom));
+  }
   #capture-dialog .actions button { padding:8px }
 }

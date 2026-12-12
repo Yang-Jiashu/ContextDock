@@ -1,18 +1,27 @@
 #capture { color:var(--action); background:var(--paper) }
 #capture svg { width:20px; height:20px }
-#timing { border-top:1px solid var(--line); padding-top:10px }
-#timing label { font-size:14px; cursor:pointer }
-#timing-controls { margin-top:12px }
-#run-at { margin:6px 0 }
-#plans { margin-bottom:22px; background:white; padding:16px; border:1px solid var(--line); border-radius:17px }
-#plans h3 { margin:0 0 4px }
-.plan { padding:10px 0; overflow-wrap:anywhere; font-size:15px }
+#timing,#tool-approval {
+  background:var(--paper); border:1px solid var(--line); border-radius:14px;
+  padding:11px 14px; margin-top:12px;
+}
+#timing label,#tool-approval label { font-size:14px; cursor:pointer; font-weight:560 }
+#timing:has(:checked),#tool-approval:has(:checked) { border-color:var(--gold) }
+#tool-scope { margin:5px 0 0 30px; text-wrap:pretty }
+#timing-controls { border-top:1px solid var(--line); margin-top:12px; padding-top:10px }
+#run-at { margin:6px 0 9px }
+#plans {
+  margin-bottom:22px; padding:18px 20px 6px; background:var(--surface);
+  border:1px solid var(--line); border-radius:18px;
+}
+#plans h3 { margin:0 0 4px; font-size:14px; font-weight:650; letter-spacing:0 }
+.plan { padding:12px 0; overflow-wrap:anywhere; font-size:15px }
+.plan small { display:block; margin-top:3px; font-variant-numeric:tabular-nums }
 .plan+.plan { border-top:1px solid var(--line) }
 .plan button { flex:none }
-#share-text { font-size:16px; line-height:1.55 }
-#share-actions,#brief-actions { flex-wrap:wrap; gap:8px; margin-top:15px }
+#share-text { font-size:16px; line-height:1.65 }
+#share-actions,#brief-actions { flex-wrap:wrap; gap:8px; margin-top:16px }
 #share-actions button { min-height:44px }
-#share-time:not(:empty) { margin-top:6px }
+#share-time:not(:empty) { margin-top:10px; font-variant-numeric:tabular-nums }
 #review-title { overflow-wrap:anywhere }
 .todo .round:not(:last-child):hover { background:var(--tint); color:var(--action) }
 @media(max-width:520px) {
@@ -30,7 +39,3 @@
   #include-memory { width:36px }
   #include-memory:has(span[data-selected]) { background:var(--tint) }
 }
-
-#tool-approval { border-top:1px solid var(--line); padding:12px 0; margin-top:12px }
-#tool-approval label { font-size:14px; cursor:pointer }
-#tool-scope { margin:5px 0 0 30px }

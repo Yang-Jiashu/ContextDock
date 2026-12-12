@@ -1,5 +1,5 @@
 <p align="center">
-  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v1.4.0</a> · <a href="docs/graph.md">Graph</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
+  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v1.4.1</a> · <a href="docs/graph.md">Graph</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
 </p>
 
 <h1 align="center"><img src="src/contextdock/icon-192.png" width="36" alt=""> ContextDock</h1>
@@ -8,12 +8,14 @@
 Start a task on your computer, follow it from your phone, then bring another agent into the same conversation. Review the memories, replies and file excerpts that go with it before you send.
 
 <picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/showcase/moonrise-mobile-en.png">
   <source media="(max-width: 600px)" srcset="docs/showcase/dock-mobile-en.png">
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/showcase/moonrise-en.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/showcase/dock-en.png">
   <img width="100%" src="docs/showcase/dock-en.gif" alt="Dori follows the selected agent while your draft and active requests stay in view.">
 </picture>
 
-<sub>Recorded in the web app with example data. <a href="docs/showcase/dock-mobile-en.png">Phone view</a> · <a href="docs/brand/README.md">Dori</a> · <a href="docs/showcase/continuity-en.png">Pick up a task</a> · <a href="docs/showcase/source-en.png">Memory sources</a></sub>
+<sub>Recorded in the web app with example data. <a href="docs/showcase/dock-en.png">Dawn</a> · <a href="docs/showcase/moonrise-en.png">Moonlight</a> · <a href="docs/showcase/dock-mobile-en.png">Phone in Dawn</a> · <a href="docs/showcase/moonrise-mobile-en.png">Phone in Moonlight</a> · <a href="docs/brand/README.md">Dori</a> · <a href="docs/showcase/continuity-en.png">Pick up a task</a> · <a href="docs/showcase/source-en.png">Memory sources</a></sub>
 
 ### Pick up where you left off
 
@@ -79,7 +81,9 @@ You're heading to the lake for sunrise. Codex suggests a camera, a wide lens, a 
 You saved “One camera and one lens on bike rides.” Open the [context graph](docs/graph.md) and select the memory. **Follow the solid link back to the original Codex reply. The dashed link shows when you attached the memory to a request for Claude.** Read the reply to see whether it followed your preference.
 
 <picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/showcase/graph-dark-en-mobile.png">
   <source media="(max-width: 600px)" srcset="docs/showcase/graph-en-mobile.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/showcase/graph-dark-en.png">
   <img src="docs/showcase/graph-en.png" width="100%" alt="Example graph of a sunrise trip. A completed step connects two agents’ replies and a saved preference. The panel shows Claude’s reply and direct links.">
 </picture>
 
@@ -122,11 +126,11 @@ Restart each client and review the project trust prompts. VS Code, Gemini CLI an
 
 [Personal guide](docs/personal.md) · [Project guide](docs/projects.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.4.0
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0-linux-x86_64.tar.gz
-[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0-Quickstart.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.0/ContextDock-1.4.0.zip
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.4.1
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1-linux-x86_64.tar.gz
+[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1-Quickstart.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1.zip

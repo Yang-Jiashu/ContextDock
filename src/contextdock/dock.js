@@ -36,18 +36,25 @@ const Dock = (() => {
     bird.style.transform="translateX("+x+"px)";
     stop(bird);
     if(!hop||reduced())return;
-    const h=Math.min(32,Math.max(10,bird.offsetTop+1),12+Math.abs(dx)*.12);
+    // Sample the arc so horizontal motion stays smooth over the peak.
+    // A second tap mid-flight uses only the remaining headroom above the bird.
+    const height=Math.min(12+Math.abs(dx)*.12,Math.max(0,bird.offsetTop+Math.min(0,dy)));
     const tilt=dx<0?9:-9;
+    const flight=Array.from({length:13},(_,i)=>{
+      const t=i/12,arc=4*t*(1-t);
+      const left=x+dx*(1-t),top=dy*(1-t)-height*arc;
+      return {transform:`translate(${left}px,${top}px) rotate(${tilt*arc}deg)`,offset:.72*t};
+    });
+    const duration=Math.min(420,265+Math.abs(dx)*.44);
     animate(bird,[
-      {transform:"translate("+(x+dx)+"px,"+dy+"px)"},
-      {transform:"translate("+(x+dx*.5)+"px,-"+h+"px) rotate("+tilt+"deg)",offset:.44},
-      {transform:"translate("+x+"px,2px) scale(1.09,.84)",offset:.78},
-      {transform:"translate("+x+"px,-2px) scale(.99,1.04)",offset:.91},
+      ...flight,
+      {transform:"translate("+x+"px,2px) scale(1.08,.87)",offset:.79,easing:"ease-out"},
+      {transform:"translate("+x+"px,-1px) scale(.99,1.03)",offset:.92,easing:"ease-in-out"},
       {transform:"translateX("+x+"px)"}
-    ],Math.min(420,265+Math.abs(dx)*.44),"linear");
+    ],duration,"linear");
     const face=target.querySelector(".tile");
-    animate(face,[{transform:"translateY(-4px)"},{transform:"translateY(2px) scaleY(.96)",offset:.69},
-      {transform:"translateY(-5px)",offset:.86},{}],340,"ease-out");
+    animate(face,[{transform:"translateY(-2px)"},{transform:"translateY(-2px)",offset:.69},
+      {transform:"translateY(2px) scaleY(.96)",offset:.79},{transform:"translateY(-1px)",offset:.92},{}],duration,"linear");
   }
   function positionNav(slide){
     const current=nav.querySelector("[aria-current]");

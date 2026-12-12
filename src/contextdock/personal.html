@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#141519">
+<meta name="theme-color" content="#fbfaf7">
+<script src="/appearance.js"></script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>ContextDock · Personal</title>
 <link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png">
@@ -54,6 +55,9 @@
 <symbol id="i-edit" viewBox="0 0 24 24"><path d="M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6M10 15l.6-3.8L19 2.8a2 2 0 0 1 2.8 2.8L13.4 14Z"/></symbol>
 <symbol id="i-board" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 8v8m4-8v4m4-4v6"/></symbol>
 <symbol id="i-diag" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.4"/><path d="M12 1.7v2.6M12 19.7v2.6M1.7 12h2.6M19.7 12h2.6M4.7 4.7l1.9 1.9m10.8 10.8 1.9 1.9m0-14.6-1.9 1.9M6.6 17.4l-1.9 1.9"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.9 14A9 9 0 0 1 10 3.1 9 9 0 1 0 20.9 14Z"/><path d="M17 3v5m-2.5-2.5h5"/></symbol>
+<symbol id="i-system" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M9 21h6m-3 0v-4"/></symbol>
 </defs></svg>
 <div id="gate">
   <form id="pair-form" hidden>
@@ -86,7 +90,10 @@
     <div id="content">
       <section id="today" hidden>
         <div id="welcome">
-          <div class="intro"><p id="date"></p><h1 id="greeting"></h1><button id="summary" class="text"></button></div>
+          <div class="intro"><div class="dateline">
+            <button id="scene-toggle" type="button"><svg class="sun"><use href="#i-sun"/></svg><svg class="moon"><use href="#i-moon"/></svg></button>
+            <p id="date"></p>
+          </div><h1 id="greeting"></h1><button id="summary" class="text"></button></div>
         </div>
       </section>
       <section id="goals" hidden>
@@ -232,6 +239,14 @@
 </dialog>
 <dialog id="preferences" aria-labelledby="pref-title">
   <div class="line"><h2 id="pref-title" data-t="settings"></h2><button class="round" id="settings-close"><svg><use href="#i-close"/></svg></button></div>
+  <fieldset id="appearance">
+    <legend data-t="appearance"></legend>
+    <div>
+      <label><input type="radio" name="appearance" value="system"><svg><use href="#i-system"/></svg><span data-t="system"></span></label>
+      <label><input type="radio" name="appearance" value="light"><svg><use href="#i-sun"/></svg><span data-t="dawn"></span></label>
+      <label><input type="radio" name="appearance" value="dark"><svg><use href="#i-moon"/></svg><span data-t="night"></span></label>
+    </div>
+  </fieldset>
   <section><div class="line"><strong data-t="language"></strong><button class="language light"></button></div></section>
   <section><strong data-t="notifications"></strong><p id="alert-hint" class="sub"></p><div class="row"><button id="alerts" class="light"></button><button id="alert-test" class="text"></button></div></section>
   <section><strong id="session-name"></strong><p class="sub" id="session-desc"></p><p class="fine" id="expiry"></p><a id="board-link" class="text" href="/board"><span data-t="board"></span><svg><use href="#i-next"/></svg></a></section>

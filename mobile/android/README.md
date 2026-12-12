@@ -4,7 +4,7 @@ Android 8.0 及以上。界面为简体中文，使用 Android 平台控件和 H
 
 ## 从手机连接
 
-1. 在电脑和手机上登录同一个 Tailscale 私网。电脑需保持开机、联网、允许 Tailscale Serve，并已安装 ContextDock 1.4.0。要调用云端模型，先在电脑上配置和登录对应的 CLI。
+1. 在电脑和手机上登录同一个 Tailscale 私网。电脑需保持开机、联网、允许 Tailscale Serve，并已安装 ContextDock 1.4.1。要调用云端模型，先在电脑上配置和登录对应的 CLI。
 2. 在电脑上执行下面的命令。只保留已配置的执行器参数，也可不带执行器，仅管理待办和记忆。
 
    ```sh
@@ -75,7 +75,7 @@ The app uses Java and Android platform APIs. There is no WebView, analytics libr
 ```sh
 cd mobile/android
 bash build.sh
-sha256sum build/ContextDock-1.4.0-android-test.apk
+sha256sum build/ContextDock-1.4.1-android-test.apk
 ```
 
 The script generates a temporary test key, signs the APK, verifies the signature and checks ZIP alignment. It deletes the key on exit. Every build has a different signature and hash. **Uninstall the previous preview before installing another build.** This is a sideloaded test package. A production release requires a stable, separately managed signing key.

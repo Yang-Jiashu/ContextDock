@@ -153,8 +153,8 @@ function graphScene(inspect) {
     svg("title",g).textContent=scene.describe(node)+" · "+node.text;
     const nearest=Math.min(...points.filter(q=>q!==p).map(q=>Math.hypot(q.x-p.x,q.y-p.y)));
     svg("circle",g,{class:"map-hit",r:Math.min(Math.max(r+10,22),nearest/2),fill:"transparent"});
-    p.halo=svg("circle",g,{r:r+9,"pointer-events":"none",fill:"#e2ae4e","fill-opacity":.22});
-    p.ring=svg("circle",g,{r:r+4,stroke:"#b17b23","stroke-width":1.6});
+    p.halo=svg("circle",g,{r:r+9,"pointer-events":"none",class:"map-halo","fill-opacity":.22});
+    p.ring=svg("circle",g,{r:r+4,class:"map-ring","stroke-width":1.6});
     svg("circle",g,{class:"map-disc",r,"stroke-width":1.25});
     const s=r*1.02;
     svg("use",g,{href:"#i-"+(node.done?"send":glyph[node.kind]),width:s,height:s,x:-s/2,y:-s/2,"stroke-width":1.9});
@@ -162,7 +162,7 @@ function graphScene(inspect) {
     const available=Math.min(...points.filter(q=>q!==p&&Math.abs(q.y-p.y)<r*2+32).map(q=>Math.abs(p.x-q.x)));
     const max=Math.min(available-8,2*Math.min(p.x,width-p.x)-8,(mobile?110:202)*density);
     const size=(compact?12.5:14)*Math.max(.9,density);
-    const text=svg("text",g,{"text-anchor":"middle",y:r+(compact?18:23),fill:"#282a25","font-size":size,"font-weight":600,stroke:"#f8f7f2","stroke-width":5,"paint-order":"stroke"});
+    const text=svg("text",g,{"text-anchor":"middle",y:r+(compact?18:23),class:"map-caption","font-size":size,"font-weight":600,"stroke-width":5,"paint-order":"stroke"});
     const chars=Array.from(name);
     let low=Math.min(chars.length,2),high=Math.min(chars.length,26);
     const label=len=>chars.slice(0,len).join("")+(len<chars.length?"…":"");
@@ -177,9 +177,9 @@ function graphScene(inspect) {
       text.textContent=label(low);
     }
     p.labelWidth=text.getComputedTextLength();
-    p.tick=svg("g",g,{transform:"translate("+r*.8+" "+(-r*.8)+")","aria-hidden":"true"});
-    svg("circle",p.tick,{r:10,fill:"#375b49",stroke:"#faf9f6","stroke-width":2});
-    p.order=svg("text",p.tick,{"text-anchor":"middle",y:4,fill:"white","font-size":12,"font-weight":700});
+    p.tick=svg("g",g,{class:"map-order",transform:"translate("+r*.8+" "+(-r*.8)+")","aria-hidden":"true"});
+    svg("circle",p.tick,{r:10,"stroke-width":2});
+    p.order=svg("text",p.tick,{"text-anchor":"middle",y:4,"font-size":12,"font-weight":700});
   }
   function position(){
     for(const p of points)p.g.setAttribute("transform","translate("+p.x+" "+p.y+")");
@@ -235,14 +235,14 @@ function graphScene(inspect) {
       const i=path.indexOf(a.node.id),j=path.indexOf(b.node.id);
       const lit=i>=0&&j>=0&&Math.abs(i-j)===1;
       const bright=path.length<2&&(id===a.node.id||id===b.node.id);
-      const c=lit?"#b57818":bright?"#3b5b4e":"#878b80";
+      const c=lit?"var(--map-route)":bright?"var(--map-sage)":"var(--map-edge)";
       line.setAttribute("stroke",c);
       line.setAttribute("stroke-width",lit?2.7:bright?1.95:1.4);
       line.setAttribute("opacity",lit ? 1 : bright ? .93 : path.length>1 ? .28 : .76);
       tip.setAttribute("fill",c);
       tip.setAttribute("opacity",path.length>1&&!lit ? .28 : 1);
       edge.bright=bright||lit;
-      edge.caption.setAttribute("fill",lit?"#754912":"#314d41");
+      edge.caption.setAttribute("fill",lit?"var(--map-amber)":"var(--map-label)");
     }
     captions();
   }
@@ -280,11 +280,11 @@ function graphScene(inspect) {
       edges.push({a,b,line,kind,tip:svg("path",group,{d:"M0 0L-8 -4L-8 4Z"})});
     }
     for(const e of edges){
-      e.caption=svg("g",group,{"pointer-events":"none","aria-hidden":"true"});
+      e.caption=svg("g",group,{class:"map-relation","pointer-events":"none","aria-hidden":"true"});
       const text=svg("text",e.caption,{"text-anchor":"middle",y:4,"font-size":12,"font-weight":550});
       text.textContent=scene.relation(e.kind);
       e.width=text.getComputedTextLength()+18;
-      const bg=svg("rect",e.caption,{x:-e.width/2,y:-12,width:e.width,height:24,rx:7,fill:"#fffefa",stroke:"#d5d8cf","stroke-width":1});
+      const bg=svg("rect",e.caption,{x:-e.width/2,y:-12,width:e.width,height:24,rx:7,"stroke-width":1});
       e.caption.prepend(bg);
     }
     for(const p of points){

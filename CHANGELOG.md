@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.1
+
+- Choose Dawn or Moonlight beside the date on Today. Open Settings → Appearance to follow the system again. Each browser remembers the choice for the current origin.
+- Read activity labels, chat replies, goal progress and selected graph paths in either palette. Standalone boards follow the system or a saved preference on the same origin.
+- Dori follows an arc when switching agents, including when you change your mind mid-hop. The web workspace respects reduced motion.
+- The CLI, context protocol, stored data and native companion workflows remain compatible with 1.4.0.
+
 ## 1.4.0
 
 - Follow interrupted, active and answered requests from Today. Filter the latest 20 chats by their last turn. Open an interrupted chat to reuse the question in an empty draft without sending it.

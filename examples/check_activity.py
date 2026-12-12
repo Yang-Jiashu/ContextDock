@@ -61,7 +61,7 @@ def populate(app, agents, language):
     return result
 
 
-def exercise(page, server, agents, ids, language, mobile, shots):
+def exercise(page, server, agents, ids, language, mobile, shots, theme):
     page.set_default_timeout(12000)
     errors = []
     sends = []
@@ -85,7 +85,13 @@ def exercise(page, server, agents, ids, language, mobile, shots):
         find("#composer").blur()
         page.wait_for_timeout(480)
         page.screenshot(
-            path=shots / ("dock-" + ("mobile-" if mobile else "") + language + ".png"),
+            path=shots
+            / (
+                ("moonrise-" if theme == "dark" else "dock-")
+                + ("mobile-" if mobile else "")
+                + language
+                + ".png"
+            ),
             animations="disabled",
         )
     find("#composer").fill("Keep this draft")
@@ -122,6 +128,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--browser", choices=("chromium", "webkit"), default="chromium")
     parser.add_argument("--shots", type=Path)
+    parser.add_argument("--theme", choices=("light", "dark"), default="light")
     args = parser.parse_args()
     options = {}
     if args.browser == "chromium" and os.getenv("CONTEXTDOCK_CHROMIUM"):
@@ -150,12 +157,13 @@ def main():
                     viewport={"width": 390, "height": 844}
                     if mobile
                     else {"width": 1360, "height": 905},
+                    color_scheme=args.theme,
                     is_mobile=mobile,
                     has_touch=mobile,
                     device_scale_factor=2 if mobile else 1,
                     locale="zh-CN" if lang == "zh" else "en-US",
                 )
-                exercise(page, server, agents, ids, lang, mobile, args.shots)
+                exercise(page, server, agents, ids, lang, mobile, args.shots, args.theme)
                 page.close()
     print("Activity filters, draft recovery and search passed on", args.browser)
 

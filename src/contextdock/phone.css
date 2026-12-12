@@ -13,7 +13,7 @@
   color:var(--muted); border-radius:4px;
 }
 #phone-disconnect {width:38px; min-height:38px}
-#phone-disconnect:hover {color:#b34e35}
+#phone-disconnect:hover {color:var(--danger)}
 #phone-handoff svg {width:16px; height:16px}
 .phone-actions {margin-top:14px; flex-wrap:wrap; gap:8px}
 .phone-actions button,#phone-dialog button {min-height:44px; font-size:14px}
@@ -47,7 +47,7 @@
 #phone-feedback:not(:empty) {
   position:fixed; z-index:2; bottom:max(22px,env(safe-area-inset-bottom)); left:50%;
   transform:translateX(-50%); width:max-content; max-width:90%; padding:11px 15px;
-  background:var(--black); color:#fff; border-radius:9px; pointer-events:none; text-align:center;
+  background:var(--chip); color:var(--on-chip); border-radius:9px; pointer-events:none; text-align:center;
 }
 @media (max-width:560px) {
   #session-tools:has(#phone-strip) {margin-top:12px;padding:6px 12px}

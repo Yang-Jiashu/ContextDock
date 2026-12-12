@@ -1,6 +1,6 @@
-# ContextDock 1.4.0 · 快速启动
+# ContextDock 1.4.1 · 快速启动
 
-电脑需要 **Python 3.11 或以上版本**，含 venv 和 pip。完整解压可信来源的启动包，保留启动文件、`launch.py` 和 `contextdock-1.4.0-py3-none-any.whl` 在同一个文件夹。
+电脑需要 **Python 3.11 或以上版本**，含 venv 和 pip。完整解压可信来源的启动包，保留启动文件、`launch.py` 和 `contextdock-1.4.1-py3-none-any.whl` 在同一个文件夹。
 
 | 系统 | 启动方法 |
 | --- | --- |
@@ -10,7 +10,7 @@
 
 Windows 或 macOS 可能提示脚本未签名。请先核实来源。也可在解压目录执行 `python3 -I -X utf8 launch.py`，Windows 用 `py -3 -I -X utf8 launch.py`。请勿使用管理员权限。
 
-1. 首次选 **1** 允许联网下载依赖。程序只从随包 wheel 安装 ContextDock，环境位于 `~/.contextdock/tools/1.4.0`，不会修改全局 Python。安装失败先检查网络、Python 版本和 venv。若提示目录冲突，先备份并移开上述版本目录，保留个人数据。
+1. 首次选 **1** 允许联网下载依赖。程序只从随包 wheel 安装 ContextDock，环境位于 `~/.contextdock/tools/1.4.1`，不会修改全局 Python。安装失败先检查网络、Python 版本和 venv。若提示目录冲突，先备份并移开上述版本目录，保留个人数据。
 2. 选 **3 桌面窗口** 使用图形控制台（需 Python 带 Tk，Linux 可安装 python3-tk）。也可以选 **1 本机** 打开浏览器，若未自动打开，使用终端的一次性链接。选 **2 手机** 前，先在电脑和手机连接同一 Tailscale 私网，开启 MagicDNS 和 HTTPS 证书。扫码后输入一次性码，配对设备都可读写数据，请勿分享终端截图。
 3. 初次体验选 **0 无模型**，试试“明天下午3点提醒我取快递”。选 **4 Ollama** 时输入已下载的本地模型名，需支持 :local 的 Ollama。Codex 和 Claude 选项要求电脑已安装并登录相应 CLI，确认发送后可能产生费用。保持终端开启，按 Ctrl+C 停止。需要提醒时在网页设置中开启通知并发送测试。
 
@@ -18,6 +18,6 @@ Windows 或 macOS 可能提示脚本未签名。请先核实来源。也可在�
 
 Install Python 3.11+ with venv and pip. Extract the complete trusted package. Keep the scripts and bundled wheel together. Open the Windows or macOS launcher above, or use the Linux commands in the table. Windows and macOS may warn about unsigned scripts. Verify the source before launching. You can also run `python3 -I -X utf8 launch.py` or `py -3 -I -X utf8 launch.py` on Windows.
 
-1. Choose **1** to install the local ContextDock wheel and download its dependencies into `~/.contextdock/tools/1.4.0`. No administrator rights needed. If setup fails, check Python, venv and connectivity. Back up and move the version directory if it conflicts.
+1. Choose **1** to install the local ContextDock wheel and download its dependencies into `~/.contextdock/tools/1.4.1`. No administrator rights needed. If setup fails, check Python, venv and connectivity. Back up and move the version directory if it conflicts.
 2. Choose **3** for a desktop window (requires Tk, often python3-tk on Linux), or **1** for the local browser. Choose **2** for phones after connecting both devices to the same Tailscale network and enabling MagicDNS and HTTPS certificates. Only pair your own devices. They can read and edit the space.
 3. Choose **0** for no AI, or select an installed, signed-in CLI. Calls may incur fees. Choose **4** to use an installed model on a running local Ollama with :local support. Keep the terminal open. Ctrl+C stops the service. Enable alerts and send a test in the web settings if you want reminders.

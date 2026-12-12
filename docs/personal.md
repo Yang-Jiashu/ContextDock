@@ -6,6 +6,8 @@ Dori is ContextDock’s personal assistant. Your computer stores your conversati
 
 Choose **Graph** at the top or use the graph button beside a goal or memory. Trace the original reply or find a path between records. **Add related** selects up to five. Review and edit the excerpts before appending them to your draft. Check the full message before sending.
 
+**Choose your appearance.** The web app follows your system by default. On Today, tap the sun or moon beside the date to switch between [Dawn](showcase/dock-en.png) and [Moonlight](showcase/moonrise-en.png). Choose **Settings → Appearance → System** to return to automatic switching. The preference stays in your browser for the current origin, so you can choose different settings on your phone and computer.
+
 Local-only mode keeps its access key in the current tab. Keep the tab open or restart the service for a new one-use link. For the Quickstart ZIP, see the [launcher guide](../packaging/quickstart/README.md#english).
 
 ## Follow requests on Today
@@ -22,10 +24,10 @@ Use Python 3.11+ on Windows, macOS or Linux. Before upgrading, stop running serv
 | Installation | On your computer |
 | --- | --- |
 | [uv](https://docs.astral.sh/uv/) | Run `uv tool install .` in the extracted source directory. Use `uv tool install --force .` for upgrades. |
-| Virtual environment | Activate it and run `python -m pip install --upgrade ./contextdock-1.4.0-py3-none-any.whl`, or run `python -m pip install --upgrade .` from source. |
+| Virtual environment | Activate it and run `python -m pip install --upgrade ./contextdock-1.4.1-py3-none-any.whl`, or run `python -m pip install --upgrade .` from source. |
 | Standalone | [Choose a build for your OS and CPU](../packaging/README.md). Keep the original path or update existing MCP client configurations. |
 
-Check `contextdock --version` for 1.4.0. If Windows PowerShell cannot find a uv installation, run `uv tool update-shell` and reopen the terminal. For a standalone build, use your actual path, for example `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" personal --open`.
+Check `contextdock --version` for 1.4.1. If Windows PowerShell cannot find a uv installation, run `uv tool update-shell` and reopen the terminal. For a standalone build, use your actual path, for example `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" personal --open`.
 
 ## Get started on your computer
 
