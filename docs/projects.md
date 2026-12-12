@@ -60,18 +60,20 @@ contextdock task list --status open --to claude
 contextdock conflicts api/search.py tests/test_search.py
 ```
 
-Use the returned **task ID** in place of `1`. Run the actual check before recording its result.
+Replace `1` with the **task ID** and `3` with the **revision returned by your claim**. Run the actual check before recording its result.
 
 ```sh
 contextdock show task 1
 contextdock --agent claude task claim 1
 contextdock task list --owner claude
-contextdock --agent claude task finish 1 "Page two has no duplicate IDs."
+contextdock --agent claude task finish 1 "Page two has no duplicate IDs." --revision 3
 ```
 
 - Resume with `contextdock show task 1` for the original handoff, current task state and file conflicts. Notes have their own IDs. Use `contextdock show note 1` to look one up.
-- A handoff and its optional task are saved together. `--to` indicates the intended recipient. Anyone in the project can read the message and claim an open task. For a standalone task, use `contextdock task create "Review pagination" --file api/search.py --to reviewer --request-id review-01`. Reuse an ID only to retry the same request as the same agent.
-- A claim fails if another claimed task lists the same normalized path. This check covers declared paths only. It does not lock files. Coordinate before using `task claim 1 --allow-overlap`. The owner can release unfinished work with `task release 1`. Give concurrent sessions distinct agent names.
+- A handoff and its optional task are saved together. `--to` indicates the intended recipient. Anyone in the project can read the message and claim an open task. For a standalone task, use `contextdock task create "Review pagination" --file api/search.py --to reviewer --request-id review-01`. Reuse an ID only to retry the same request as the same agent. If the task has been reassigned, repeat the original creation request to get the current assignment without undoing it.
+- A claim fails if another claimed task lists the same normalized path. This check covers declared paths only. It does not lock files. Coordinate before using `task claim 1 --allow-overlap`. The owner can release unfinished work with `contextdock --agent claude task release 1 --revision 3`.
+- Give concurrent sessions distinct names. Keep the revision from each successful claim. When the same name claims the same task again, finishing or releasing it requires that new revision. Treat a rejected update as a conflict. Review the task before taking further action.
+- If a worker disappears mid-run, another worker heartbeat or restart can recover an expired automatic claim. The task reopens and the chat shows an expired turn. Check for side effects before dispatching again. Recovery leaves manual claims in place and never repeats the request on its own.
 - Search for the example with `contextdock search "page cursor" --all-words --kind handoff --from codex --to claude --file api/search.py`. Without `--all-words`, the query is a literal substring.
 
 ## Follow project activity
@@ -133,9 +135,9 @@ Imports preserve provenance and skip duplicates. Task events arrive as historica
 | `task_create` | Open a task with `title` and optional `files`, `to_agent` and `request_id` |
 | `task_list` | Filter by `status`, `owner` or `to_agent` |
 | `task_conflicts` | Find claimed tasks sharing paths in `files` |
-| `task_claim` | Claim by `task_id`, with `allow_overlap=false` by default |
-| `task_release` | Return a task you own to the pool |
-| `task_finish` | Close your task with a result summary |
+| `task_claim` | Claim by `task_id` with optional `expected_revision` and `allow_overlap=false` by default. Save the returned `revision` |
+| `task_release` | Return your task with the claim revision as `expected_revision` |
+| `task_finish` | Close your task with a result summary and the claim revision as `expected_revision` |
 
 The resource `contextdock://project/brief` returns a JSON snapshot. `context_read` defaults to 20 recent notes. Use `next_after` for incremental reads and continue while `has_more` is true. Start at `after=0` for full history. Search and task lists paginate using `next_before`. Page sizes are 1–50. Notes accept 4,000 characters and up to 20 project-relative file references.
 

@@ -491,3 +491,22 @@ def test_disconnect_retries_dispatch_cleanup_after_database_lock(live, project, 
         client.api("disconnect", {})
         client.api("board", expect=401)
         assert worker.claim_dispatch() is None
+
+
+def test_stdio_dispatch_requires_exact_instance_and_rejects_remote_commands(live, project):
+    phone, reviewer, _ = project
+    browser = Browser(live).pair(live.codes[0])
+    task = phone.create_task("Review the specification", to_agent=reviewer.agent)
+    with _lease(reviewer, "stdio"):
+        old = browser.api("preview", ref(task))
+    with _lease(reviewer, "stdio"):
+        preview = browser.api("preview", ref(task))
+        assert preview["model"] == reviewer.agent and preview["engine"] == "stdio"
+        request = dispatch(task, "stdio")
+        browser.api("dispatch", request, expect=409)
+        browser.api("dispatch", {**request, "model_id": old["model_id"]}, expect=409)
+        request["model_id"] = preview["model_id"]
+        browser.api("dispatch", {**request, "adapter": "/tmp/agent.py"}, expect=409)
+        assert reviewer.claim_dispatch() is None
+        browser.api("dispatch", request)
+        assert reviewer.claim_dispatch()["task"]["id"] == task["id"]

@@ -200,6 +200,7 @@ class Planner:
             self._store,
             device=plan.device,
             digest=fresh["digest"],
+            _in_time=lambda: self._in_time(plan),
             request_id=request_id,
             **payload,
         )

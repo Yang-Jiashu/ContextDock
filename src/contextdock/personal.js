@@ -30,7 +30,7 @@ const copy={
   reminder:["设个提醒","Reminder"],remember:["记住偏好","Remember"],brief:["今日概览","Briefing"],
   answers:["对话回复","Chat replies"],expired:["已停止或未被领取。可在协作面板查看详情。","Stopped or unclaimed. Check the agent dashboard."],
   open:["等待接单…","Queued…"],claimed:["正在处理…","Working…"],me:["我","You"],
-  setup:["还没有在线的执行器。你可以先保存待办和记忆，或在电脑启动服务时加上 --worker codex 或 --worker claude。","No worker is online. You can save to-dos and memories or start the computer service with --worker codex or --worker claude."],
+  setup:["还没有在线的执行器。先保存待办和记忆，或在电脑上用 --worker 或 --adapter 接入助理。","Save to-dos and memories here. Connect an agent on your computer with --worker or --adapter to start chatting."],
   failed:["连接失败，请检查网络和电脑服务。","Could not connect. Check the network and computer service."],
 };
 const t=k=>copy[k][zh()?0:1];
@@ -98,6 +98,8 @@ function restoreComposer(key){
 const pages=["today","chat","goals","todos","memory"];
 function translate(){
   setupCapture();setupGoals();DockGraph.setup();
+  $("retry-load").textContent=tr("重试","Retry");
+  $("nav").setAttribute("aria-label",tr("主要功能","Navigation"));
   document.documentElement.lang=zh()?"zh-CN":"en";
   for(const node of document.querySelectorAll("[data-t]")) node.textContent=t(node.dataset.t);
   for(const node of document.querySelectorAll(".language")) {
@@ -153,9 +155,11 @@ async function post(path,data){
 }
 const mutate=(name,data)=>post("/api/personal/"+name,data);
 function lock(message=""){
-  clearTimeout(expireTimer); fresh++;
-  closeCapture();clearActions();resetGoals();DockGraph.close();
+  clearTimeout(expireTimer); fresh++; generation++;
+  closeCapture();clearActions();resetGoals();DockGraph.close();Dock.clear();
+  $("retry-load").hidden=true;
   state=null; tag=bearer=""; current=null; view="today";newChat=false;
+  delete $("worker").dataset.list;
   drafts.clear();selected.clear(); pending=null;$("choices").hidden=true;
   $("allow-tools").checked=false;$("allow-tools").onchange=null;
   try {sessionStorage.removeItem(key);}catch{}
@@ -177,6 +181,11 @@ async function pair(code){
     }
     try{localStorage.removeItem(locked);}catch{}
     $("pair-code").value="";
+    // Pairing has consumed this code. A transient first snapshot failure
+    // must retry the authenticated read, not send the code a second time.
+    $("pair-form").hidden=true;
+    $("loading").textContent=tr("正在连接…","Connecting…");
+    $("loading").hidden=false;
     await refresh();
   }catch{lock(tr("请检查配对码，或使用电脑上新的链接。","Check the code or use a new link from your computer."));}
   finally{$("pair-submit").disabled=false;}
@@ -213,14 +222,14 @@ async function refresh(){
         expireTimer=setTimeout(()=>lock(tr("会话已过期。","Session expired.")),Math.max(0,left));
       }
       state=data;tag=r.headers.get("ETag");
-      $("gate").hidden=true;$("app").hidden=false;
+      $("gate").hidden=true;$("retry-load").hidden=true;$("app").hidden=false;
       render();
     }else if(lastMinute!==localTime(new Date()))render();
     $("offline").hidden=true;
     if(state && (target.todo||target.task))openTarget();
   }catch{
     if(stamp!==fresh)return;
-    if(!state){$("loading").textContent=t("failed");}else $("offline").hidden=false;
+    if(!state){$("loading").textContent=t("failed");$("retry-load").hidden=false;}else $("offline").hidden=false;
   }finally{refreshing--;}
 }
 function scheduled(){
@@ -292,6 +301,8 @@ function lists(){
 function chats(){
   const latest=$("latest"),recent=$("recent"),turns=$("turns"), select=$("thread-select");
   const thread=state.threads.find(x=>x.id===current);
+  const lastReply=turns.lastElementChild;
+  const lastID=lastReply?.id, waiting=lastReply?.hasAttribute("data-waiting");
   recent.replaceChildren();latest.replaceChildren();turns.replaceChildren();
   select.replaceChildren(new Option(t("new"),""));
   for(const [i,x] of state.threads.entries()){
@@ -318,6 +329,7 @@ function chats(){
       const q=el("div","turn me"),a=el("div","turn reply");
       q.append(el("small","",t("me")),el("p","",turn.text));
       a.id="task-"+turn.task_id;
+      a.toggleAttribute("data-waiting",["open","claimed"].includes(turn.status));
       a.append(el("small","",turn.agent+" · #"+turn.task_id),el("p","",turn.answer||t(turn.status)));
       if(turn.answer){
         const todo=button("text",t("addTodo"),()=>draft("todo",turn.answer.slice(0,240)),"plus");
@@ -325,6 +337,7 @@ function chats(){
         const row=el("div","row");row.append(todo,save,shareButton(turn.answer),planFromReply(turn));a.append(row);
       }
       turns.append(q,a);
+      if(turn.answer&&lastID===a.id&&waiting)Dock.animate(a,[{opacity:.48,transform:"translateY(8px)"},{}],285);
     }
   }else{
     turns.append(empty(state.workers.length?tr("问一个问题，或选择最近的对话继续。","Start with a question or pick an earlier chat."):t("setup"),"chat"));
@@ -338,9 +351,13 @@ function memoryCount(){
 }
 function setupComposer(){
   const worker=$("worker"), old=worker.value;
-  worker.replaceChildren(...state.workers.map(w=>new Option(w.name,w.name)));
-  if(state.workers.length>1)worker.add(new Option(tr("智能选择","Auto"),":auto"));
-  if(!state.workers.length)worker.add(new Option(tr("本地助理","Local"),""));
+  const listKey=JSON.stringify([state.workers,language]);
+  if(worker.dataset.list!==listKey){
+    worker.dataset.list=listKey;
+    worker.replaceChildren(...state.workers.map(w=>new Option(w.name,w.name)));
+    if(state.workers.length>1)worker.add(new Option(tr("智能选择","Auto"),":auto"));
+    if(!state.workers.length)worker.add(new Option(tr("本地助理","Local"),""));
+  }
   worker.disabled=!state.workers.length;
   if([...worker.options].some(w=>w.value===old))worker.value=old;
   else if(state.workers.some(w=>w.name==="codex"))worker.value="codex";
@@ -394,6 +411,7 @@ function render(){
   $("home-info").hidden=view!=="today";
   const stay=view==="chat" && window.scrollY+innerHeight>=document.documentElement.scrollHeight-100;
   lists();renderPlans();chats();setupComposer();renderGoals();renderAlerts(state.phone);
+  Dock.sync();
   if(stay)scrollTo(0,chatBottom());
 }
 function chatBottom(){
@@ -402,7 +420,7 @@ function chatBottom(){
 }
 function show(next,thread){
   if(!state)return;
-  const before=draftKey(view,current);
+  const previousPage=view, before=draftKey(view,current);
   if(next==="chat"){
     if(thread!==undefined){current=thread;newChat=!thread;}
     else if(!current&&!newChat)current=state.threads[0]?.id||null;
@@ -420,6 +438,7 @@ function show(next,thread){
     if($("worker").value!==":auto"&&state.workers.some(w=>w.name===previous))$("worker").value=previous;
   }
   scrollTo(0,view==="chat"&&current?chatBottom():0);
+  Dock.switchPage(view,previousPage);
 }
 function openTarget(){
   const {todo,task}=target; target={};
@@ -466,6 +485,9 @@ function review(op,args,body,info="",title=""){
     tr("本次会调用模型，可能收费。上方内容和答复将保存在"+(state.isolated?"个人空间":"项目共享记录")+"，其他配对设备可见。","Model fees may apply. The content above and the answer will be saved in "+(state.isolated?"your personal space":"the shared project journal")+" and visible to paired devices."):
     op==="remember"?t("memoryNote"):op==="forget"?tr("删除后，历史对话和项目记录中已分享的副本仍会保留。","Previously shared copies remain in conversations and project history."):
     op==="remove"?tr("删除后不再提醒。","This also cancels the reminder."):"";
+  if(op==="send"&&state.workers.some(w=>w.name===args.agent&&w.engine==="stdio")){
+    $("review-info").textContent+=tr(" 此执行器是电脑上注册的外部程序，拥有本机用户权限，可按其配置访问文件和联网。"," This external adapter runs with your desktop user’s permissions, including file and network access.");
+  }
   if(args.step)$("review-info").textContent+=tr(" 回复会关联到当前目标步骤，完成状态由你确认。"," The reply will be linked to this step. You mark the step complete.");
   prepareTools(op);
   prepareActions(op,body);
@@ -476,17 +498,34 @@ function draft(kind,text,due=null,fromInput=false){
   review(kind==="memory"?"remember":"add",{request_id:randomId(),due_at:due},text);
   if(pending)pending.fromInput=fromInput;
 }
-let sending=false;
+// Only the exact draft that initiated a preview can be confirmed. A changed
+// auto route or an edited attachment list invalidates async work as well.
+let sending=false, generation=0;
+function draftStamp(){
+  const text=$("composer").value.trim();
+  return JSON.stringify([generation,view,current,linkedStep,language,text,$("worker").value,
+    chooseWorker(text),[...selected]]);
+}
+function isCurrent(stamp){
+  if(!state||stamp!==draftStamp()){
+    if(state)toast(tr("选择已变化，请重新预览。","Selection changed. Review again."));
+    return false;
+  }
+  return true;
+}
+for(const id of ["worker","choices","composer"]){
+  $(id).addEventListener(id==="composer"?"input":"change",()=>generation++);
+}
 async function submit(){
   const text=$("composer").value.trim();
   if(!text){$("composer").focus();return;}
   if(sending||!state)return;
-  const ticket=linkedStep;
-  const which=view,thread=current, agent=chooseWorker(text), memory_ids=[...selected];
-  sending=true;$("send").disabled=true;
+  const stamp=draftStamp();
+  const agent=chooseWorker(text), memory_ids=[...selected];
+  sending=true;$("send").disabled=true;$("send").setAttribute("aria-busy","true");
   try{
     const suggestion=await mutate("parse",{text,now:clock()});
-    if(!state||which!==view||thread!==current||ticket!==linkedStep||$("composer").value.trim()!==text)return;
+    if(!isCurrent(stamp))return;
     if(suggestion.kind==="brief"){brief();return;}
     if(["memory","todo"].includes(suggestion.kind)){
       draft(suggestion.kind,suggestion.text,suggestion.due_at,true);
@@ -499,14 +538,22 @@ async function submit(){
     const question={agent,thread_id:view==="chat"?current:null,memory_ids,lang:language,text};
     if(linkedStep)question.step={...linkedStep};
     const preview=await mutate("preview",question);
-    if(!state||which!==view||thread!==current||ticket!==linkedStep||$("composer").value.trim()!==text)return;
-    review("send",{...question,digest:preview.digest,request_id:randomId()},preview.body,[preview.engine,preview.model].filter(Boolean).join(" · "),preview.title);
+    if(!isCurrent(stamp))return;
+    if($("review").open)return;
+    const engine=preview.engine==="stdio"?tr("外部程序","External adapter"):[preview.engine,preview.model].filter(Boolean).join(" · ");
+    review("send",{...question,digest:preview.digest,request_id:randomId()},preview.body,engine,preview.title);
+    pending.stamp=stamp;
   }catch(e){toast(errorText(e));}
-  finally{sending=false;$("send").disabled=false;}
+  finally{sending=false;$("send").disabled=false;$("send").removeAttribute("aria-busy");}
 }
 async function confirmAction(){
   if(!pending||busy||!state||$("confirm").disabled)return;
   const {op,args,fromInput}=pending;
+  if(op==="send"&&pending.stamp!==draftStamp()){
+    $("review-error").textContent=tr("选择已变化，请取消并重新预览。","Selection changed. Cancel and review again.");
+    $("confirm").disabled=true;
+    return;
+  }
   const data={...args};
   $("review-error").textContent="";
   busy=true;$("cancel").disabled=$("confirm").disabled=true;
@@ -559,6 +606,7 @@ function settings(){if(state)$("preferences").showModal();}
 $("settings").onclick=$("bell").onclick=settings;
 $("settings-close").onclick=()=>$("preferences").close();
 $("disconnect").onclick=disconnect;
+$("retry-load").onclick=()=>{if(!refreshing)refresh();};
 $("pair-form").onsubmit=e=>{e.preventDefault();pair($("pair-code").value.normalize("NFKC").replace(/[\s-]/g,""));};
 $("review").oncancel=e=>{if(busy)e.preventDefault();};
 $("cancel").onclick=()=>{$("review").close();pending=null;};

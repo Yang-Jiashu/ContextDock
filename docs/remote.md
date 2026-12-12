@@ -11,10 +11,10 @@ Use Python 3.11+ on Windows, macOS or Linux. Before upgrading, locate the databa
 | Method | On the computer |
 | --- | --- |
 | [uv](https://docs.astral.sh/uv/) | Run `uv tool install .` in the extracted source directory. Use `uv tool install --force .` for upgrades. |
-| Virtual environment | Activate it and run `python -m pip install --upgrade ./contextdock-1.2.0-py3-none-any.whl`, or run `python -m pip install --upgrade .` from source. |
+| Virtual environment | Activate it and run `python -m pip install --upgrade ./contextdock-1.3.0-py3-none-any.whl`, or run `python -m pip install --upgrade .` from source. |
 | Standalone | [Choose a build for your OS and CPU](../packaging/README.md). Keep the original executable path or update your MCP configurations. |
 
-Check `contextdock --version` for 1.2.0, run `contextdock doctor` in your project and restart your clients. Use the same project and data directory in every terminal.
+Check `contextdock --version` for 1.3.0, run `contextdock doctor` in your project and restart your clients. Use the same project and data directory in every terminal.
 
 In **Windows PowerShell**, check the installed path with `Get-Command contextdock`. After a uv install, run `uv tool update-shell` and reopen PowerShell if needed. If using a standalone build, you can invoke it by absolute path from the project directory, for example `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" remote --edit`. Substitute your actual path.
 

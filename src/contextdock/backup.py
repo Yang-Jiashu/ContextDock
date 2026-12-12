@@ -7,7 +7,7 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import assistant, conversations, goals, personal, reminders
+from . import assistant, conversations, goals, personal, reminders, store
 
 # Keep backups distinct from ordinary project and personal databases.
 _APPLICATION = int.from_bytes(b"CDPB", "big")
@@ -17,6 +17,7 @@ _SIDECARS = ("-wal", "-shm", "-journal")
 _DATA = {
     "notes": (),
     "tasks": (),
+    "task_requests": (store._TASK_REQUESTS,),
     "personal_memories": (personal._MEMORY,),
     "personal_memory_requests": (personal._RETRIES,),
     "personal_todos": (
@@ -37,7 +38,7 @@ _DATA = {
     ),
 }
 _CORE = {"notes", "tasks", "dispatches", "sqlite_sequence"}
-_LEASES = {"worker_leases", "worker_ollama", "personal_tool_grants"}
+_LEASES = {"worker_leases", "worker_ollama", "personal_tool_grants", "task_claims"}
 
 
 def _personal(home):

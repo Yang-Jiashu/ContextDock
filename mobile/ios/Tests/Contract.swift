@@ -46,7 +46,25 @@ struct Contract {
         }
         let plain = try DockOrigin("https://a-b.c.ts.net:443/")
         precondition(plain.value == "https://a-b.c.ts.net")
+        precondition(old.reminderScope(plain) == plain.value + "\ntrue\nprivate")
+        func project(_ id: String) throws -> Snapshot {
+            let data = Data("""
+            {"project":"demo","isolated":false,"workspace_id":"\(id)",
+             "phone":{"edit":true,"expires_at":"2026-12-01T10:00:00Z"},
+             "workers":[],"threads":[],"todos":[],"memories":[]}
+            """.utf8)
+            return try decoder.decode(Snapshot.self, from: data)
+        }
+        let a = try project("space-a"), b = try project("space-b"), again = try project("space-a")
+        precondition(a.reminderScope(plain) == again.reminderScope(plain))
+        precondition(a.reminderScope(plain) != b.reminderScope(plain))
+        let custom = AgentLabel(engine: "stdio")
+        precondition(custom.external && custom.display("helper", model: "helper") == "helper · 外部程序 · stdio")
+        precondition(AgentLabel(engine: "other-v2").title.contains("other-v2"))
+        precondition(!AgentLabel(engine: "bad\nengine").title.contains("\n"))
+        precondition(!AgentLabel(engine: "codex").external)
         let service = try DockClient(address: address)
+        precondition(a.reminderScope(plain) != a.reminderScope(service.origin))
         let token = service.origin.cookieName + "=" + String(repeating: "a", count: 43)
         let sample = token + "; Secure; HttpOnly; SameSite=Strict; Path=/"
         for bad in [sample + "; Domain=.ts.net", token + "; Path=/", sample + ", " + sample,
@@ -62,6 +80,8 @@ struct Contract {
         try await service.pair(code)
         let first = try await service.fetch()!
         precondition(first.isolated && first.phone.edit && first.workers.count == 2)
+        precondition(first.workspaceId?.isEmpty == false)
+        precondition(first.workers.contains { $0.name == "writer" && $0.engine == "stdio" })
         precondition(dockDate(first.phone.expiresAt) != nil)
         let unchanged = try await service.fetch()
         precondition(unchanged == nil)
@@ -79,6 +99,7 @@ struct Contract {
         try await service.add("买牛奶", date: date, id: key)
         let added = try await service.fetch()!
         precondition(added.todos.count == 1 && added.todos[0].date != nil)
+        precondition(added.workspaceId == first.workspaceId)
         precondition(added.todos[0].reminderDate() != nil)
         precondition(added.todos[0].reminderDate(now: expiry) == nil)
         try await service.toggle(added.todos[0])
@@ -124,6 +145,7 @@ struct Contract {
         let reply = Message(text: "然后呢", agent: "writer", thread: receipt.threadId, memories: [])
         let followUp = try await service.review(reply)
         precondition(followUp.preview.body.contains("先做计划"))
+        precondition(followUp.preview.engine == "stdio" && followUp.preview.model == "writer")
         _ = try await service.send(followUp)
         let later = Message(text: "整理周报", agent: "reviewer", thread: nil,
                             memories: [], step: progress.availableSteps[0])

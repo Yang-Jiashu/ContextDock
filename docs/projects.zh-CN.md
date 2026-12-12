@@ -64,18 +64,20 @@ contextdock task list --status open --to claude
 contextdock conflicts api/search.py tests/test_search.py
 ```
 
-把例子中的 `1` 换成实际返回的**任务编号**。领取并完成检查后，再按真实结果填写最后一条命令。
+把例子中的 `1` 换成实际的**任务编号**，`3` 换成**本次领取返回的 revision**。领取并完成检查后，再按真实结果填写最后一条命令。
 
 ```bash
 contextdock show task 1
 contextdock --agent claude task claim 1
 contextdock task list --owner claude
-contextdock --agent claude task finish 1 "第二页没有重复 ID。"
+contextdock --agent claude task finish 1 "第二页没有重复 ID。" --revision 3
 ```
 
 - 换会话后，用 `contextdock show task 1` 找回原始交接、最新任务状态和文件冲突。笔记与任务分别编号，查询笔记用 `contextdock show note 1`。
-- `handoff` 把交接记录和可选的后续任务一起保存。`--to` 指定建议接手人，项目内其他人也能查看和领取。单独建任务可用 `contextdock task create "复核分页" --file api/search.py --to reviewer --request-id review-01`。同一 Agent 重试相同请求时沿用原编号。
-- 已领取任务包含同一规范化路径时，新任务默认无法领取。检查只覆盖主动列出的路径，不会锁住实际文件。双方协调后可以使用 `task claim 1 --allow-overlap`。暂停时由原领取人执行 `task release 1`。同一工具同时开多个会话时，建议给它们设置不同的 Agent 名。
+- `handoff` 把交接记录和可选的后续任务一起保存。`--to` 指定建议接手人，项目内其他人也能查看和领取。单独建任务可用 `contextdock task create "复核分页" --file api/search.py --to reviewer --request-id review-01`。同一 Agent 重试相同请求时沿用原编号。即使任务已转派，按最初创建参数重试也会返回当前任务，保留新的接手人。
+- 已领取任务包含同一规范化路径时，新任务默认无法领取。检查只覆盖主动列出的路径，不会锁住实际文件。双方协调后可以使用 `task claim 1 --allow-overlap`。暂停时由原领取人执行 `contextdock --agent claude task release 1 --revision 3`。
+- 同一工具同时开多个会话时，建议使用不同的 Agent 名。每次领取成功请保存返回的版本号。同名 Agent 再次领取同一任务后，完成或释放时必须带上本次领取的版本。遇到冲突先查看任务记录，确认当前归属后再操作。
+- 执行器意外退出后，其他执行器的心跳或重启会检查已过期的自动领取记录。任务恢复为待领取，对话显示本轮已过期。请先确认上次操作的实际结果，再决定是否重新派发。恢复过程会保留人工领取的任务，也不会自动重发。
 - 可用 `contextdock search "第二页 游标" --all-words --kind handoff --from codex --to claude --file api/search.py` 查找上面的记录。默认按连续字符串匹配，`--all-words` 要求每个空格分隔的词都命中。
 
 ## 记录 Git 状态和查看面板
@@ -142,9 +144,9 @@ contextdock import switch.contextdock.json
 | `task_create` | 指定 `title`，可附 `files`、`to_agent` 和 `request_id` |
 | `task_list` | 按 `status`、`owner` 或 `to_agent` 筛选 |
 | `task_conflicts` | 查询哪些已领取任务涉及 `files` 中的路径 |
-| `task_claim` | 按 `task_id` 领取任务，默认 `allow_overlap=false` |
-| `task_release` | 释放自己领取的任务 |
-| `task_finish` | 附上结果摘要，完成自己的任务 |
+| `task_claim` | 按 `task_id` 领取任务，可传 `expected_revision`，默认 `allow_overlap=false`。保存返回的 `revision` |
+| `task_release` | 以领取时的版本为 `expected_revision`，释放自己的任务 |
+| `task_finish` | 以领取时的版本为 `expected_revision`，附上摘要完成任务 |
 
 资源 `contextdock://project/brief` 提供 JSON 快照。`context_read` 默认返回最近 20 条动态，增量读取时把 `next_after` 作为下一次的 `after`。`has_more` 为真时继续翻页，从第一条回放用 `after=0`。搜索和任务列表使用 `next_before` 翻页。每页 1 至 50 条，每条笔记最多 4,000 字符和 20 个项目相对路径。
 

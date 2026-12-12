@@ -24,7 +24,7 @@ final class DeviceAlerts: NSObject, UNUserNotificationCenterDelegate {
 
     // Only reconcile reminders belonging to the current computer and workspace.
     private func scope(_ origin: DockOrigin, _ state: Snapshot) -> String {
-        "todo." + hash("\(origin.value)\n\(state.isolated)\n\(state.project)") + "."
+        "todo." + hash(state.reminderScope(origin)) + "."
     }
 
     private func key(_ prefix: String, _ todo: ToDo) -> String {

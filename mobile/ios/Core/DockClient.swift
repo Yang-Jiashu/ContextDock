@@ -58,8 +58,35 @@ struct DockOrigin {
     }
 }
 
+// Engine keys are display metadata. Only the computer chooses which program to run.
+struct AgentLabel {
+    let engine: String
+
+    var external: Bool { !["codex", "claude", "ollama"].contains(engine) }
+
+    var title: String {
+        switch engine {
+        case "codex": return "Codex"
+        case "claude": return "Claude"
+        case "ollama": return "Ollama"
+        case "stdio": return "外部程序 · stdio"
+        default:
+            guard engine.range(of: "\\A[A-Za-z0-9._+@-]{1,64}\\z", options: .regularExpression) != nil
+            else { return "其他执行器" }
+            return "其他执行器 · " + engine
+        }
+    }
+
+    func display(_ name: String, model: String? = nil) -> String {
+        let detail = model == name || model == "" ? nil : model
+        return [name, title, detail].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
 struct Snapshot: Decodable {
     let project: String
+    let workspaceId: String? // Optional on desktop versions predating workspace identities.
+
     let isolated: Bool
     let phone: Access
     let workers: [Worker]
@@ -70,6 +97,14 @@ struct Snapshot: Decodable {
     let plans: [Plan]? // Older servers omit this key.
     var scheduled: [Plan] { plans ?? [] }
     let memories: [Memory]
+
+    func reminderScope(_ origin: DockOrigin) -> String {
+        if let workspaceId, !workspaceId.isEmpty {
+            return "\(origin.value)\nworkspace\n\(isolated)\n\(workspaceId)"
+        }
+        // Keep the original namespace only while connected to a legacy server.
+        return "\(origin.value)\n\(isolated)\n\(project)"
+    }
 
     var availableSteps: [StepLink] {
         let waiting = Set((runs ?? []).filter(\.pending).map(\.itemId))

@@ -20,6 +20,7 @@ Object.assign(messages,{
   remoteBlocked:["Allow notifications for this app or site in your device settings.","请在系统或浏览器设置中允许这个应用或网站发送通知。"],
   remotePushError:["Could not update alerts. Check the connection and try again.","提醒设置未更新，请检查网络连接后重试。"],
   remoteTestError:["Could not send the test. Check the connection and try again.","测试发送失败，请检查网络后重试。"],
+  remoteRenew:["Alerts are no longer active. Enable them again, then send a test.","提醒订阅已失效。请重新开启，再点「测试」。"],
   remoteFilter:["Filter by","筛选"],
   remoteSend:["Send a handoff to","发送交接给"],
   remoteWorker:["Worker active","执行器在线"],
@@ -132,6 +133,28 @@ function pushCapability() {
 }
 
 let remotePush={};
+// A 304 can carry the answer. The local switch may have changed twice since
+// that board snapshot, and a test can invalidate the server subscription.
+function reconcilePush(receipt) {
+  const state=remotePush;
+  if (!phone.connected || state.busy || receipt!==state.receipt) return;
+  const subscribed=board.phone.subscribed===true;
+  if (phone.subscribed===subscribed) return;
+  if (phone.subscribed && !subscribed) {
+    clearTimeout(state.timer);
+    state.notice="remoteRenew";
+    state.error=true;
+    state.renew=true;
+  } else if (subscribed) {
+    // A different tab may already have restored delivery.
+    state.notice="";
+    state.error=false;
+    state.renew=false;
+  }
+  phone.subscribed=subscribed;
+  pushControls();
+}
+
 function pushControls() {
   const toggle=$("push-toggle"), test=$("push-test"), status=$("push-status");
   if (!toggle || !phone.connected) return;
@@ -196,10 +219,11 @@ async function changePush(test) {
       const key=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
       let subscription=await registration.pushManager.getSubscription();
       if (state!==remotePush) return;
-      // A restarted server may have generated a new VAPID key.
+      // Replace an expired browser endpoint only on an explicit enable tap.
+      // A restarted server may also have generated a new VAPID key.
       if (subscription) {
         const previous=new Uint8Array(subscription.options?.applicationServerKey || []);
-        if (previous.length!==key.length || !previous.every((value,i)=>value===key[i])) {
+        if (state.renew || previous.length!==key.length || !previous.every((value,i)=>value===key[i])) {
           await subscription.unsubscribe();
           subscription=null;
         }
@@ -210,6 +234,7 @@ async function changePush(test) {
       await sendRemote("/api/push/subscribe",{subscription:subscription.toJSON(),lang});
       if (state!==remotePush) return;
       phone.subscribed=true;
+      state.renew=false;
       state.notice="remoteEnabled";
     }
   } catch {
@@ -219,7 +244,10 @@ async function changePush(test) {
   } finally {
     state.busy=false;
     if (state===remotePush) {
+      // Disregard subscription data from polls that started before this change.
+      state.receipt=Symbol();
       pushControls();
+      if (state.error) refresh();
       if (!state.error) state.timer=setTimeout(()=>{
         state.notice="";
         pushControls();
@@ -376,7 +404,8 @@ async function openDispatch(task,label) {
   error.id="dispatch-error";
   error.setAttribute("role","alert");
   error.hidden=true;
-  dialog.append(title,provider,el("p","",t("remoteCost")),review,el("small","",t("remoteScope")),error,row);
+  const cost=el("p","",t("remoteCost")), scope=el("small","",t("remoteScope"));
+  dialog.append(title,provider,cost,review,scope,error,row);
   $("remote-tools").append(dialog);
   dialog.oncancel=event=>{ if (cancel.disabled) event.preventDefault(); };
   dialog.onclose=()=>dialog.remove();
@@ -386,16 +415,22 @@ async function openDispatch(task,label) {
   try {
     const {task:current,note,engine,model,model_id}=await sendRemote("/api/preview",request);
     if (!dialog.open || !phone.connected) return;
-    if (!["codex","claude","ollama"].includes(engine) || current.id!==task.id || current.revision!==task.revision ||
+    if (!["codex","claude","ollama","stdio"].includes(engine) || current.id!==task.id || current.revision!==task.revision ||
         current.to_agent!==task.to_agent || current.status!=="open" ||
         typeof current.title!=="string" || !Array.isArray(current.files) ||
         (current.created_by==="phone" && current.handoff_id && note?.id!==current.handoff_id) ||
         (note && typeof note.body!=="string")) throw Error();
     provider.textContent=t("remoteEngine")+" · "+(engine==="codex"?"Codex CLI":"Claude Code")+" ("+engine+")";
-    if(engine==="ollama"){
+    if(engine==="ollama" || engine==="stdio"){
       if(!model || !model_id) throw Error();
-      provider.textContent=t("remoteEngine")+" · Ollama · "+model;
+      provider.textContent=t("remoteEngine")+" · "+(engine==="stdio"?"stdio":"Ollama")+" · "+model;
       request.model_id=model_id;
+      if(engine==="stdio"){
+        cost.textContent=zh()?"将以下内容发给电脑上配置的外部程序。它可能把内容发给第三方并产生费用。":
+          "The external program configured on your computer will receive the material below. It may send data to other services and incur fees.";
+        scope.textContent=zh()?"外部程序具有电脑用户的权限。仅在信任该程序时确认。":
+          "The program runs with your computer account’s permissions. Confirm only if you trust it.";
+      }
     }
     provider.hidden=false;
     request.engine=engine;

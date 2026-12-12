@@ -137,20 +137,26 @@ def build_server(store: Store) -> FastMCP:
         return store.conflicts(files)
 
     @server.tool(annotations=WRITE)
-    def task_claim(task_id: int, allow_overlap: bool = False) -> dict[str, Any]:
-        """Atomically claim an open task. Refresh on conflict. Set allow_overlap only after
-        coordinating work on shared paths. An already claimed task cannot be taken over."""
-        return store.change_task(task_id, "claim", allow_overlap=allow_overlap)
+    def task_claim(
+        task_id: int, allow_overlap: bool = False, expected_revision: int | None = None
+    ) -> dict[str, Any]:
+        """Claim an open task at its observed revision. Save the returned revision for release
+        or finish. Refresh on conflict. Set allow_overlap only after coordinating shared paths."""
+        return store.change_task(
+            task_id, "claim", allow_overlap=allow_overlap, expected_revision=expected_revision
+        )
 
     @server.tool(annotations=WRITE)
-    def task_release(task_id: int) -> dict[str, Any]:
-        """Return a task you own to the pool. Leave a handoff first if work has started."""
-        return store.change_task(task_id, "release")
+    def task_release(task_id: int, expected_revision: int | None = None) -> dict[str, Any]:
+        """Return your task using the revision from task_claim. Leave a handoff first."""
+        return store.change_task(task_id, "release", expected_revision=expected_revision)
 
     @server.tool(annotations=WRITE)
-    def task_finish(task_id: int, summary: str) -> dict[str, Any]:
-        """Finish a task you own. Include evidence, test results and limitations (max 1000 chars)."""
-        return store.change_task(task_id, "finish", summary)
+    def task_finish(
+        task_id: int, summary: str, expected_revision: int | None = None
+    ) -> dict[str, Any]:
+        """Use the revision from task_claim. Include checks and limitations (max 1000 chars)."""
+        return store.change_task(task_id, "finish", summary, expected_revision=expected_revision)
 
     @server.tool(annotations=READ_ONLY)
     async def context_wait(after: int, timeout_seconds: int = 10) -> dict[str, Any]:

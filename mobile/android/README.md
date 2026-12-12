@@ -4,7 +4,7 @@ Android 8.0 及以上。界面为简体中文，使用 Android 平台控件和 H
 
 ## 从手机连接
 
-1. 在电脑和手机上登录同一个 Tailscale 私网。电脑需保持开机、联网、允许 Tailscale Serve，并已安装 ContextDock 1.2.0。要调用云端模型，先在电脑上配置和登录对应的 CLI。
+1. 在电脑和手机上登录同一个 Tailscale 私网。电脑需保持开机、联网、允许 Tailscale Serve，并已安装 ContextDock 1.3.0。要调用云端模型，先在电脑上配置和登录对应的 CLI。
 2. 在电脑上执行下面的命令。只保留已配置的执行器参数，也可不带执行器，仅管理待办和记忆。
 
    ```sh
@@ -16,6 +16,18 @@ Android 8.0 及以上。界面为简体中文，使用 Android 平台控件和 H
 5. 点「预览」检查模型、上下文和实际发送内容。点「确认发送」后电脑才会派单。外部模型可能产生费用。已传入模型或写入记录的副本不会随记忆删除而撤回。请勿填写密钥。
 
 可见页面约每 15 秒刷新一次，也可以手动刷新。设置里可查看当前地址、会话到期时间和断开设备。会话 Cookie 仅保留在内存中，进程被回收后需新码重新配对。断开时若电脑离线，服务器上的旧会话会持续到过期或重启服务。配对码用尽时重启电脑上的服务获取新码，原有连接会失效。
+
+## 在手机上切换不同的 Agent
+
+在电脑上按[适配程序指南](../../docs/stdio.zh-CN.md)准备一个可信的程序。启动个人助理时可同时带上内置执行器和自己的程序。例如在 macOS 或 Linux 上，从源码目录运行下面的命令即可试用离线摘录，无需模型账号。
+
+```sh
+contextdock personal --remote --adapter "摘录=$PWD/examples/stdio_agent.py"
+```
+
+在手机的“对话”里选择“摘录 · 外部程序 · stdio”，检查预览中的问题、勾选的记忆和近期对话后再确认。换到另一个在线执行器时，继续使用同一会话即可。外部程序使用电脑用户的权限，可能把收到的内容发送给第三方服务。手机只能选取电脑上已启动的执行器。
+
+上一轮仍在处理时，请等待答复后再提问。如果预览时断网，当前输入框会保留草稿。更换执行器、勾选记忆或修改发送时间后，需要重新预览。会话失效、主动关闭输入框或退出应用后，草稿不会保留。
 
 ## 目标与搜索
 
@@ -51,7 +63,7 @@ The app uses Java and Android platform APIs. There is no WebView, analytics libr
 ```sh
 cd mobile/android
 bash build.sh
-sha256sum build/ContextDock-1.2.0-android-test.apk
+sha256sum build/ContextDock-1.3.0-android-test.apk
 ```
 
 The script generates a temporary test key, signs the APK, verifies the signature and checks ZIP alignment. It deletes the key on exit. Every build has a different signature and hash. **Uninstall the previous preview before installing another build.** This is a sideloaded test package. A production release requires a stable, separately managed signing key.
@@ -68,4 +80,4 @@ echo "3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796  $JSON_JA
 python mobile/android/tests/check.py
 ```
 
-The fixture runs the desktop server on loopback with a temporary workspace, certificate and JVM-only hosts file. It checks address and cookie validation, redirect refusal, pairing, conditional reads, to-dos, memories, two simulated workers across three turns, preview confirmation, scheduled dispatch, cancellation, goal-linked tasks, search, reminder deduplication, calendar parsing, daylight saving transitions and session revocation. No account or real model is used. Device rendering, system share and calendar pickers, cellular routing and notification delivery require separate on-device testing.
+The fixture runs the desktop server on loopback with a temporary workspace, certificate and JVM-only hosts file. It checks address and cookie validation, redirect refusal, pairing, conditional reads, to-dos, memories, a handoff from a simulated built-in worker to a stdio adapter, stale preview rejection, preview confirmation, scheduled dispatch, cancellation, goal-linked tasks, search, reminder deduplication, calendar parsing, daylight saving transitions and session revocation. No account or real model is used. Device rendering, system share and calendar pickers, cellular routing and notification delivery require separate on-device testing.

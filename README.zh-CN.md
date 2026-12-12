@@ -1,5 +1,5 @@
 <p align="center">
-  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v1.2.0</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
+  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v1.3.0</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
 </p>
 
 <p align="center">
@@ -9,11 +9,34 @@
 </picture>
 </p>
 
-**ContextDock 是一款运行在你电脑上的开源个人助理。** 在同一段对话里切换 Codex、Claude 和本机 Ollama，出门后用手机继续。每次发送前，你都能看到接收方、最近几轮对话和选中的记忆。
+**ContextDock 让不同 Agent 接着彼此的工作。** 同一份项目记录可以从终端、编辑器、Python 程序和 MCP 客户端读写。你也可以在电脑上运行个人助理，用手机切换在线 Agent、查看结果、接收任务完成提醒。
 
-写代码时，多个 Agent 还可以通过 [MCP 共享项目记录](#让多个-agent-接手同一个项目)，查到上次改了哪些文件、跑了哪些测试、还有什么没做。
+**在「今天」里，点一个图标，小渡就会飞到那个 Agent 上。** 切换时保留草稿和已选记忆。发送前先看接收方和上下文，确认后才会派发。没有运行模型时，图标可以直接用来设提醒、存偏好和建目标。
 
-**看到黄底上的黑色小鸟，就找到[小渡 Dori](docs/brand/README.md) 了。** 在网页版点「[接着做](docs/showcase/continuity-zh.png)」，就能把目标进度和上次答复整理进草稿。保存偏好时还可保留[原始问答](docs/showcase/source-zh.png)，以后能查到这条建议是怎么来的。
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/showcase/dock-zh.png">
+  <img width="100%" src="docs/showcase/dock-zh.gif" alt="在网页助理里切换执行器，草稿跟随保留。">
+</picture>
+
+<sub>网页实录，示例数据。<a href="docs/showcase/dock-mobile-zh.png">手机画面</a> · <a href="docs/brand/README.md">小渡 Dori</a> · <a href="docs/showcase/continuity-zh.png">接着做</a> · <a href="docs/showcase/source-zh.png">记忆来源</a></sub>
+
+## 让自己的工具接入
+
+在装有 ContextDock 的终端中，进入同一个项目目录。下面两条命令模拟不同工具交接，无需模型账号。
+
+```sh
+contextdock --agent editor context publish "空关键词应返回零条结果" --task "复核搜索" --to qa --request-id search-1
+contextdock --agent qa context snapshot
+```
+
+| 想做的事 | 接入方式 |
+| --- | --- |
+| 让任意语言的程序读写共享记录 | [CLI、JSON Lines、Python 接口](docs/context.zh-CN.md) · [Node.js 双客户端示例](examples/context_client.mjs) |
+| 让编辑器和 Agent 读写项目记录 | [MCP 接入](docs/projects.zh-CN.md) · 其他兼容客户端可用 `contextdock config` |
+| 在对话里切换不同的模型或程序 | [外部执行器](docs/stdio.zh-CN.md) · [离线摘录](examples/stdio_agent.py) · [本机聊天服务](examples/local_chat_agent.py) |
+| 目标应用只有文本输入框 | 用 `contextdock --lang zh brief` 生成交接摘要，核对后粘贴 |
+
+内置 Codex、Claude Code、Ollama。其他工具可按协议接入。外部程序由电脑端显式注册，以本机用户权限运行，只使用自己信任的程序。个人空间默认与项目分开，其他应用的私聊需要主动分享。
 
 ## 下载
 
@@ -97,11 +120,11 @@ contextdock doctor
 
 [个人助理指南](docs/personal.zh-CN.md) · [设计依据与已有项目接入](docs/personal-agent.zh-CN.md) · [更新记录](CHANGELOG.md) · [参与开发](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.2.0
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0-linux-x86_64.tar.gz
-[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0-Starter.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0.zip
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.3.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0-linux-x86_64.tar.gz
+[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0-Starter.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0.zip

@@ -33,6 +33,25 @@ CREATE TABLE IF NOT EXISTS tasks (
 );
 CREATE INDEX IF NOT EXISTS tasks_by_status ON tasks(status, revision);
 """
+# Store the immutable creation event separately from the current assignment.
+# This leaves the tasks table and existing backup format unchanged.
+_TASK_REQUESTS = """
+CREATE TABLE IF NOT EXISTS task_requests (
+    task_id INTEGER PRIMARY KEY REFERENCES tasks(id),
+    creation INTEGER NOT NULL REFERENCES notes(id)
+)
+"""
+# This metadata is local to a working database. Never export lease tokens.
+_CLAIMS = """
+CREATE TABLE IF NOT EXISTS task_claims (
+    task_id INTEGER NOT NULL REFERENCES tasks(id),
+    agent TEXT NOT NULL,
+    revision INTEGER NOT NULL REFERENCES notes(id),
+    repeated INTEGER NOT NULL DEFAULT 0,
+    token TEXT,
+    PRIMARY KEY(task_id,agent)
+)
+"""
 # A small guard against accidentally pasting common secrets. Never log the input.
 _SECRET = re.compile(
     r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----|"
@@ -192,6 +211,12 @@ class Store:
                 "CREATE TABLE IF NOT EXISTS dispatches (task_id INTEGER PRIMARY KEY REFERENCES tasks(id), "
                 "revision INTEGER NOT NULL, device TEXT NOT NULL, expires REAL NOT NULL)"
             )
+
+    @property
+    def workspace_id(self) -> str:
+        """A stable namespace for cursors and reminders, never an authorization key."""
+        identity = os.fsencode(os.path.normcase(str(self.path)))
+        return hashlib.sha256(identity).hexdigest()[:32]
 
     @contextmanager
     def _transaction(self, *, write=False):
@@ -463,7 +488,39 @@ class Store:
                 handoff_id,
             ),
         )
+        if request_id is not None:
+            db.execute(_TASK_REQUESTS)
+            db.execute(
+                "INSERT INTO task_requests(task_id,creation) VALUES (?,?)", (next_id, note["id"])
+            )
         return _task(db.execute("SELECT * FROM tasks WHERE id=?", (next_id,)).fetchone())
+
+    @staticmethod
+    def _original_recipient(db, task):
+        db.execute(_TASK_REQUESTS)
+        origin = db.execute(
+            "SELECT n.to_agent FROM task_requests r JOIN notes n ON n.id=r.creation "
+            "WHERE r.task_id=?",
+            (task["id"],),
+        ).fetchone()
+        if origin:
+            return origin[0]
+        # Before creation IDs were recorded, the immutable opening note still
+        # carried the original recipient. Never guess from a mutable assignment.
+        matches = db.execute(
+            "SELECT id,to_agent FROM notes WHERE agent=? AND kind='progress' AND body=? "
+            "AND id<=? AND files=? LIMIT 2",
+            (
+                task["created_by"],
+                f"Task #{task['id']} opened · {task['title']}",
+                task["revision"],
+                task["files"],
+            ),
+        ).fetchall()
+        if len(matches) != 1:
+            raise ValueError("Cannot verify the original request. Check the existing task.")
+        db.execute("INSERT INTO task_requests VALUES (?,?)", (task["id"], matches[0][0]))
+        return matches[0][1]
 
     def create_task(
         self,
@@ -486,7 +543,8 @@ class Store:
                 ).fetchone()
                 if row:
                     old = _task(row)
-                    if (old["title"], old["files"], old["to_agent"]) != (title, paths, to_agent):
+                    original = self._original_recipient(db, row)
+                    if (old["title"], old["files"], original) != (title, paths, to_agent):
                         raise ValueError("request_id has already been used with different content")
                     return old
             return self._create_task(db, title, paths, to_agent, request_id)
@@ -565,8 +623,16 @@ class Store:
         allow_overlap: bool = False,
         expected_revision: int | None = None,
     ) -> dict:
-        if not 0 < task_id <= 2**63 - 1 or action not in ("claim", "release", "finish"):
+        if (
+            type(task_id) is not int
+            or not 0 < task_id < 2**63
+            or action not in ("claim", "release", "finish")
+        ):
             raise ValueError("Invalid task operation or ID")
+        if expected_revision is not None and (
+            type(expected_revision) is not int or not 0 < expected_revision < 2**63
+        ):
+            raise ValueError("Invalid task revision")
         summary = clean(summary, "summary", 1000) if action == "finish" else None
         with self._transaction(write=True) as db:
             row = db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
@@ -574,10 +640,15 @@ class Store:
                 raise ValueError(f"Task #{task_id} not found")
             if expected_revision is not None and row["revision"] != expected_revision:
                 raise ValueError("Task changed. Refresh and check its latest state.")
-            return self._transition(db, row, action, summary, allow_overlap)
+            return self._transition(
+                db, row, action, summary, allow_overlap, checked=expected_revision is not None
+            )
 
-    def _transition(self, db, row, action, summary=None, allow_overlap=False):
+    def _transition(
+        self, db, row, action, summary=None, allow_overlap=False, *, checked=False, token=None
+    ):
         task_id = row["id"]
+        db.execute(_CLAIMS)
         db.execute("DELETE FROM dispatches WHERE task_id=?", (task_id,))
         paths = json.loads(row["files"])
         if action == "claim":
@@ -596,6 +667,31 @@ class Store:
                 raise ValueError(
                     "Only the current owner of a claimed task can release or finish it"
                 )
+            # Older clients may omit the revision on their first claim. Once
+            # the same name reclaims a task, a delayed request is ambiguous.
+            claim = db.execute(
+                "SELECT revision,repeated,token FROM task_claims WHERE task_id=? AND agent=?",
+                (task_id, self.agent),
+            ).fetchone()
+            if (
+                not checked
+                and claim
+                and (claim["repeated"] or claim["revision"] != row["revision"])
+            ):
+                raise ValueError(
+                    "Reclaimed task. Supply the revision returned when you claimed it."
+                )
+            if (
+                action == "finish"
+                and claim
+                and claim["token"]
+                and claim["revision"] == row["revision"]
+                and not db.execute(
+                    "SELECT 1 FROM worker_leases WHERE agent=? AND token=? AND expires>?",
+                    (self.agent, claim["token"], time.time()),
+                ).fetchone()
+            ):
+                raise ValueError("Worker lease expired")
             status, owner = ("done", self.agent) if action == "finish" else ("open", None)
         body = f"Task #{task_id} {status} · {row['title']}"
         if summary:
@@ -605,7 +701,54 @@ class Store:
             "UPDATE tasks SET status=?,owner=?,updated_at=?,summary=?,revision=? WHERE id=?",
             (status, owner, note["created_at"], summary, note["id"], task_id),
         )
+        if action == "claim":
+            db.execute(
+                "INSERT INTO task_claims(task_id,agent,revision,token) VALUES (?,?,?,?) "
+                "ON CONFLICT(task_id,agent) DO UPDATE SET revision=excluded.revision,"
+                "repeated=1,token=excluded.token",
+                (task_id, self.agent, note["id"], token),
+            )
+        elif action == "release":
+            # Remember even a pre-upgrade claim so the next owner with this
+            # name has to present a fresh revision. Discard any worker token.
+            db.execute(
+                "INSERT INTO task_claims(task_id,agent,revision) VALUES (?,?,?) "
+                "ON CONFLICT(task_id,agent) DO UPDATE SET token=NULL",
+                (task_id, self.agent, row["revision"]),
+            )
+        else:
+            db.execute("DELETE FROM task_claims WHERE task_id=?", (task_id,))
         return _task(db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone())
+
+    def _recover_claims(self, db):
+        """Retire orphaned automatic claims under the lease write lock. Never requeue."""
+        db.execute(_CLAIMS)
+        lost = db.execute(
+            "SELECT c.task_id,c.agent,c.revision,t.files FROM task_claims c "
+            "JOIN tasks t ON t.id=c.task_id "
+            "WHERE c.token IS NOT NULL AND NOT EXISTS (SELECT 1 FROM worker_leases l "
+            "WHERE l.agent=c.agent AND l.token=c.token AND l.expires>?)",
+            (time.time(),),
+        ).fetchall()
+        for task_id, owner, revision, files in lost:
+            db.execute(
+                "UPDATE task_claims SET token=NULL WHERE task_id=? AND agent=?", (task_id, owner)
+            )
+            if not db.execute(
+                "SELECT 1 FROM tasks WHERE id=? AND owner=? AND revision=? AND status='claimed'",
+                (task_id, owner, revision),
+            ).fetchone():
+                continue
+            note = self._add(
+                db,
+                f"Task #{task_id} · {owner} worker interrupted. Check results before retrying.",
+                "blocker",
+                json.loads(files),
+            )
+            db.execute(
+                "UPDATE tasks SET status='open',owner=NULL,updated_at=?,revision=? WHERE id=?",
+                (note["created_at"], note["id"], task_id),
+            )
 
     @staticmethod
     def _pending(db):
@@ -693,10 +836,10 @@ class Store:
                 "note": self._dispatch_note(db, row),
                 "engine": self._engine(db, row["to_agent"]),
             }
-            if info["engine"] == "ollama":
-                from .worker import ollama_details
+            if info["engine"] in ("ollama", "stdio"):
+                from .worker import worker_details
 
-                info.update(ollama_details(db, row["to_agent"]))
+                info.update(worker_details(db, row["to_agent"], info["engine"]))
             return info
 
     def route_task(
@@ -711,10 +854,10 @@ class Store:
                 current_engine = self._engine(db, target)
                 if engine is not None and current_engine != engine:
                     raise ValueError("Worker changed. Preview the task again.")
-                if current_engine == "ollama":
-                    from .worker import ollama_details
+                if current_engine in ("ollama", "stdio"):
+                    from .worker import worker_details
 
-                    if model_id != ollama_details(db, target)["model_id"]:
+                    if model_id != worker_details(db, target, current_engine)["model_id"]:
                         raise ValueError("Worker model changed. Preview the task again.")
                 elif model_id is not None:
                     raise ValueError("Unexpected model ID")
@@ -778,6 +921,6 @@ class Store:
                     ).fetchone()
                     if grant:
                         job["tools_lang"] = grant[0]
-                job["task"] = self._transition(db, row, "claim")
+                job["task"] = self._transition(db, row, "claim", token=token)
                 return job
         return None

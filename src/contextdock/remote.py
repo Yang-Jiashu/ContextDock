@@ -143,6 +143,8 @@ class RemoteServer(AddressHTTPServer):
             for name in (
                 "personal.html",
                 "personal.css",
+                "dock.css",
+                "dock.js",
                 "personal.js",
                 "personal-push.js",
                 "capture.js",
@@ -492,9 +494,14 @@ class RemoteRequest(PhoneRequest):
             return store.route_task(**data)
         if self.path == "/api/dispatch":
             expected = keys | {"engine"}
-            if data.get("engine") == "ollama":
+            if data.get("engine") in ("ollama", "stdio"):
                 expected.add("model_id")
-            if set(data) != expected or data.get("engine") not in ("codex", "claude", "ollama"):
+            if set(data) != expected or data.get("engine") not in (
+                "codex",
+                "claude",
+                "ollama",
+                "stdio",
+            ):
                 raise ValueError("Select the current worker engine")
             return store.route_task(**data, device=device)
         return _write(store, self.path, data)
@@ -609,6 +616,7 @@ def serve_remote(
     devices=2,
     lang=None,
     workers=None,
+    adapters=None,
     personal=False,
     local=False,
     launch=False,
@@ -622,7 +630,7 @@ def serve_remote(
     from .language import language
     from .tailnet import private_https
 
-    if workers and not edit:
+    if (workers or adapters) and not edit:
         raise ValueError("Use --edit to enable remote workers")
 
     if origin is not None and (not origin or port == 0 or https_port != 8443):
@@ -685,7 +693,9 @@ def serve_remote(
                     return
                 from .worker import worker_group
 
-                with worker_group(store, workers or [], ollama_model=ollama_model) as running:
+                with worker_group(
+                    store, workers or [], adapters=adapters, ollama_model=ollama_model
+                ) as running:
                     if on_ready is not None:
                         on_ready(server)
                     elif local:

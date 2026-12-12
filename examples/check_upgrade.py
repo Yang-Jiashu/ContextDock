@@ -1,4 +1,4 @@
-"""Test a ContextDock 0.2.0 through 1.1.1 to 1.2.0 upgrade on Linux x86_64.
+"""Test a ContextDock 0.2.0 through 1.2.0 to 1.3.0 upgrade on Linux x86_64.
 
 Run both builds in a temporary project, replacing the executable at the original path.
 Supply trusted local builds only. The checksum in the old archive checks integrity
@@ -72,7 +72,18 @@ def exercise(root, archive, candidate, check_show):
     old_version = invoke("human", "--version").removeprefix("ContextDock ")
     check(
         old_version
-        in {"0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.6.0", "0.7.0", "1.0.0", "1.1.0", "1.1.1"},
+        in {
+            "0.2.0",
+            "0.3.0",
+            "0.4.0",
+            "0.5.0",
+            "0.6.0",
+            "0.7.0",
+            "1.0.0",
+            "1.1.0",
+            "1.1.1",
+            "1.2.0",
+        },
         "Unexpected old build",
     )
     (source / "AGENTS.md").write_text("# Keep my custom rules\n", encoding="utf-8")
@@ -116,7 +127,7 @@ def exercise(root, archive, candidate, check_show):
     shutil.copyfile(candidate, replacement)
     replacement.chmod(0o700)
     replacement.replace(executable)
-    check(invoke("human", "--version") == "ContextDock 1.2.0", "Expected a v1.2.0 build")
+    check(invoke("human", "--version") == "ContextDock 1.3.0", "Expected a v1.3.0 build")
     restored = invoke("claude", "read")
     check(previous["revision"] == restored["revision"], restored)
     ensure_retained(previous, restored, "notes")
@@ -149,7 +160,7 @@ def exercise(root, archive, candidate, check_show):
         check(detail["task"]["files"] == [] and detail["task"]["handoff_id"] is None, detail)
         ensure_retained({"tasks": [claimed]}, {"tasks": [detail["task"]]}, "tasks")
     print(
-        "v1.2.0 preserved the journal, request IDs, six MCP clients and custom rules.", flush=True
+        "v1.3.0 preserved the journal, request IDs, six MCP clients and custom rules.", flush=True
     )
 
     invoke("codex", "task", "finish", task["id"], "Non-owner", reject=True)
@@ -202,7 +213,7 @@ def exercise(root, archive, candidate, check_show):
     ensure_retained(current, final, "tasks")
     check(final["revision"] == current["revision"] and len(final["notes"]) == count, final)
     print(
-        f"PASS v{old_version} -> v1.2.0. {previous_count} original records, {count} final records, "
+        f"PASS v{old_version} -> v1.3.0. {previous_count} original records, {count} final records, "
         "ownership enforced, old and new bundles deduplicated and round-trip verified."
     )
 
@@ -216,9 +227,9 @@ def main():
         ),
     )
     parser.add_argument(
-        "archive", type=Path, help="Original v0.2.0 through v1.1.1 Linux x86_64 .tar.gz"
+        "archive", type=Path, help="Original v0.2.0 through v1.2.0 Linux x86_64 .tar.gz"
     )
-    parser.add_argument("binary", type=Path, help="New v1.2.0 Linux x86_64 executable")
+    parser.add_argument("binary", type=Path, help="New v1.3.0 Linux x86_64 executable")
     parser.add_argument(
         "--check-show", action="store_true", help="Inspect a migrated task with show task ID"
     )

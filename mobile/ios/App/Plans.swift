@@ -57,7 +57,7 @@ struct Plans: View {
                             if let date = plan.date {
                                 Text(date.formatted(date: .abbreviated, time: .shortened))
                             }
-                            Text(verbatim: [plan.agent, plan.engine, plan.model].compactMap { $0 }.joined(separator: " · "))
+                            Text(verbatim: AgentLabel(engine: plan.engine).display(plan.agent, model: plan.model))
                                 .font(.subheadline).foregroundStyle(Color.dockSecondary)
                             if plan.status == "needs_review" {
                                 Text("本次没有发送。请检查电脑与会话状态，再回到对话重新预览。")

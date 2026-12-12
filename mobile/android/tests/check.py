@@ -64,7 +64,7 @@ def main(tmp):
             tmp,
             *(
                 source / f"{n}.java"
-                for n in ("Client", "Endpoint", "Changes", "EventDraft", "Timing")
+                for n in ("AgentChoice", "Client", "Endpoint", "Changes", "EventDraft", "Timing")
             ),
             APP / "tests/ProtocolTest.java",
         ],
@@ -140,7 +140,7 @@ def main(tmp):
     with (
         ThreadingHTTPServer((HOST, 0), TestProxy) as proxy,
         _lease(worker, "codex"),
-        _lease(reviewer, "claude"),
+        _lease(reviewer, "stdio"),
     ):
         origin = f"https://{host}:{proxy.server_port}"
         proxy.socket = tls.wrap_socket(

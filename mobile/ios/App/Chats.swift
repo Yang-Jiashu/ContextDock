@@ -32,7 +32,7 @@ struct Chats: View {
               state.workers.contains(where: { $0.name == agent }) else { return false }
         if threadID != nil && current == nil { return false }
         if stepID != nil && step == nil { return false }
-        return current?.turns.last?.pending != true
+        return current?.turns.contains(where: \.pending) != true
     }
 
     var body: some View {
@@ -64,7 +64,7 @@ struct Chats: View {
                 } else if threadID != nil {
                     Text("当前会话不在最新列表，换一个会话再试。")
                 } else {
-                    Text("选择在线的执行器，或从已有会话继续。每轮都可以更换模型。")
+                    Text("选择在线的执行器，或从已有会话继续。每轮都可以更换执行器。")
                         .foregroundStyle(Color.dockSecondary)
                 }
                 if state.phone.edit { composer }
@@ -93,7 +93,8 @@ struct Chats: View {
 
     private func selectAgent() {
         if !state.workers.contains(where: { $0.name == agent }) {
-            agent = state.workers.first?.name ?? ""
+            // A worker going offline should never silently retarget an existing draft.
+            agent = text.isEmpty && chosen.isEmpty ? (state.workers.first?.name ?? "") : ""
         }
     }
 
@@ -104,6 +105,9 @@ struct Chats: View {
         Task {
             await dock.perform(syncAfter: false) { service in
                 let review = try await service.review(message, runAt: time)
+                guard state.workers.contains(where: { $0.name == review.preview.agent && $0.engine == review.preview.engine }) else {
+                    throw DockError.conflict
+                }
                 guard validTime, step == message.step, time == plannedTime, text == message.text, agent == message.agent, threadID == message.thread,
                       chosen.sorted() == message.memories else { return }
                 approval = review
@@ -114,12 +118,13 @@ struct Chats: View {
     @ViewBuilder private var composer: some View {
         Section {
             if state.workers.isEmpty {
-                Text("暂时没有在线模型。在电脑启动个人助理时加上 --worker codex 或 --worker claude。")
+                Text("暂时没有在线执行器。在电脑上用 --worker 启动内置执行器，或用 --adapter 连接自己的程序。")
                     .foregroundStyle(Color.dockSecondary)
             } else {
                 Picker("交给", selection: $agent) {
+                    if agent.isEmpty { Text("请选择执行器").tag("") }
                     ForEach(state.workers) { worker in
-                        Text(verbatim: "\(worker.name) · \(worker.engine)").tag(worker.name)
+                        Text(verbatim: AgentLabel(engine: worker.engine).display(worker.name)).tag(worker.name)
                     }
                 }
                 if !state.availableSteps.isEmpty || stepID != nil {
@@ -233,8 +238,12 @@ private struct ReviewSheet: View {
                         Text("到时电脑会重新核对内容。强制退出 App 不会取消预约，重新配对也无法管理原预约。需要取消时请先在“预约”里操作。")
                             .font(.footnote).foregroundStyle(Color.dockSecondary)
                     }
-                    Text(verbatim: "\(item.preview.agent) · \(item.preview.engine)")
-                    if let model = item.preview.model { Text(verbatim: model) }
+                    let label = AgentLabel(engine: item.preview.engine)
+                    Text(verbatim: label.display(item.preview.agent, model: item.preview.model))
+                    if label.external {
+                        Text("将交给电脑上配置的程序。它以电脑用户的权限运行，可能将下方内容发送给外部服务。")
+                            .font(.footnote).foregroundStyle(Color.dockSecondary)
+                    }
                     Text(verbatim: item.preview.title).font(.headline)
                     Text(verbatim: item.preview.body).textSelection(.enabled)
                 }

@@ -7,7 +7,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
-from . import __version__
+from . import __version__, context_cli
 from .setup_clients import CLIENTS
 from .store import KINDS, Store
 
@@ -20,7 +20,8 @@ class _Project(argparse.Action):
 
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(
-        prog="contextdock", description="Shared project memory for MCP agents."
+        prog="contextdock",
+        description="Shared project memory for CLI clients, Python and MCP agents.",
     )
     root.add_argument("--version", action="version", version=f"ContextDock {__version__}")
     root.add_argument(
@@ -38,6 +39,7 @@ def parser() -> argparse.ArgumentParser:
     )
     root.add_argument("--home", type=Path, help="Override the local ContextDock data directory")
     commands = root.add_subparsers(dest="command", required=True)
+    context_cli.register(commands)
     setup = commands.add_parser("init", help="Configure selected MCP clients in this project")
     setup.add_argument("clients", nargs="+", choices=CLIENTS)
     setup.add_argument("--instructions", action="store_true", help="Append agent handoff rules")
@@ -122,10 +124,23 @@ def parser() -> argparse.ArgumentParser:
     remote.add_argument(
         "--port", type=int, help="Loopback backend port (automatic, or 8766 for --origin)"
     )
+    for command in (personal, remote):
+        command.add_argument(
+            "--adapter",
+            action="append",
+            dest="adapters",
+            metavar="NAME=PATH",
+            help="Run a trusted external text adapter by absolute path (repeatable, not sandboxed)",
+        )
     worker = commands.add_parser(
         "worker", help="Wait for explicitly dispatched text tasks on this computer"
     )
-    worker.add_argument("engine", choices=["codex", "claude", "ollama"])
+    worker.add_argument("engine", choices=["codex", "claude", "ollama", "stdio"])
+    worker.add_argument(
+        "--adapter",
+        metavar="PATH",
+        help="For stdio, absolute path to a trusted external text adapter (not sandboxed)",
+    )
     worker.add_argument("--name", help="Unique worker name, defaults to engine")
     worker.add_argument("--interval", type=float, default=4, help="Seconds between checks (1..60)")
     worker.add_argument(
@@ -211,6 +226,11 @@ def parser() -> argparse.ArgumentParser:
     for action in ("claim", "release", "finish"):
         op = ops.add_parser(action)
         op.add_argument("task_id", type=int)
+        op.add_argument(
+            "--revision",
+            type=int,
+            help="Expected task revision. For finish/release use the revision returned by claim.",
+        )
         if action == "claim":
             op.add_argument(
                 "--allow-overlap",
@@ -279,6 +299,7 @@ def run(args) -> dict | None:
             hours=args.hours,
             lang=args.lang,
             workers=args.workers,
+            adapters=args.adapters,
             devices=args.devices if args.devices is not None else (3 if args.remote else 1),
             personal=True,
             local=not args.remote,
@@ -297,6 +318,7 @@ def run(args) -> dict | None:
             hours=args.hours,
             devices=args.devices,
             workers=args.workers,
+            adapters=args.adapters,
             lang=args.lang,
         )
         return None
@@ -315,7 +337,12 @@ def run(args) -> dict | None:
             flush=True,
         )
         run_worker(
-            worker, args.engine, interval=args.interval, timeout=args.timeout, once=args.once
+            worker,
+            args.engine,
+            adapter=args.adapter,
+            interval=args.interval,
+            timeout=args.timeout,
+            once=args.once,
         )
         return None
     if args.command == "phone":
@@ -415,6 +442,7 @@ def run(args) -> dict | None:
             args.operation,
             getattr(args, "summary", None),
             allow_overlap=getattr(args, "allow_overlap", False),
+            expected_revision=args.revision,
         )
     return None
 
@@ -422,6 +450,8 @@ def run(args) -> dict | None:
 def main(argv=None) -> int:
     args = parser().parse_args(argv)
     try:
+        if args.command == "context":
+            return context_cli.run(args)
         result = run(args)
         if result is not None:
             print(json.dumps(result, ensure_ascii=False, indent=2))

@@ -58,7 +58,7 @@ def run(root):
             sender=SimpleNamespace(public_key="fixture"),
         ) as server,
         _lease(reviewer, "codex") as (_, token),
-        _lease(writer, "claude") as (_, second_token),
+        _lease(writer, "stdio") as (_, second_token),
         subprocess.Popen(
             [sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
         ) as swift,

@@ -32,7 +32,7 @@ struct ContextDockApp: App {
             .task(id: phase) {
                 guard phase == .active else { return }
                 while !Task.isCancelled {
-                    await dock.refresh()
+                    await dock.refresh(automatic: true)
                     do { try await Task.sleep(nanoseconds: 5_000_000_000) }
                     catch { return }
                 }
@@ -51,6 +51,14 @@ final class Companion: ObservableObject {
     @Published private(set) var reminders = Set<Int>()
     @Published var permissionDenied = false
     private let alerts = DeviceAlerts()
+    // Quiet polls keep controls tappable. An action that starts during a poll waits for
+    // its response first, so an older snapshot cannot overwrite the action's result.
+    private var polling: Task<Void, Never>?
+
+    private func ready(_ service: DockClient) async -> Bool {
+        await polling?.value
+        return client === service && !Task.isCancelled
+    }
 
     func clearReminders() {
         alerts.clear()
@@ -58,9 +66,11 @@ final class Companion: ObservableObject {
     }
 
     func toggleReminder(_ item: ToDo) async {
-        guard let client, let state, !busy else { return }
+        guard let client, !busy else { return }
         busy = true
         defer { busy = false }
+        guard await ready(client), let state,
+              state.todos.contains(where: { $0.id == item.id && !$0.done && $0.dueAt == item.dueAt }) else { return }
         warning = nil
         if reminders.remove(item.id) != nil {
             alerts.cancel(item, origin: client.origin, state: state)
@@ -123,19 +133,31 @@ final class Companion: ObservableObject {
         } catch DockError.expired {
             failure(DockError.expired)
         } catch {
-            offline = true
+            if !Task.isCancelled { offline = true }
         }
     }
 
-    func refresh() async {
+    func refresh(automatic: Bool = false) async {
         guard let service = client, !busy else { return }
+        if let polling { await polling.value; return }
         if let state, let expiration = dockDate(state.phone.expiresAt), expiration <= .now {
             failure(DockError.expired)
             return
         }
-        busy = true
-        defer { busy = false }
-        await sync(service)
+        if automatic && state != nil {
+            let task = Task { await sync(service) }
+            polling = task
+            await withTaskCancellationHandler {
+                await task.value
+            } onCancel: {
+                task.cancel()
+            }
+            polling = nil
+        } else {
+            busy = true
+            defer { busy = false }
+            await sync(service)
+        }
     }
 
     func perform(syncAfter: Bool = true, _ action: (DockClient) async throws -> Void) async {
@@ -143,6 +165,7 @@ final class Companion: ObservableObject {
         busy = true
         warning = nil
         defer { busy = false }
+        guard await ready(service) else { return }
         do {
             try await action(service)
             if syncAfter { await sync(service) }
@@ -153,6 +176,8 @@ final class Companion: ObservableObject {
         guard let service = client, !busy else { return }
         busy = true
         warning = nil
+        defer { busy = false }
+        guard await ready(service) else { return }
         do {
             try await service.disconnect()
         } catch {
@@ -163,7 +188,6 @@ final class Companion: ObservableObject {
         client = nil
         state = nil
         offline = false
-        busy = false
     }
 }
 
@@ -367,6 +391,7 @@ private struct Workspace: View {
                         .tabItem { Label("连接", systemImage: "network") }
                         .tag(Area.access)
                 }
+                .sensoryFeedback(.selection, trigger: area)
             } else {
                 NavigationStack {
                     ZStack {
@@ -406,9 +431,9 @@ private struct Access: View {
                 }
                 .dockRows()
                 Section("在线执行器") {
-                    if state.workers.isEmpty { Text("尚未连接模型").foregroundStyle(Color.dockSecondary) }
+                    if state.workers.isEmpty { Text("尚未连接执行器").foregroundStyle(Color.dockSecondary) }
                     ForEach(state.workers) { worker in
-                        LabeledContent(worker.name, value: worker.engine)
+                        LabeledContent(worker.name, value: AgentLabel(engine: worker.engine).title)
                     }
                 }
                 .dockRows()

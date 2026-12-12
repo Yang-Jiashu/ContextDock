@@ -36,11 +36,12 @@ class Recorder:
     def __init__(self):
         self.public_key = PushSender("https://example.invalid").public_key
         self.messages = Queue()
+        self.outcome = "sent"
 
     def send(self, subscription, payload, *, ttl=300):
         assert subscription["endpoint"] == "https://fcm.googleapis.com/fcm/send/synthetic"
         self.messages.put(payload)
-        return "sent"
+        return self.outcome
 
 
 # Install the two browser API stubs before any page script can request permission.
@@ -119,6 +120,58 @@ def manage(page: Page, desktop: Store, reviewer: Store, lease: str):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+def check_reduced_motion(page: Page) -> None:
+    page.emulate_media(reduced_motion="reduce")
+    page.locator("#tasks-tab").tap()
+    expect(page.locator("#task-panel")).to_be_visible()
+    expect(page.locator("#note-panel")).to_be_hidden()
+    assert page.evaluate("""() => {
+        const rail=document.querySelector(".mobile");
+        return getComputedStyle(rail,"::before").transitionDuration === "0s" &&
+            !document.querySelector("#task-panel").getAnimations().length;
+    }""")
+    page.locator("#notes-tab").tap()
+    expect(page.locator("#note-panel")).to_be_visible()
+    page.emulate_media(reduced_motion="no-preference")
+
+
+def check_push_recovery(page: Page, sender: Recorder) -> None:
+    """Test a lost endpoint immediately after subscribing, before the next poll."""
+    toggle = page.locator("#push-toggle")
+    test = page.locator("#push-test")
+    expect(toggle).to_have_attribute("aria-pressed", "false")
+    page.locator("#refresh").tap()
+    expect(page.locator("#refresh")).to_be_enabled()
+    toggle.tap()
+    expect(test).to_be_visible()
+    page.evaluate(
+        "async () => {window.oldPush=await (await navigator.serviceWorker.ready)"
+        ".pushManager.getSubscription();}"
+    )
+    sender.outcome = "gone"
+    with page.expect_response("**/api/push/test") as response:
+        test.tap()
+    assert response.value.status == 502
+    expect(toggle).to_have_attribute("aria-pressed", "false")
+    expect(test).to_be_hidden()
+    expect(page.locator("#push-status")).to_contain_text("Enable them again")
+    # Retire the expired endpoint only on the user's next explicit enable.
+    toggle.tap()
+    expect(test).to_be_visible()
+    assert page.evaluate(
+        "async () => window.oldPush !== await (await navigator.serviceWorker.ready)"
+        ".pushManager.getSubscription()"
+    )
+    sender.outcome = "retry"
+    with page.expect_response("**/api/board"):
+        test.tap()
+    expect(page.locator("#push-status")).to_contain_text("Could not send the test")
+    expect(toggle).to_have_attribute("aria-pressed", "true")
+    sender.outcome = "sent"
+    test.tap()
+    expect(page.locator("#push-status")).to_contain_text("Test sent")
+
+
 def verify(browser: Browser, url: str, codes, desktop: Store, reviewer: Store, sender: Recorder):
     errors = []
 
@@ -152,6 +205,7 @@ def verify(browser: Browser, url: str, codes, desktop: Store, reviewer: Store, s
         expect(alternate.locator("#pair-error")).to_be_visible()
         expect(alternate.locator("body")).not_to_contain_text(NOTE)
         pair(alternate, url, codes[1])
+        check_reduced_motion(alternate)
         manage(alternate, desktop, reviewer, lease)
         expect(primary.locator("#push-toggle")).to_be_enabled()
         assert primary.evaluate(
@@ -206,6 +260,7 @@ def verify(browser: Browser, url: str, codes, desktop: Store, reviewer: Store, s
         alternate.reload()
         expect(alternate.locator("#notes")).to_contain_text("Sensitive finish details")
         expect(alternate.locator("#push-test")).to_be_hidden()
+        check_push_recovery(alternate, sender)
         assert not errors, errors
 
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0
+
+- Exchange shared project context through the [versioned CLI, Python and JSON Lines interface](docs/context.md). Discover capabilities, page through incremental updates, switch to read-only mode, and claim and finish tasks at a known revision. Existing MCP clients use the same journal.
+- Register [trusted local adapters](docs/stdio.md) to answer reviewed requests in personal chat or project tasks. Try an offline outline or a local Chat Completions service. External programs run with the computer user's permissions.
+- Switch agents from a touch and keyboard accessible dock. Dori follows the active selection. The graph keeps focus links in dense views, supports smoother touch gestures and avoids expanding suggestions through a reused preference. Motion follows system preferences.
+- Reject stale previews after changing destinations or memories. Recover interrupted worker claims without resending them. Preserve creation retries after reassignment, reject stale same-name completion and check the scheduling deadline again after waiting for a write lock.
+- Recover from a first-load failure after pairing. Reconcile expired web push subscriptions. Keep Android drafts on preview failure and distinguish iOS reminders by workspace, even for identically named projects.
+
 ## 1.2.0
 
 - Explore goals, to-dos, chats, individual replies and saved memories in the [context graph](docs/graph.md) on desktop and mobile web. Search earlier records, refocus, inspect directed links and find a shortest path in the loaded neighborhood.

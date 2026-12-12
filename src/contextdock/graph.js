@@ -20,7 +20,7 @@ const DockGraph=(()=>{
       scene=graphScene(select);
       new ResizeObserver(()=>{
         const s=session;
-        if(!s?.id||s.review||!$("map-viewport").clientWidth||capacity()===s.capacity)return;
+        if(!s?.id||s.pending||s.review||!$("map-viewport").clientWidth||capacity()===s.capacity)return;
         s.ids=windowIds(s.id,[...s.path].reverse());draw();
       }).observe($("map-viewport"));
     }
@@ -40,7 +40,7 @@ const DockGraph=(()=>{
     $("context-map").oncancel=e=>{e.preventDefault();close();};
     $("map-form").onsubmit=e=>{e.preventDefault();load($("map-query").value.trim());};
     $("map-reset").onclick=()=>load("");
-    $("map-center").onclick=()=>load("",session.id);
+    $("map-center").onclick=()=>load("",session.id,true);
     $("map-list").onclick=()=>list(!session.list);
     $("map-path").onclick=()=>{
       const s=session;
@@ -74,6 +74,8 @@ const DockGraph=(()=>{
   function close(){
     const dialog=$("context-map");
     session=null;scene?.clear();
+    $("map-body").removeAttribute("aria-busy");
+    $("map-results").hidden=true;
     if(dialog.open)dialog.close();
     if(dialog.contains($("toast")))document.body.append($("toast"));
     $("map-query").value=$("map-preview").value="";
@@ -86,19 +88,17 @@ const DockGraph=(()=>{
     for(const id of ["search","list","reset","append","back","preview"])$("map-"+id).disabled=value;
     if(!value)budget();
   }
-  async function load(query,focus=""){
+  async function load(query,focus="",center=false){
     const s=session;
     if(!s||s.pending)return;
     loading(s,true);message("");
     $("map-query").value=query;
-    scene.clear();
-    $("map-count").textContent="";
-    for(const id of ["detail","links","results","trail"])$("map-"+id).replaceChildren();
-    $("map-actions").hidden=$("map-results").hidden=$("map-controls").hidden=true;
-    $("map-empty").textContent=tr("读取记录中…","Loading records…");
-    s.id=s.start="";s.path=[];s.query=query;
-    s.data={nodes:[],edges:[],matches:[]};s.nodes=new Map();
-    selection();
+    // Keep the current neighborhood visible but inert while fetching its
+    // replacement. Never leave it on screen after an error or disconnect.
+    scene.pause();
+    $("map-body").setAttribute("aria-busy","true");
+    if(!s.id)$("map-actions").hidden=$("map-controls").hidden=true;
+    $(s.id?"map-count":"map-empty").textContent=tr("读取记录中…","Loading records…");
     try{
       const data=await mutate("graph",{query,focus});
       if(session!==s)return;
@@ -108,11 +108,19 @@ const DockGraph=(()=>{
         tr("先创建目标、保存记忆或发起对话。","Create a goal, save a memory or start a chat.");
     }catch(e){
       if(session!==s)return;
+      s.id="";s.data={nodes:[],edges:[],matches:[]};s.nodes=new Map();
       $("map-empty").textContent=tr("请重试或返回最近记录。","Try again or return to recent records.");
       message(errorText(e));
     }finally{
       if(session===s){
+        $("map-body").removeAttribute("aria-busy");
+        s.start="";s.path=[];s.query=query;
+        if(!s.id){
+          scene.clear();
+          for(const id of ["detail","links","count"])$("map-"+id).replaceChildren();
+        }
         loading(s,false);list(false);render();
+        if(center&&s.id)scene.center(s.id);
         $("map-list").disabled=!s.id;
       }
     }
@@ -139,14 +147,18 @@ const DockGraph=(()=>{
   function select(id){
     const s=session;
     if(!s||s.pending||s.review||!s.nodes.has(id))return;
-    s.id=id;message("");
+    message("");
+    if(s.id===id&&!s.list)return;
+    s.id=id;
     if(s.start)s.path=GraphPack.path(s.data,s.start,id);
     if(!s.ids.includes(id)||s.path.some(v=>!s.ids.includes(v)))s.ids=windowIds(id,[...s.path].reverse());
-    list(false);render();
+    if(s.list)list(false);
+    render();
   }
   function list(visible){
     const s=session;
     s.list=visible;
+    if(visible)scene.pause();
     $("map-list").setAttribute("aria-pressed",String(visible));
     const name=visible?tr("图谱","Graph"):tr("列表","List");
     $("map-list").replaceChildren(icon(visible?"graph":"list"),el("span","",name));
@@ -254,6 +266,7 @@ const DockGraph=(()=>{
     $("map-review").disabled=!count;
   }
   function editor(visible){
+    if(visible)scene.pause();
     $("map-editor").hidden=!visible;
     $("map-tools").hidden=$("map-body").hidden=visible;
     if(!visible)$("map-preview").value="";

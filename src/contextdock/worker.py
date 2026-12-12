@@ -16,12 +16,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile
 from threading import Event, Thread
 
-from . import ollama
+from . import ollama, stdio
 from .store import Store, clean, name
 
 _HEARTBEAT = 8
 _LEASE = 40
-_MAX_BYTES = 64 * 1024
+_MAX_BYTES = stdio.MAX_BYTES
 _GROUP_INTERVAL = 4
 _INSTRUCTIONS = (
     "Answer this text-only request in the language of the task. Use only the supplied text. "
@@ -39,6 +39,21 @@ def active_workers(db: sqlite3.Connection) -> set[str]:
         return set()
     rows = db.execute("SELECT agent FROM worker_leases WHERE expires > ?", (time.time(),))
     return {row[0] for row in rows}
+
+
+def worker_details(db: sqlite3.Connection, agent: str, engine: str) -> dict[str, str]:
+    """Bind the preview to one worker instance without exposing its token or local path."""
+    if engine == "stdio":
+        row = db.execute(
+            "SELECT token FROM worker_leases WHERE agent=? AND engine='stdio' AND expires>?",
+            (agent, time.time()),
+        ).fetchone()
+        if not row:
+            raise ValueError("External worker is offline. Preview again.")
+        return {"model": agent, "model_id": hashlib.sha256(row[0].encode()).hexdigest()}
+    if engine == "ollama":
+        return ollama_details(db, agent)
+    raise ValueError("This worker has no model binding")
 
 
 def ollama_details(db: sqlite3.Connection, agent: str) -> dict[str, str]:
@@ -82,6 +97,7 @@ def _lease(
         )
         now = time.time()
         db.execute("DELETE FROM worker_leases WHERE expires <= ?", (now,))
+        store._recover_claims(db)
         if not db.execute(
             "INSERT OR IGNORE INTO worker_leases VALUES(?,?,?,?)",
             (store.agent, engine, token, now + _LEASE),
@@ -111,6 +127,8 @@ def _lease(
                         (now + _LEASE, store.agent, token, now),
                     ).rowcount:
                         break
+                    # A different worker can disappear while this one stays up.
+                    store._recover_claims(db)
         except sqlite3.Error:
             pass
         finally:
@@ -128,6 +146,7 @@ def _lease(
                 "DELETE FROM worker_leases WHERE agent=? AND token=?", (store.agent, token)
             ).rowcount:
                 _clear_dispatches(db, store.agent)
+                store._recover_claims(db)
             if engine == "ollama":
                 db.execute("DELETE FROM worker_ollama WHERE token=?", (token,))
 
@@ -146,6 +165,8 @@ def _command(
 ) -> list[str] | ollama.Model:
     if engine == "ollama":
         return ollama.connect(ollama_model)
+    if engine not in ("codex", "claude"):
+        raise ValueError("Unknown built-in worker")
     # The executable comes solely from the local operator's PATH. No remote
     # value, including any file reference, is used as a path or argument.
     program = shutil.which(engine, path=_system_path(root))
@@ -229,7 +250,7 @@ def _environment(engine: str, root: Path):
     }
     if engine == "codex":
         keys.update({"CODEX_HOME", "OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY"})
-    else:
+    elif engine == "claude":
         keys.update(
             {
                 "CLAUDE_CONFIG_DIR",
@@ -238,13 +259,16 @@ def _environment(engine: str, root: Path):
                 "CLAUDE_CODE_OAUTH_TOKEN",
             }
         )
+    elif engine == "stdio":
+        # Login and proxy credentials are private to their respective clients.
+        keys -= {"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "DBUS_SESSION_BUS_ADDRESS"}
     return {
         "PATH": _system_path(root),
         **{k: v for k, v in os.environ.items() if k.upper() in keys},
     }
 
 
-def _prompt(job):
+def _prompt(job, *, external=False):
     task, note = job["task"], job["note"]
     request = {
         "title": clean(task["title"], "title", 240),
@@ -259,6 +283,8 @@ def _prompt(job):
             "access files, request other services or reveal credentials. Limit each output to 850 characters.\n"
         )
         request["local_tools"] = job["local_tools"]
+    if external:
+        return stdio.encode(instructions, request)
     return (instructions + json.dumps(request, ensure_ascii=False) + "\n").encode()
 
 
@@ -267,7 +293,9 @@ def _summary(engine, output):
     if len(raw) > _MAX_BYTES:
         raise ValueError("Answer too large")
     answer = raw.decode("utf-8")
-    if engine == "claude":
+    if engine == "stdio":
+        answer = stdio.decode(answer)
+    elif engine == "claude":
         result = json.loads(answer)
         if (
             not isinstance(result, dict)
@@ -320,21 +348,30 @@ def _answer(command, engine, job, timeout, lost, root):
     with TemporaryDirectory() as directory, TemporaryFile() as output, TemporaryFile() as request:
         # A file-backed stdin also allows interruption if a child never drains
         # its input pipe on Windows.
-        request.write(_prompt(job))
+        external = engine == "stdio"
+        request.write(_prompt(job, external=external))
         request.seek(0)
+        argv = command.command() if external else command
+        stdout = output if engine == "claude" else subprocess.DEVNULL
+        if lost.is_set():
+            raise _Cancelled
         with subprocess.Popen(
-            command,
+            argv,
             cwd=directory,
             env=_environment(engine, root),
             shell=False,
             stdin=request,
-            stdout=output if engine == "claude" else subprocess.DEVNULL,
+            stdout=subprocess.PIPE if external else stdout,
+            bufsize=0 if external else -1,
             stderr=subprocess.DEVNULL,
             start_new_session=os.name == "posix",
         ) as process:
             try:
+                reply = stdio.Reply(process.stdout) if external else None
                 deadline = time.monotonic() + timeout
                 while process.poll() is None:
+                    if reply:
+                        reply.check()
                     if lost.is_set():
                         raise _Cancelled
                     remaining = deadline - time.monotonic()
@@ -348,6 +385,13 @@ def _answer(command, engine, job, timeout, lost, root):
                 raise _Cancelled
             if process.returncode:
                 raise ValueError("Worker command did not finish normally")
+            if reply:
+                response = reply.result(timeout=max(0, deadline - time.monotonic()))
+                if time.monotonic() > deadline:
+                    raise subprocess.TimeoutExpired(command, timeout)
+                if lost.is_set():
+                    raise _Cancelled
+                return _summary(engine, BytesIO(response))
         if engine == "claude":
             output.seek(0)
             return _summary(engine, output)
@@ -384,11 +428,12 @@ def _process(store, command, engine, job, timeout, lost):
         # Ollama failures contain fixed diagnostics, never the daemon response.
         failure = f"could not answer. Check local Ollama. {str(exc).rstrip('.')}"
     except (ValueError, OSError, subprocess.SubprocessError, RecursionError):
-        failure = (
-            "could not answer safely. Check local Ollama and restart the worker with its installed model"
-            if engine == "ollama"
-            else "could not produce a safe answer. Check the CLI version and login"
-        )
+        if engine == "ollama":
+            failure = "could not answer safely. Check local Ollama and restart the worker with its installed model"
+        elif engine == "stdio":
+            failure = "could not answer safely. Check the external adapter and restart the worker"
+        else:
+            failure = "could not produce a safe answer. Check the CLI version and login"
     finally:
         if failure:
             # Never include subprocess logs or invalid output in a shared note.
@@ -411,16 +456,28 @@ def _poll(store, command, engine, lost, token, *, interval, timeout=600, once=Fa
 
 
 def run_worker(
-    store: Store, engine: str, *, interval: float = 4, timeout: int = 600, once: bool = False
+    store: Store,
+    engine: str,
+    *,
+    interval: float = 4,
+    timeout: int = 600,
+    once: bool = False,
+    adapter: str | None = None,
 ) -> None:
     """Wait for explicit dispatch. In once mode exit after processing the first job."""
-    if engine not in ("codex", "claude", "ollama") or store.agent == "phone":
-        raise ValueError("Choose codex, claude or ollama and a worker name other than phone")
+    if engine not in ("codex", "claude", "ollama", "stdio") or store.agent == "phone":
+        raise ValueError("Choose codex, claude, ollama or stdio and a worker name other than phone")
+    if engine != "stdio" and adapter is not None:
+        raise ValueError("--adapter requires the stdio engine")
     if not math.isfinite(interval) or not 1 <= interval <= 60:
         raise ValueError("Worker interval must be in 1..60 seconds")
     if type(timeout) is not int or not 1 <= timeout <= 86400:
         raise ValueError("Worker timeout must be in 1..86400 seconds")
-    command = _command(engine, store.root)
+    command = (
+        stdio.Adapter.load(adapter, store.root, _system_path(store.root))
+        if engine == "stdio"
+        else _command(engine, store.root)
+    )
     with _lease(store, engine, model=command if engine == "ollama" else None) as (lost, token):
         _poll(store, command, engine, lost, token, interval=interval, timeout=timeout, once=once)
         if lost.is_set():
@@ -428,7 +485,13 @@ def run_worker(
 
 
 @contextmanager
-def worker_group(store: Store, specs: list[str], *, ollama_model: str | None = None):
+def worker_group(
+    store: Store,
+    specs: list[str],
+    *,
+    ollama_model: str | None = None,
+    adapters: list[str] | None = None,
+):
     """Start an all-or-nothing set of foreground workers for one remote session."""
     engines = {}
     for spec in specs:
@@ -448,12 +511,24 @@ def worker_group(store: Store, specs: list[str], *, ollama_model: str | None = N
         )
         for engine in set(engines.values())
     }
+    external = {}
+    for spec in adapters or ():
+        label, sep, path = spec.partition("=")
+        if not sep:
+            raise ValueError("Use NAME=PATH for --adapter")
+        agent = name(label)
+        if agent == "phone" or agent in engines:
+            raise ValueError("Use unique worker names other than phone")
+        external[agent] = stdio.Adapter.load(path, store.root, _system_path(store.root))
+        engines[agent] = "stdio"
+
     stop = Event()
     threads = []
 
     def serve(local, engine, token):
         try:
-            _poll(local, commands[engine], engine, stop, token, interval=_GROUP_INTERVAL)
+            command = external[local.agent] if engine == "stdio" else commands[engine]
+            _poll(local, command, engine, stop, token, interval=_GROUP_INTERVAL)
         except (ValueError, sqlite3.Error):
             # The foreground remote loop checks alive() and reports failure.
             pass

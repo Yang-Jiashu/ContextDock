@@ -1,6 +1,10 @@
 package io.github.yangjiashu.contextdock;
 
 import android.Manifest;
+import android.animation.ObjectAnimator;
+import android.animation.PropertyValuesHolder;
+import android.animation.StateListAnimator;
+import android.animation.ValueAnimator;
 import android.app.*;
 import android.content.Intent;
 import android.net.Uri;
@@ -16,6 +20,8 @@ import android.os.*;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.view.*;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.*;
 import java.io.InputStream;
 import java.time.*;
@@ -39,7 +45,9 @@ public final class MainActivity extends Activity {
     private TextView status;
     private JSONObject snapshot;
     private long thread;
-    private int page;
+    private int page, shownPage = -1;
+    private long shownThread;
+    private LocalDate shownDate;
     private boolean busy;
     private AlertDialog popup;
     private final String[] pages = {"待办", "对话", "预约", "记忆", "目标"};
@@ -49,7 +57,10 @@ public final class MainActivity extends Activity {
     private static final int PICK_EVENT = 82;
     private final Runnable poll = new Runnable() {
         public void run() {
-            if (active != null && !busy && (popup == null || !popup.isShowing())) refresh();
+            if (active != null && !busy && (popup == null || !popup.isShowing())) {
+                if (snapshot == null) refresh();
+                else backgroundRead();
+            }
             ui.postDelayed(this, 15000);
         }
     };
@@ -95,6 +106,41 @@ public final class MainActivity extends Activity {
         l.addView(v);
         return v;
     }
+    private void pressFeedback(View view) {
+        view.setStateListAnimator(null);
+        if (!ValueAnimator.areAnimatorsEnabled()) return;
+        StateListAnimator states = new StateListAnimator();
+        for (boolean pressed : new boolean[]{true,false}) {
+            float scale = pressed ? 0.965f : 1f;
+            ObjectAnimator motion = ObjectAnimator.ofPropertyValuesHolder(view,
+                PropertyValuesHolder.ofFloat(View.SCALE_X,scale),
+                PropertyValuesHolder.ofFloat(View.SCALE_Y,scale));
+            motion.setDuration(pressed ? 75 : 210);
+            motion.setInterpolator(pressed ? new DecelerateInterpolator() : new OvershootInterpolator(0.9f));
+            states.addState(pressed ? new int[]{android.R.attr.state_pressed} : new int[]{}, motion);
+        }
+        view.setStateListAnimator(states);
+    }
+
+    // Only user navigation animates. A sync with no changes leaves focus and scrolling intact.
+    private void enterPage(boolean changed) {
+        if (!changed) return;
+        panel.animate().cancel();
+        panel.setTranslationY(0);
+        panel.setAlpha(1);
+        if (!ValueAnimator.areAnimatorsEnabled()) return;
+        panel.setTranslationY(dp(8));
+        panel.setAlpha(0.84f);
+        panel.animate().translationY(0).alpha(1).setDuration(210)
+            .setInterpolator(new DecelerateInterpolator(1.75f)).start();
+        if (tabs.getChildCount() > page) {
+            View selected=tabs.getChildAt(page);
+            selected.setTranslationY(dp(4));
+            selected.animate().translationY(0).setDuration(260)
+                .setInterpolator(new OvershootInterpolator(1.6f)).start();
+        }
+    }
+
     private Button btn(String value, int color, Runnable action) {
         Button b = new Button(this);
         b.setAllCaps(false);
@@ -108,7 +154,7 @@ public final class MainActivity extends Activity {
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(color == ink ? 0x33ffffff : 0x18141519),
             color == fog ? outlined(Color.WHITE,10,line) : fill(color,10),null));
         b.setPadding(dp(8),dp(8),dp(8),dp(8));
-        b.setStateListAnimator(null);
+        pressFeedback(b);
         b.setOnClickListener(v -> { if (!busy) action.run(); });
         return b;
     }
@@ -118,6 +164,7 @@ public final class MainActivity extends Activity {
         button.setTooltipText(label);
         button.setImageResource(icon);
         button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),fill(ink,12),null));
+        pressFeedback(button);
         button.setOnClickListener(v -> { if (!busy) action.run(); });
         tools.addView(button, dp(48), dp(48));
     }
@@ -276,6 +323,7 @@ public final class MainActivity extends Activity {
         active = null;
         snapshot = null;
         page = 0;
+        shownPage = -1;
         thread = 0;
         tools.removeAllViews();
         panel.removeAllViews();
@@ -325,6 +373,10 @@ public final class MainActivity extends Activity {
     interface Result { void accept(JSONObject value) throws Exception; }
 
     private void run(Work job, Result result) {
+        run(job,result,() -> {});
+    }
+
+    private void run(Work job, Result result, Runnable settled) {
         if (busy) return;
         busy = true;
         status.setText("正在连接电脑…");
@@ -334,12 +386,31 @@ public final class MainActivity extends Activity {
                 ui.post(() -> {
                     busy = false;
                     if (isDestroyed() || isFinishing()) return;
+                    settled.run();
                     try { result.accept(value); }
                     catch (Exception e) { failed(e); }
                 });
             } catch (Exception e) {
-                ui.post(() -> {busy = false; if (!isDestroyed() && !isFinishing()) failed(e);});
+                ui.post(() -> {
+                    busy = false;
+                    if (isDestroyed() || isFinishing()) return;
+                    settled.run();
+                    failed(e);
+                });
             }
+        });
+    }
+
+    // An offline desktop must not erase the draft or generate a second request ID on retry.
+    private void awaiting(AlertDialog dialog, String progress, Work job, Result result) {
+        if (busy) return;
+        Button submit=dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        CharSequence label=submit.getText();
+        submit.setEnabled(false);
+        submit.setText(progress);
+        run(job,result,() -> {
+            submit.setText(label);
+            submit.setEnabled(true);
         });
     }
 
@@ -360,7 +431,37 @@ public final class MainActivity extends Activity {
         Client client = active;
         if (client == null || busy) return;
         run(client::get, data -> {
-            if (client != active) return;
+            if (client == active) applySnapshot(data);
+        });
+    }
+
+    // Background reads share the serial transport but never block navigation or dismiss a draft.
+    private void backgroundRead() {
+        Client client = active;
+        io.submit(() -> {
+            try {
+                JSONObject data=client.get();
+                ui.post(() -> {
+                    if (!canRefresh(client)) return;
+                    try { applySnapshot(data); }
+                    catch (Exception e) { failed(e); }
+                });
+            } catch (Exception e) {
+                ui.post(() -> { if (canRefresh(client)) failed(e); });
+            }
+        });
+    }
+
+    private boolean canRefresh(Client client) {
+        return active==client && !isDestroyed() && !isFinishing() && !busy
+            && (popup==null || !popup.isShowing());
+    }
+
+    private void applySnapshot(JSONObject data) throws Exception {
+        // Client.get() reuses the exact object on a 304 response.
+        if (snapshot==data && page==shownPage && thread==shownThread && LocalDate.now().equals(shownDate)) {
+            showStatus();
+        } else {
             data.getJSONArray("threads");
             data.getJSONArray("todos");
             data.getJSONArray("memories");
@@ -369,15 +470,23 @@ public final class MainActivity extends Activity {
             Instant.parse(data.getJSONObject("phone").getString("expires_at"));
             snapshot = data;
             draw();
-            reviewIncoming();
-        });
+        }
+        reviewIncoming();
+    }
+
+    private void showStatus() {
+        status.setText((snapshot.optBoolean("isolated") ? "个人空间" : snapshot.optString("project"))
+            + "  ·  " + snapshot.optJSONArray("workers").length() + " 个执行器在线  ·  "
+            + (AlertService.running ? "已开启提醒" : "同步正常"));
     }
 
     private void draw() {
         if (snapshot == null || active == null) return;
-        status.setText((snapshot.optBoolean("isolated") ? "个人空间" : snapshot.optString("project"))
-            + "  ·  " + snapshot.optJSONArray("workers").length() + " 个执行器在线  ·  "
-            + (AlertService.running ? "已开启提醒" : "同步正常"));
+        showStatus();
+        boolean changed=shownPage!=page || shownThread!=thread;
+        shownPage=page;
+        shownThread=thread;
+        shownDate=LocalDate.now();
         tabs.removeAllViews();
         for (int i = 0; i < pages.length; i++) {
             if (i==4 && snapshot.optJSONArray("goals")==null) continue;
@@ -402,6 +511,7 @@ public final class MainActivity extends Activity {
             else if (page == 2) plans();
             else if (page == 4) goals();
             else memories();
+            enterPage(changed);
         } catch (Exception error) { failed(error); }
     }
 
@@ -778,8 +888,8 @@ public final class MainActivity extends Activity {
             String state=plan.getString("status");
             String title=plan.getString("title");
             String time=localTime(Instant.parse(plan.getString("run_at")));
-            String agent=plan.getString("agent")+" · "+plan.getString("engine");
-            if (!plan.isNull("model")) agent+=" · "+plan.getString("model");
+            String agent=AgentChoice.label(plan.getString("agent"),plan.getString("engine"),
+                plan.isNull("model")?null:plan.getString("model"));
             LinearLayout row=card(panel);
             String label;
             switch (state) {
@@ -823,7 +933,7 @@ public final class MainActivity extends Activity {
         text(panel,thread==0?"最近对话":"对话详情",24,ink);
         if (thread!=0) panel.addView(btn("← 返回列表",fog,() -> {thread=0;draw();}));
         if (workers.length()==0) {
-            text(panel,"电脑上还没有在线的执行器。启动个人助理时可加 --worker codex、--worker claude 或 --worker ollama。",15,muted);
+            text(panel,"暂时没有在线执行器。在电脑上用 --worker 启动内置执行器，或用 --adapter 连接自己的程序。",15,muted);
         }
         JSONObject current=null;
         for (int i=0;i<all.length();i++) {
@@ -834,7 +944,11 @@ public final class MainActivity extends Activity {
         if (thread!=0 && current==null) {thread=0;draw();return;}
         if (workers.length()>0) {
             if (thread!=0) panel.addView(new Space(this),1,dp(8));
-            panel.addView(btn(thread==0?"＋ 新对话":"继续提问",amber,() -> compose("",false)));
+            if (current!=null && AgentChoice.pending(current.getJSONArray("turns"))) {
+                text(panel,"等上一条答复返回后，就可以继续提问。",15,muted);
+            } else {
+                panel.addView(btn(thread==0?"＋ 新对话":"继续提问",amber,() -> compose("",false)));
+            }
         }
         if (current!=null) {
             JSONArray turns=current.getJSONArray("turns");
@@ -870,6 +984,13 @@ public final class MainActivity extends Activity {
         compose(draft,scheduled,null);
     }
 
+    private ArrayList<Long> selectedIds(ArrayList<CheckBox> boxes, JSONArray memories) {
+        ArrayList<Long> ids=new ArrayList<>();
+        for (int i=0;i<boxes.size();i++) if (boxes.get(i).isChecked())
+            ids.add(memories.optJSONObject(i).optLong("id"));
+        return ids;
+    }
+
     private void compose(String draft, boolean scheduled, JSONObject step) {
         JSONArray workers=snapshot.optJSONArray("workers");
         JSONArray memories=snapshot.optJSONArray("memories");
@@ -879,7 +1000,7 @@ public final class MainActivity extends Activity {
         ArrayList<String> names=new ArrayList<>();
         for(int i=0;i<workers.length();i++) {
             JSONObject w=workers.optJSONObject(i);
-            names.add(w.optString("name")+" · "+w.optString("engine"));
+            names.add(AgentChoice.label(w.optString("name"),w.optString("engine"),null));
         }
         Spinner selector=new Spinner(this);
         selector.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,names));
@@ -892,10 +1013,12 @@ public final class MainActivity extends Activity {
         Instant[] runAt={null};
         LinearLayout timing=box(false);
         Button choose=btn("选择发送时间",fog,() -> {});
-        choose.setOnClickListener(v -> pickTime(runAt[0],at -> {
-            runAt[0]=at;
-            choose.setText(localTime(at));
-        }));
+        choose.setOnClickListener(v -> {
+            if (!busy) pickTime(runAt[0],at -> {
+                runAt[0]=at;
+                choose.setText(localTime(at));
+            });
+        });
         timing.addView(choose);
         text(timing,"最多提前 7 天，且须早于会话到期时间 "+localTime(expiry())+"。",14,muted);
         timing.setVisibility(scheduled?View.VISIBLE:View.GONE);
@@ -918,42 +1041,52 @@ public final class MainActivity extends Activity {
             if (delayed.isChecked() && (at==null || !Timing.allowed(at,Instant.now(),expiry()))) {
                 notice("请选择未来 7 天内且早于会话截止的时间。");return;
             }
-            JSONArray ids=new JSONArray();
-            for(int i=0;i<boxes.size();i++) if(boxes.get(i).isChecked())
-                ids.put(memories.optJSONObject(i).optLong("id"));
-            if(ids.length()>20){notice("一次最多选 20 条记忆。");return;}
-            String agent=workers.optJSONObject(selector.getSelectedItemPosition()).optString("name");
+            ArrayList<Long> ids=selectedIds(boxes,memories);
+            if(ids.size()>20){notice("一次最多选 20 条记忆。");return;}
+            AgentChoice choice=new AgentChoice(workers.optJSONObject(selector.getSelectedItemPosition()),input,ids,at);
             Client client=active;
             long previous=thread;
-            JSONObject body=new JSONObject();
-            dialog.dismiss();
-            run(() -> client.post("preview",body.put("text",input).put("agent",agent).put("step",step)
-                .put("thread_id",previous==0?JSONObject.NULL:previous)
-                .put("memory_ids",ids).put("lang","zh")),review -> {
-                draw();
+            JSONObject body;
+            try {body=choice.question(previous,step);}
+            catch (org.json.JSONException e) {notice("无法生成预览，请检查内容。");return;}
+            awaiting(dialog,"正在预览…",() -> client.post("preview",body),review -> {
+                if (client!=active) return;
+                showStatus();
+                if (!dialog.isShowing() || popup!=dialog) return;
+                // Keep the editable form until the response matches the current choices.
+                if (thread!=previous || delayed.isChecked()!=(at!=null)
+                    || !choice.current(review,workers.optJSONObject(selector.getSelectedItemPosition()),
+                        text.getText().toString().trim(),selectedIds(boxes,memories),
+                        delayed.isChecked()?runAt[0]:null)) {
+                    notice("草稿或执行器有变化，请重新预览。");return;
+                }
                 LinearLayout confirm=cardContainer();
-                String model=review.isNull("model")?"":" · "+review.optString("model");
-                text(confirm,agent+" · "+review.getString("engine")+model,14,ink);
+                text(confirm,choice.label(review),14,ink);
+                if (choice.external())
+                    text(confirm,"将交给电脑上配置的程序。它以电脑用户的权限运行，可能将下方内容发送给外部服务。",14,muted);
                 text(confirm,at==null?"立即发送":"定时发送 · "+localTime(at),17,ink);
                 if (step!=null) text(confirm,"结果将关联至原目标步骤，完成状态由你确认。",14,muted);
                 text(confirm,review.getString("title"),18,ink);
                 text(confirm,review.getString("body"),15,ink);
-                text(confirm,"确认后才调用模型，可能计费。上述内容和答复将保存在电脑上，配对设备和相应项目的成员可见。",14,muted);
+                text(confirm,"确认后才会派单，可能计费。上述内容和答复将保存在电脑上，配对设备和相应项目的成员可见。",14,muted);
                 if (at!=null) text(confirm,"届时电脑将自动派单一次。断开配对或退出电脑服务会取消预约。关闭手机应用不会取消。内容变化或迟到超过 1 分钟时暂停。",14,muted);
+                dialog.dismiss();
                 AlertDialog send=dialog(at==null?"确认发送内容":"确认预约内容",confirm,at==null?"确认发送":"确认预约");
                 Button edit=send.getButton(-2);
                 edit.setText("返回修改");
                 edit.setOnClickListener(v2 -> {
+                    if (busy) return;
                     send.dismiss();
                     popup=dialog;
                     dialog.show();
                 });
+                String requestId=key();
                 send.getButton(-1).setOnClickListener(click -> {
                     if (at!=null && !Timing.allowed(at,Instant.now(),expiry())) {
                         notice("发送时间已失效，请重新选择并预览。");return;
                     }
-                    send.dismiss();
-                    run(() -> client.approve(body,review,key(),at),reply -> {
+                    awaiting(send,"正在提交…",() -> client.approve(body,review,requestId,at),reply -> {
+                        send.dismiss();
                         if (at==null) {
                             thread=reply.getLong("thread_id");
                             page=1;
@@ -988,6 +1121,7 @@ public final class MainActivity extends Activity {
             Button primary = popup.getButton(AlertDialog.BUTTON_POSITIVE);
             primary.setTextColor(ink);
             primary.setTypeface(Typeface.DEFAULT_BOLD);
+            pressFeedback(primary);
             primary.setMinHeight(dp(48));
             primary.setBackground(new RippleDrawable(ColorStateList.valueOf(0x18141519),
                 fill(amber,10),null));

@@ -1,0 +1,162 @@
+/* Today. The viewport stays still while the agent tiles rise under Dori. */
+body[data-view=today] main {
+  min-height:100dvh;
+  background:radial-gradient(ellipse 64% 355px at 87% 12%,#ffdbb9b0,transparent),
+    radial-gradient(ellipse 80% 430px at 32% -8%,#d9e6ffde,transparent),
+    linear-gradient(#fff5ef,var(--paper) 460px);
+}
+body[data-view=today] header { border-color:#2628380e }
+body[data-view=today] #graph-open,.space { background:#ffffffa6; border:1px solid #fff9 }
+#gate { display:flex; flex-direction:column; justify-content:center; gap:14px }
+#retry-load { padding-inline:20px }
+#welcome { gap:10px; min-height:180px; margin-bottom:16px }
+.intro { width:auto; flex:1; min-width:0; padding-top:12px }
+#landing {
+  max-width:53%; overflow:auto hidden; scrollbar-width:thin;
+  scrollbar-color:#14151935 transparent; overscroll-behavior-x:contain;
+}
+#runway { width:max-content; position:relative; padding:78px 5px 21px; margin-inline:auto }
+#agent-dock {
+  --slot:clamp(67px,6vw,84px);
+  display:flex; align-items:center; padding:10px 6px 6px;
+  border:1px solid #fff; border-radius:26px;
+  background:linear-gradient(155deg,#ffffffde,#ffffff7d);
+  box-shadow:0 3px 1px #c8ab9b4d,0 6px 1px #fff9,0 11px 12px #8d5a4330;
+}
+#agent-dock.scrub, #agent-dock.scrub .agent-tile { touch-action:pan-y pinch-zoom }
+#agent-dock .agent-tile {
+  color:#292833; display:flex; gap:7px; flex-direction:column;
+  width:var(--slot); position:relative; border-radius:15px;
+  touch-action:manipulation; user-select:none;
+}
+.agent-tile span:last-child {
+  width:100%; padding-inline:3px; font-size:12px; text-overflow:ellipsis;
+  white-space:nowrap; overflow:hidden; text-align:center; font-weight:550;
+}
+#agent-dock [aria-pressed=true] span:last-child { color:var(--ink); font-weight:780 }
+.agent-tile[aria-pressed=true]::before {
+  content:""; position:absolute; bottom:-5px;
+  width:11px; height:3px; border-radius:4px; background:var(--ink);
+}
+.tile {
+  --top-color:#987bf1; --bottom-color:#694ad0;
+  display:grid; place-items:center; width:65%; height:calc(var(--slot) * .65);
+  border-radius:28%; color:white;
+  background:linear-gradient(158deg,var(--top-color),var(--bottom-color));
+  box-shadow:inset 0 1.5px 1px #ffffff63,inset 0 -2px 2px #12132a1c,
+    0 2px 0 var(--bottom-color),0 4px 4px #34304145;
+  transition:transform .28s cubic-bezier(.22,1.48,.35,1),box-shadow .25s;
+  transform-origin:50% 85%;
+}
+[data-tone=blue] .tile { --top-color:#539aff; --bottom-color:#2054e4 }
+[data-tone=coral] .tile { --top-color:#ff9375; --bottom-color:#ec5632 }
+[data-tone=mint] .tile { --top-color:#28c9ac; --bottom-color:#038370 }
+[data-tone=sky] .tile { --top-color:#62caf8; --bottom-color:#176197 }
+[data-tone=gold] .tile { --top-color:#ffe57f; --bottom-color:#ffb008; color:#2e2613 }
+[data-tone=night] .tile { --top-color:#525769; --bottom-color:#15151d; color:#ffe283 }
+#agent-dock .tile svg { width:59%; height:59%; stroke-width:2.1 }
+.lift .tile {
+  transform:translateY(-6px) scale(1.1);
+  box-shadow:inset 0 1.5px 1px #ffffff70,inset 0 -2px 2px #12132a1c,
+    0 3px 0 var(--bottom-color),0 8px 6px #382d4347;
+}
+.near .tile { transform:translateY(-1px) scale(1.025) }
+#agent-dock button:active .tile { transform:translateY(2px) scale(.95); transition-duration:75ms }
+#perch {
+  position:absolute; width:clamp(64px,5.7vw,79px); left:0; bottom:calc(100% - 83px);
+  pointer-events:none; transform-origin:50% 94%;
+}
+#perch::before {
+  content:""; position:absolute; height:12%; bottom:5%; left:23%; right:20%;
+  border-radius:50%; filter:blur(2.5px); background:#281e2180;
+}
+#dori-bird { width:100%; display:block; position:relative; overflow:visible }
+#dori-eyes { transform-origin:70px 49px }
+#nav-highlight {
+  position:absolute; top:0; left:0; background:var(--gold); border-radius:13px;
+  pointer-events:none;
+}
+#nav { position:relative; isolation:isolate }
+#nav button { position:relative; touch-action:manipulation }
+#nav button[aria-current=page] { background:transparent }
+#nav button[aria-current=page]::before { content:none }
+#composer { field-sizing:content }
+#send[aria-busy=true] svg { visibility:hidden }
+#send[aria-busy=true]::after {
+  content:""; position:absolute; width:16px; height:16px;
+  border:2px solid var(--ink); border-top-color:transparent; border-radius:50%;
+}
+#send[aria-busy=true] span { opacity:0 }
+.turn.reply[data-waiting] small::before { transform-origin:60% 80% }
+@media(prefers-reduced-motion:no-preference){
+  #dori-eyes { animation:wink 5.6s infinite }
+  #perch #dori-bird { animation:settle .5s cubic-bezier(.2,.93,.4,1.35) }
+  button:not(.agent-tile),a,.turn.reply,select,#compose {
+    transition:transform .22s cubic-bezier(.22,1.36,.42,1),background-color .16s,color .16s,box-shadow .18s,border-color .2s;
+  }
+  button:enabled:not(.agent-tile):active,a:active { transform:scale(.955); transition-duration:75ms }
+  dialog[open]:not(#context-map),#pair-form:not([hidden]),#choices:not([hidden]){
+    animation:open-panel .25s cubic-bezier(.2,.85,.34,1.1);
+  }
+  dialog[open]::backdrop { animation:fade-in .18s ease-out }
+  #toast:not([hidden]) { animation:fade-in .2s ease-out }
+  #send[aria-busy=true]::after { animation:checking .65s infinite linear }
+  .turn.reply[data-waiting] small::before { animation:thinking 1.6s ease infinite }
+  @media(hover:hover){
+    #shortcuts button:hover,.solid:enabled:hover,.round:enabled:hover { transform:translateY(-2px) }
+  }
+}
+@keyframes fade-in { from { opacity:0 } }
+@keyframes checking { to { transform:rotate(360deg) } }
+@keyframes wink { 0%,37%,41%,100% { transform:scaleY(1) } 39% { transform:scaleY(.07) } }
+@keyframes settle { from { transform:translateY(-12px) rotate(-8deg) } }
+@keyframes thinking { 0%,42%,100% { transform:none } 25% { transform:translateY(-3px) rotate(-12deg) } }
+@keyframes open-panel { from { opacity:0; transform:translateY(14px) scale(.985) } }
+@media(max-width:1070px){
+  #agent-dock { --slot:61px }
+  #perch { width:58px }
+  #welcome { margin-bottom:9px }
+}
+@media(max-width:800px){
+  #nav {
+    position:fixed; inset:auto 0 0;
+    border-color:#14151912; background:#fbfbfbed;
+    -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px);
+    box-shadow:0 -2px 12px #20203308;
+  }
+  #nav-highlight { border-radius:17px; background:transparent }
+  #nav-highlight::before {
+    content:""; position:absolute; inset:1px 4px 4px; border-radius:16px;
+    background:linear-gradient(155deg,#ffdc64,var(--gold)); box-shadow:0 2px 4px #d57e1926;
+  }
+  #nav button { font-size:12px; min-height:44px }
+  #welcome { min-height:145px }
+  #agent-dock { --slot:clamp(58px,8.8vw,71px) }
+  #landing { max-width:58% }
+  #perch { width:60px }
+}
+@media(max-width:610px),(min-width:801px) and (max-width:905px) {
+  #welcome { display:block; margin:0 0 6px }
+  .intro { padding:0 2px; width:100% }
+  #greeting { font-size:clamp(27px,7.6vw,34px); margin:6px 0 5px }
+  #landing { max-width:100%; margin:0 auto }
+  #runway { padding-top:73px }
+  #landing { margin-top:-16px }
+  #perch { width:clamp(51px,13.4vw,61px); bottom:calc(100% - 78px) }
+  #agent-dock { --slot:clamp(53px,16.5vw,72px); padding:8px 4px 6px; border-radius:21px }
+  #agent-dock .agent-tile { gap:5px }
+  #agent-dock .agent-tile span:last-child { font-size:12px }
+  #shortcuts button { background:#ffffff94 }
+  #content { padding-top:16px }
+}
+@media(max-width:359px),(max-height:620px){
+  #runway { padding-block:65px 17px }
+  #perch { width:49px; bottom:calc(100% - 70px) }
+  #agent-dock { --slot:54px }
+}
+@media(prefers-reduced-motion:reduce){
+  .tile,#agent-dock .agent-tile { transition:none }
+}
+@media(forced-colors:active){
+  .tile,#nav button[aria-current=page] { border:2px solid }
+}

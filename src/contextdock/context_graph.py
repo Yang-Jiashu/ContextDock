@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 import time
-from collections import deque
+from collections import defaultdict, deque
 from itertools import zip_longest
 
 from .store import Store, clean
@@ -125,6 +125,39 @@ def _key(value):
 def _check_phone(store):
     if store.agent != "phone":
         raise ValueError("Personal graph requires the phone agent")
+
+
+def _trim_edges(nodes, edges):
+    """Retain all direct focus links and a breadth-first tree per component."""
+    neighbors = defaultdict(list)
+    for index, edge in enumerate(edges):
+        a, b = edge["source"], edge["target"]
+        neighbors[a].append((b, index))
+        neighbors[b].append((a, index))
+
+    # The first node is the focus. The forest needs at most 79 edges. Only
+    # "used" and "source" can link the same node pair in both directions,
+    # leaving room for one extra edge per immediate neighbor within 160.
+    keep = {index for _, index in neighbors[nodes[0]["id"]]}
+    seen = set()
+    for node in nodes:
+        root = node["id"]
+        if root in seen:
+            continue
+        seen.add(root)
+        queue = deque([root])
+        while queue:
+            for other, index in neighbors[queue.popleft()]:
+                if other not in seen:
+                    seen.add(other)
+                    keep.add(index)
+                    queue.append(other)
+    # Fill remaining slots in the original order, preserving goal step positions.
+    for index in range(len(edges)):
+        if len(keep) >= _MAX_EDGES:
+            break
+        keep.add(index)
+    return [edge for index, edge in enumerate(edges) if index in keep]
 
 
 class _Projection:
@@ -260,7 +293,8 @@ class _Projection:
 
     def result(self):
         # Resolve all direct edges *between* selected records, even for an old
-        # turn outside its thread's most recent neighbors.
+        # turn outside its thread's most recent neighbors. Both endpoint sets
+        # are bounded by _MAX_NODES, so this never scans an unbounded result.
         edges = []
         for kind, (src, dst, sql) in self.links.items():
             left = [i for k, i in self.nodes if k == src]
@@ -270,17 +304,18 @@ class _Projection:
             a, b = ",".join("?" * len(left)), ",".join("?" * len(right))
             order = "a,position" if kind == "step" else "a,b"
             rows = self.db.execute(
-                f"SELECT a,b FROM ({sql}) WHERE a IN ({a}) AND b IN ({b}) ORDER BY {order} LIMIT ?",
-                [*left, *right, _MAX_EDGES - len(edges) + 1],
+                f"SELECT a,b FROM ({sql}) WHERE a IN ({a}) AND b IN ({b}) ORDER BY {order}",
+                [*left, *right],
             )
             for source, target in rows:
-                if len(edges) == _MAX_EDGES:
-                    self.limited = True
-                    break
                 edges.append(
                     {"source": f"{src}:{source}", "target": f"{dst}:{target}", "kind": kind}
                 )
-        return {"nodes": list(self.nodes.values()), "edges": edges}
+        nodes = list(self.nodes.values())
+        if len(edges) > _MAX_EDGES:
+            self.limited = True
+            edges = _trim_edges(nodes, edges)
+        return {"nodes": nodes, "edges": edges}
 
 
 def graph(store: Store, *, query: str, focus: str) -> dict:

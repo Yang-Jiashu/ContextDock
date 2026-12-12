@@ -9,6 +9,8 @@ import java.time.DateTimeException;
 import java.time.ZoneId;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Arrays;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -115,8 +117,39 @@ public final class ProtocolTest {
         phone.post("remove",new JSONObject().put("item_id",itemId));
     }
 
+    private static void choices() throws Exception {
+        JSONArray turns = new JSONArray().put(new JSONObject().put("status","open"));
+        check(AgentChoice.pending(turns));
+        turns.getJSONObject(0).put("status","claimed");
+        check(AgentChoice.pending(turns));
+        turns.getJSONObject(0).put("status","expired");
+        check(!AgentChoice.pending(turns));
+
+        JSONObject worker = new JSONObject().put("name","helper").put("engine","stdio");
+        JSONObject preview = new JSONObject(worker.toString()).put("agent","helper").put("digest","approved")
+            .put("model","helper");
+        ArrayList<Long> ids = new ArrayList<>(Arrays.asList(1L,2L));
+        Instant at = Instant.now();
+        AgentChoice choice = new AgentChoice(worker,"question",ids,at);
+        check(choice.current(preview,worker,"question",ids,at));
+        check(choice.external());
+        check(choice.label(preview).equals("helper · 外部程序 · stdio"));
+        check(!choice.current(preview,worker,"edited",ids,at));
+        check(!choice.current(preview,worker,"question",ids,null));
+        check(!choice.current(preview,worker.put("name","other"),"question",ids,at));
+        worker.put("name","helper");
+        check(!choice.current(preview.put("engine","codex"),worker,"question",ids,at));
+        preview.put("engine","stdio");
+        ids.clear();
+        check(!choice.current(preview,worker,"question",ids,at));
+        check(choice.question(5,null).getJSONArray("memory_ids").length()==2);
+        check(AgentChoice.label("agent","new-engine",null).contains("new-engine"));
+        check(!AgentChoice.label("agent","bad\nengine",null).contains("\n"));
+    }
+
     public static void main(String[] args) throws Exception {
         calendars();
+        choices();
         Endpoint e = new Endpoint("https://desktop.demo.ts.net:443/");
         check(e.origin.equals("https://desktop.demo.ts.net"));
         String token = "__Host-contextdock-443=" + "a".repeat(43);
@@ -172,8 +205,11 @@ public final class ProtocolTest {
             .put("thread_id",first.getLong("id")).put("memory_ids",new JSONArray());
         JSONObject reviewed = phone.post("preview",followup);
         check(reviewed.getString("body").contains("answer-codex"));
+        check(reviewed.getString("engine").equals("stdio"));
+        check(reviewed.getString("model").equals("review"));
         check(!reviewed.getString("body").contains("测试"));
-        phone.approve(followup,reviewed,"d",null);
+        JSONObject receipt = phone.approve(followup,reviewed,"d",null);
+        check(phone.approve(followup,reviewed,"d",null).getLong("task_id")==receipt.getLong("task_id"));
         JSONObject next = waitForReply(phone,2);
         check(next.getJSONArray("turns").getJSONObject(1).getString("answer").equals("answer-review"));
         phone.post("forget",new JSONObject().put("memory_id",id));

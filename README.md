@@ -1,5 +1,5 @@
 <p align="center">
-  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v1.2.0</a> · <a href="docs/graph.md">Graph</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
+  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v1.3.0</a> · <a href="docs/graph.md">Graph</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
 </p>
 
 <p align="center">
@@ -9,11 +9,34 @@
 </picture>
 </p>
 
-**ContextDock is an open-source personal agent that runs on your computer.** Start a conversation with Codex, switch to Claude or local Ollama, and pick it up on your phone. Before you send, check which model will receive the message, recent replies and selected memories.
+**ContextDock gives your agents a shared project journal.** Publish a handoff from the terminal, pick it up in an editor, and check the result from Python or an MCP client. Run the personal assistant on your computer to switch agents, review answers and get task alerts on your phone.
 
-Working on code? [Connect your tools over MCP](#share-a-project-across-agents) so the next agent can see which files changed, which checks ran and what still needs work.
+**Choose an agent on Today and Dori lands on its icon.** The draft and selected memories stay with you. Review the destination and context before confirming. With no agent online, the dock offers reminders, memory, goals and a daily briefing.
 
-**Look for [Dori](docs/brand/README.md)**, the black bird on the amber icon. Use [Pick up](docs/showcase/continuity-en.png) in the web app to add progress and a previous reply to your draft. When you save a preference, you can keep a link to [the original exchange](docs/showcase/source-en.png).
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/showcase/dock-en.png">
+  <img width="100%" src="docs/showcase/dock-en.gif" alt="Switching agents on the web while keeping a draft.">
+</picture>
+
+<sub>Recorded in the web app with example data. <a href="docs/showcase/dock-mobile-en.png">Phone view</a> · <a href="docs/brand/README.md">Dori</a> · <a href="docs/showcase/continuity-en.png">Pick up a task</a> · <a href="docs/showcase/source-en.png">Memory sources</a></sub>
+
+## Bring your own agents
+
+With ContextDock installed, run these commands in one project directory. They simulate two tools handing off a task without a model account.
+
+```sh
+contextdock --agent editor context publish "Empty queries should return zero results" --task "Review search" --to qa --request-id search-1
+contextdock --agent qa context snapshot
+```
+
+| Goal | Integration |
+| --- | --- |
+| Read and update context from another program | [CLI, JSON Lines and Python](docs/context.md) · [Two Node.js clients](examples/context_client.mjs) |
+| Connect an editor or agent that speaks MCP | [MCP setup](docs/projects.md) · Use `contextdock config` for other compatible clients |
+| Switch between programs and models in one chat | [External adapters](docs/stdio.md) · [Offline outline](examples/stdio_agent.py) · [Local Chat Completions](examples/local_chat_agent.py) |
+| Share context with a text-only app | Review and paste selected parts of `contextdock brief` |
+
+Codex, Claude Code and Ollama have built-in workers. Connect other tools through an adapter. Register only trusted programs on your computer. They run with your user permissions. The personal workspace is separate by default. You choose which private conversations to share.
 
 ## Download
 
@@ -97,11 +120,11 @@ Restart each client and review the project trust prompts. VS Code, Gemini CLI an
 
 [Personal guide](docs/personal.md) · [Project guide](docs/projects.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.2.0
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0-linux-x86_64.tar.gz
-[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0-Quickstart.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.2.0/ContextDock-1.2.0.zip
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.3.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0-linux-x86_64.tar.gz
+[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0-Quickstart.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.3.0/ContextDock-1.3.0.zip

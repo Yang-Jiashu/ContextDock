@@ -9,6 +9,7 @@
   --bg:#f6f6f7; --paper:#fff; --ink:#141519; --muted:#60636b; --line:#e3e4e8;
   --surface:#f1f2f4; --focus:#795300; --gold:#ffc419; --black:#141519;
   --chip:#26282f; --on-chip:#fff; --shadow:0 2px 4px #14151906;
+  --spring:cubic-bezier(.18,.84,.32,1.24); --settle:cubic-bezier(.2,.8,.2,1);
   --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
   color-scheme:light;
 }
@@ -16,7 +17,7 @@
 body {margin:0; accent-color:var(--gold); color:var(--ink); background:var(--bg); font:14px/1.6 system-ui,-apple-system,"Segoe UI","Noto Sans CJK SC",sans-serif}
 button,input,select {font:inherit; color:inherit}
 input,select,button {border:1px solid var(--line); background:var(--paper); border-radius:10px; min-height:40px; min-width:0}
-button,select {cursor:pointer}
+button,select {cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:#ffc41930}
 button {display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:0 13px; white-space:nowrap; font-weight:550}
 button:hover,select:hover {background:var(--surface)}
 button:disabled {opacity:.55; cursor:default}
@@ -49,6 +50,7 @@ header :focus-visible {outline-color:var(--gold)}
 .icon {min-height:32px; width:32px; flex:none; padding:0; color:var(--muted); border-color:transparent; background:transparent}
 #refresh {border:1px solid #45474f; color:white; width:36px; min-height:36px}
 #refresh:hover {background:#303139}
+#refresh:disabled {opacity:1}
 main.wrap {padding:32px 0 42px}
 #meta {font-size:14px; color:var(--muted); margin-top:6px; font-variant-numeric:tabular-nums}
 .primary {background:var(--gold); color:var(--black); border-color:transparent; min-height:44px; padding:0 17px; font-weight:680}
@@ -115,9 +117,17 @@ textarea {width:100%; height:43vh; resize:vertical; margin-top:15px; font:13px/1
 @media(max-width:820px) {
   .wrap {width:93%}
   .grid {display:block}
-  .mobile {display:flex; background:var(--surface); border:1px solid var(--line); padding:3px; border-radius:10px; margin-bottom:14px}
-  .mobile button {flex:1; border:none; background:none; color:var(--muted); min-height:34px}
-  .mobile button[aria-pressed=true] {background:var(--chip); color:var(--on-chip); font-weight:650}
+  .mobile {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); position:relative;
+    background:var(--surface); border:1px solid var(--line); padding:3px; border-radius:13px; margin-bottom:14px;
+  }
+  .mobile button {position:relative; border:0; background:none; color:var(--muted); min-height:40px; font-variant-numeric:tabular-nums}
+  .mobile button[aria-pressed=true] {color:var(--on-chip); font-weight:650}
+  .mobile::before {
+    content:""; position:absolute; inset:3px auto 3px 3px; width:calc(50% - 3px);
+    border-radius:10px; background:var(--chip); box-shadow:0 2px 5px #1415191f;
+  }
+  .mobile[data-mode=tasks]::before {transform:translateX(100%)}
   .grid[data-mode=notes] #task-panel,.grid[data-mode=tasks] #note-panel {display:none}
   .panel-head,article,.task {padding:15px}
   #agent {width:32%}
@@ -264,6 +274,26 @@ html[data-phone] main:not([data-ready]) {display:none}
   .graph-branch:has(>:nth-child(3)) svg {display:none}
   #graph-open {padding:0 10px}
 }
+/* Move only in direct response to an interaction. Keep polled rows still. */
+@media (prefers-reduced-motion:no-preference) {
+  button {transition:background-color .14s,color .14s,border-color .14s,box-shadow .16s,transform .27s var(--spring)}
+  button:not(:disabled,.graph-node,.more):active {transform:scale(.96); transition-duration:65ms}
+  button > svg {transition:transform .28s var(--spring)}
+  button:not(:disabled):active > svg {transform:scale(.85) translateY(1px); transition-duration:60ms}
+  input,select,textarea {transition:border-color .15s,background-color .15s}
+  .mobile::before {transition:transform .3s cubic-bezier(.22,.78,.29,1.04)}
+  .mobile button[aria-pressed=true] svg {transform:scale(1.1)}
+  dialog[open], #pair-notice:not([hidden]) {animation:lift-in .22s var(--settle)}
+  dialog[open]::backdrop {animation:shade-in .16s ease-out}
+  #toast:not([hidden]),#phone-feedback:not(:empty) {animation:pop-in .23s var(--spring)}
+  @keyframes lift-in {from {opacity:0;transform:translateY(14px)}}
+  @keyframes shade-in {from {opacity:0}}
+  @keyframes pop-in {from {opacity:0;transform:translate(-50%,10px) scale(.96)}}
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  button:not(:disabled):hover > svg {transform:translateY(-1px) scale(1.07)}
+  .primary:not(:disabled):hover {box-shadow:0 4px 12px #9c650024}
+}
 /* PHONE_STYLES */
 </style>
 </head>
@@ -311,7 +341,10 @@ html[data-phone] main:not([data-ready]) {display:none}
     <button class="link" id="clear" hidden data-i18n="reset"></button>
   </div>
   <p class="small" id="scope" style="margin-bottom:12px" hidden></p>
-  <div class="mobile"><button aria-pressed="true" id="notes-tab">动态</button><button aria-pressed="false" id="tasks-tab">任务</button></div>
+  <div class="mobile">
+    <button aria-pressed="true" aria-controls="note-panel" id="notes-tab"><svg aria-hidden="true"><use href="#i-box"/></svg><span>动态</span></button>
+    <button aria-pressed="false" aria-controls="task-panel" id="tasks-tab"><svg aria-hidden="true"><use href="#i-tasks"/></svg><span>任务</span></button>
+  </div>
   <div class="grid" data-mode="notes" id="panels">
     <section class="panel" id="note-panel" data-label="notes">
       <div class="row split panel-head">
@@ -353,6 +386,10 @@ html[data-phone] main:not([data-ready]) {display:none}
 const remoteMode=document.documentElement.hasAttribute("data-remote");
 const mobileMode=document.documentElement.hasAttribute("data-phone");
 const $ = id => document.getElementById(id);
+const motion=matchMedia("(prefers-reduced-motion: no-preference)");
+function feedback(element,frames,duration) {
+  if (motion.matches && element.animate) element.animate(frames,{duration,easing:"cubic-bezier(.2,.78,.25,1)"});
+}
 const messages = {
   graph:["Graph","关系图"], graphTitle:["Project graph","项目关系图"], focusTask:["Focus task","当前任务"],
   graphHint:["Filtered view · Select a node for details","当前筛选范围 · 点击节点查看来源"],
@@ -639,7 +676,7 @@ function empty(name) {
 function renderList(name) {
   const data = visible[name];
   $(name+"-count").textContent = data.length;
-  $(name+"-tab").textContent = t(name)+" "+data.length;
+  $(name+"-tab").querySelector("span").textContent = t(name)+" "+data.length;
   const more = $("more-"+name);
   more.hidden = data.length <= limits[name];
   const render = name==="notes"?noteView:taskView;
@@ -734,11 +771,12 @@ const projectGraph=(()=>{
       button.append(heading,el("bdi","",name));
       if (branch===canvas) targets.before(button);
       else branch.append(button);
-      button.onclick=()=>{
+      button.onclick=event=>{
         for (const item of canvas.querySelectorAll("button")) item.setAttribute("aria-pressed",String(item===button));
         detail.replaceChildren();
         show();
         connect();
+        if (event.isTrusted) feedback(detail,[{opacity:.4,transform:"translateY(6px)"},{opacity:1,transform:"none"}],190);
       };
     }
     const actor=(branch,key,label,name)=>node(branch,key,"user",label,name,()=>{
@@ -998,6 +1036,7 @@ async function refresh() {
   if (mobileMode && !phone.token) return;
   if ($("refresh").disabled) return;
   $("refresh").disabled=true;
+  const pushReceipt=remoteMode && remotePush.receipt;
   const controller = new AbortController();
   const timer = setTimeout(()=>controller.abort(),9000);
   try {
@@ -1018,10 +1057,7 @@ async function refresh() {
       if (snapshot!==lastSnapshot) {
         const data=readSnapshot(snapshot);
         if (mobileMode) {
-          if (remoteMode) {
-            phone.pushKey=data.phone.push_key;
-            phone.subscribed=data.phone.subscribed;
-          }
+          if (remoteMode) phone.pushKey=data.phone.push_key;
           if (!phone.connected) setPhoneSession(data.phone,response.headers.get("Date"));
           phone.tag=response.headers.get("ETag");
         }
@@ -1029,6 +1065,7 @@ async function refresh() {
         lastSnapshot=snapshot;
       }
     }
+    if (remoteMode) reconcilePush(pushReceipt);
     syncedAt=new Date();
     connection="live";
   } catch {
@@ -1047,14 +1084,24 @@ for (const id of ["agent","kind","status"]) $(id).onchange=resetLimits;
 for (const name of ["tasks","notes"]) {
   $("more-"+name).onclick=()=>{limits[name]+=15; renderList(name);};
   $(name+"-tab").onclick=()=>{
+    if ($("panels").dataset.mode===name) return;
+    $(name+"-tab").parentElement.dataset.mode=name;
     $("panels").dataset.mode=name;
     for (const id of ["notes","tasks"]) $(id+"-tab").setAttribute("aria-pressed",String(name===id));
+    const panel=$($(name+"-tab").getAttribute("aria-controls"));
+    feedback(panel,[{opacity:.5,transform:"translateX("+(name==="tasks"?9:-9)+"px)"},{opacity:1,transform:"none"}],210);
   };
 }
 $("query").oninput=resetLimits;
 $("copy").onclick=copySummary;
 $("clear").onclick=reset;
-$("refresh").onclick=refresh;
+$("refresh").onclick=()=>{
+  feedback($("refresh").querySelector("svg"),{transform:["rotate(0deg)","rotate(360deg)"]},470);
+  feedback(document.querySelector(".brand svg"),{
+    transform:["none","translateY(2px) scale(1.05,.92)","translateY(-5px) rotate(-7deg)","translateY(1px)","none"]
+  },440);
+  refresh();
+};
 $("close").onclick=()=>$("manual").close();
 window.addEventListener("online",refresh);
 document.addEventListener("visibilitychange",()=>{if (!document.hidden) refresh();});

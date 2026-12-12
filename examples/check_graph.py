@@ -94,10 +94,117 @@ def node(page, key):
 def check_width(page):
     assert page.evaluate("""() => {
         const panel = document.querySelector("#context-map")
+        const graph = document.querySelector("#map-canvas")
         return document.documentElement.scrollWidth <= innerWidth &&
             panel.scrollWidth <= panel.clientWidth + 1 &&
-            panel.getBoundingClientRect().right <= innerWidth + 1
+            panel.getBoundingClientRect().right <= innerWidth + 1 &&
+            graph.clientWidth === graph.parentElement.clientWidth &&
+            graph.clientHeight === graph.parentElement.clientHeight &&
+            getComputedStyle(graph).stroke === 'none'
     }""")
+
+
+def wait_for_scale(page, expected):
+    page.wait_for_function(
+        """expected => Math.abs(document.querySelector('#map-canvas>g').getCTM().a - expected)
+            < .00001""",
+        arg=expected,
+    )
+
+
+def check_pinch(page):
+    """Playwright's single-touch API cannot produce a pinch, so use Chromium's input events."""
+    if page.context.browser.browser_type.name != "chromium":
+        return
+    box = page.locator("#map-viewport").bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    session = page.context.new_cdp_session(page)
+
+    def touch(action, radius=0):
+        points = [
+            {"x": x + sign * radius, "y": y, "id": i}
+            for i, sign in enumerate((-1, 1), start=1)
+            if radius
+        ]
+        session.send("Input.dispatchTouchEvent", {"type": action, "touchPoints": points})
+
+    try:
+        touch("touchStart", 60)
+        for radius in range(65, 91, 5):
+            touch("touchMove", radius)
+        touch("touchEnd")
+    finally:
+        session.detach()
+    wait_for_scale(page, 1.5)
+    expect(node(page, "turn:2")).to_have_attribute("aria-pressed", "true")
+    page.locator("#map-fit").tap()
+    wait_for_scale(page, 1)
+
+
+def check_camera(page):
+    """Exercise keyboard, physical dragging and the reduced motion path."""
+    find = page.locator
+    turn = node(page, "turn:2")
+    goal = node(page, "goal:1")
+    center = "n => {const m=n.getScreenCTM();return [m.e,m.f]}"
+    x, y = goal.evaluate(center)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 30, y - 12, steps=4)
+    page.mouse.up()
+    expect(turn).to_have_attribute("aria-pressed", "true")
+    assert abs(goal.evaluate(center)[0] - x - 30) < 1
+    find("#map-fit").click()
+    page.wait_for_function(
+        """x => Math.abs(document.querySelector('[data-node="goal:1"]').getScreenCTM().e-x)<.01""",
+        arg=x,
+    )
+    turn.press("=")
+    wait_for_scale(page, 1.24)
+    turn.press("0")
+    wait_for_scale(page, 1)
+    # A continuous wheel gesture must make progress before it finishes.
+    # Pin the zoom to the pointer, independent of display refresh rate.
+    assert page.evaluate("""async () => {
+        const box=document.querySelector('#map-viewport');
+        const group=document.querySelector('#map-canvas>g');
+        const rect=box.getBoundingClientRect();
+        for(let i=0;i<6;i++){
+            box.dispatchEvent(new WheelEvent("wheel", {
+                deltaY:-8,clientX:rect.left+100,clientY:rect.top+100
+            }));
+            await new Promise(requestAnimationFrame);
+        }
+        const m=group.getCTM();
+        return m.a>1&&Math.abs(m.e+m.a*100-100)<1&&Math.abs(m.f+m.a*100-100)<1;
+    }""")
+    find("#map-fit").click()
+    wait_for_scale(page, 1)
+    # Recenter an identical, freshly fetched neighborhood. Preserve node
+    # identity and visibly put the selected record in the middle.
+    handle = turn.element_handle()
+    find("#map-center").click()
+    expect(find("#map-body")).not_to_have_attribute("aria-busy", "true")
+    page.wait_for_function(
+        """n => {
+          const m=n.getCTM(),box=document.querySelector('#map-viewport');
+          return Math.hypot(m.e-box.clientWidth/2,m.f-box.clientHeight/2)<.01
+        }""",
+        arg=handle,
+    )
+    assert handle.evaluate("n => n.isConnected")
+    handle.dispose()
+    page.emulate_media(reduced_motion="reduce")
+    page.wait_for_function("matchMedia('(prefers-reduced-motion: reduce)').matches")
+    assert page.evaluate("""() => {
+        document.querySelector('#map-fit').click();
+        document.querySelector('#map-zoom-in').click();
+        const m=document.querySelector('#map-canvas>g').getCTM();
+        return Math.abs(m.a-1.24)<.00001;
+    }""")
+    find("#map-fit").click()
+    page.emulate_media(reduced_motion="no-preference")
+    page.wait_for_function("!matchMedia('(prefers-reduced-motion: reduce)').matches")
 
 
 def inspect(page, lang, mobile, data, shots):
@@ -124,15 +231,17 @@ def inspect(page, lang, mobile, data, shots):
     turn = node(page, "turn:2")
     expect(turn).to_have_attribute("aria-pressed", "true")
 
-    def scale():
-        return turn.evaluate("n => n.getCTM().a")
-
-    initial = scale()
+    initial = turn.evaluate("n => n.getCTM().a")
     find("#map-zoom-in").click()
-    assert scale() > initial
+    wait_for_scale(page, initial * 1.24)
     find("#map-zoom-out").click()
+    wait_for_scale(page, initial)
     find("#map-fit").click()
-    assert abs(scale() - initial) < 0.01
+    wait_for_scale(page, initial)
+    if mobile:
+        check_pinch(page)
+    else:
+        check_camera(page)
     find("#map-path").click()
     goal = node(page, "goal:1")
     if mobile:

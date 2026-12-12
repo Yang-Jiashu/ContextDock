@@ -184,7 +184,7 @@ def _review(store, db, fields, nonce):
     lease = db.execute(
         "SELECT token FROM worker_leases WHERE agent=? AND expires>?", (agent, now)
     ).fetchone()
-    if not lease or engine not in ("codex", "claude", "ollama"):
+    if not lease or engine not in ("codex", "claude", "ollama", "stdio"):
         raise ValueError("Worker is offline. Preview again.")
     revision, prior = _prior(db, thread_id, now)
     memories = _memories(db, memory_ids)
@@ -204,10 +204,10 @@ def _review(store, db, fields, nonce):
     if link:
         binding.append(_step_revision(db, *link, now))
     details = {"use_tools": True} if use_tools else {}
-    if engine == "ollama":
-        from .worker import ollama_details
+    if engine in ("ollama", "stdio"):
+        from .worker import worker_details
 
-        details.update(ollama_details(db, agent))
+        details.update(worker_details(db, agent, engine))
         binding.append(details)
     encoded = _encode(binding)
     signature = hmac.new(lease[0].encode(), encoded, hashlib.sha256).hexdigest()
@@ -242,6 +242,7 @@ def send(
     device,
     step=None,
     use_tools=False,
+    _in_time=None,
 ):
     """Confirm and enqueue one turn. The complete preview enters the project journal."""
     fields = _fields(store, text, agent, thread_id, memory_ids, lang, step, use_tools)
@@ -273,6 +274,10 @@ def send(
         review = _review(store, db, fields, digest[:24])
         if not secrets.compare_digest(review["digest"], digest):
             raise ValueError("Conversation, worker or memories changed. Preview again.")
+        # A competing writer may have held the SQLite lock through the session
+        # deadline or grace window. The scheduler supplies this guard locally.
+        if _in_time is not None and not _in_time():
+            raise ValueError("Missed the approved dispatch time")
         note = store._add(db, review["body"], "handoff", [], agent)
         task = store._create_task(db, review["title"], [], agent, handoff_id=note["id"])
         task_id = task["id"]

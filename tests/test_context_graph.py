@@ -240,6 +240,24 @@ def test_dense_history_limits_edges_and_includes_only_known_endpoints(phone, ask
     assert len(chosen["edges"]) == 2
 
 
+def test_dense_thread_preserves_focus_links_and_other_nodes_reachability(phone, ask):
+    for i in range(20):
+        personal.remember(phone, body=f"Preference {i}", request_id=str(i))
+    for i in range(10):
+        ask(f"Question {i}", thread=1 if i else None, memories=range(1, 21))
+    focus = "memory:20"
+    result = graph(phone, focus=focus, query="")
+    assert result["limited"] and len(result["edges"]) == 160
+    assert [b for a, _, b in edges(result) if a == focus] == [f"turn:{i}" for i in range(1, 11)]
+    expected = set(by_id(result))
+    assert len(expected) == 31
+    seen = {focus}
+    for _ in range(2):
+        seen |= {v for a, _, b in edges(result) if {a, b} & seen for v in (a, b)}
+    assert seen == expected
+    assert graph(phone, focus=focus, query="") == result
+
+
 def test_full_text_or_no_record_within_actual_wire_size(phone, ask):
     question, answer = "🍃" * 2000, "花" * 1000
     for _ in range(42):

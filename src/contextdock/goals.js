@@ -282,7 +282,10 @@ function startStep(goal,item,prior=null){
   if(!replaceDraft(heading+request,{goal_id:goal.id,item_id:item.id}))return;
   if(prior&&linkedStep?.item_id===item.id){
     const different=state.workers.find(x=>x.name!==prior.agent);
-    if(different)$("worker").value=different.name;
+    if(different){
+      $("worker").value=different.name;
+      $("worker").dispatchEvent(new Event("change",{bubbles:true}));
+    }
   }
 }
 function statusName(run){

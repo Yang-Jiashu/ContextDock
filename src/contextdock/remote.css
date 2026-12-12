@@ -21,15 +21,15 @@
 .remote-alerts {padding:5px 13px}
 .push-row {gap:8px}
 .push-row strong {font-size:13px;flex:1}
-#push-toggle {font-size:13px;border:0;padding:0 1px 0 6px;background:none;color:var(--ink)}
+#push-toggle {position:relative;font-size:13px;border:0;padding:0 1px 0 6px;background:none;color:var(--ink)}
 #push-test {padding-inline:3px;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
-#push-toggle::after {
-  content:"";width:38px;height:23px;border-radius:20px;
-  background:radial-gradient(circle at 12px center,white 8px,transparent 9px),#787b84;
+#push-toggle::before {
+  content:"";position:absolute;right:19px;top:50%;transform:translateY(-50%);
+  width:17px;height:17px;border-radius:50%;background:white;box-shadow:0 1px 3px #0002;
 }
-#push-toggle[aria-pressed=true]::after {
-  background:radial-gradient(circle at 26px center,var(--black) 8px,transparent 9px),var(--gold);
-}
+#push-toggle::after {content:"";width:38px;height:23px;border-radius:20px;background:#787b84}
+#push-toggle[aria-pressed=true]::before {background:var(--black);transform:translate(15px,-50%)}
+#push-toggle[aria-pressed=true]::after {background:var(--gold)}
 #push-status {padding:0 0 6px;font-size:13px}
 #push-status.blocker {padding:8px;border-radius:7px;margin:0 0 6px}
 #remote-agents:not(:empty) {
@@ -99,3 +99,9 @@
 }
 #result-dialog > .result-body > p {margin-top:10px}
 #result-dialog button {flex:1;min-width:0}
+@media (prefers-reduced-motion:no-preference) {
+  #push-toggle::before {transition:transform .24s var(--spring),background-color .15s}
+  #push-toggle::after,.remote-agent {transition:background-color .18s,border-color .18s,box-shadow .18s}
+  .remote-agent:has([aria-pressed=true]) {box-shadow:inset 0 0 0 1px var(--ink)}
+  .agent-send:hover > svg {transform:translateX(2px)}
+}

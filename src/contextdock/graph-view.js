@@ -9,6 +9,7 @@ function graphScene(inspect) {
   let points=[],edges=[],group,scene,width,height,scale=1,x=0,y=0;
   let moving=null,ignore=false;
   const fingers=new Map();
+  let frame=0,target=null,lastPaint=0,dragFrame=0,layoutDirty=false;
   function svg(tag,parent,attrs={}){
     const node=document.createElementNS("http://www.w3.org/2000/svg",tag);
     for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);
@@ -16,13 +17,64 @@ function graphScene(inspect) {
   }
   function transform(){
     group?.setAttribute("transform","translate("+x+" "+y+") scale("+scale+")");
-    $("map-zoom-out").disabled=scale<=.45;
-    $("map-zoom-in").disabled=scale>=3.5;
+    const level=target?.scale??scale;
+    $("map-zoom-out").disabled=level<=.45;
+    $("map-zoom-in").disabled=level>=3.5;
+  }
+  function interrupt(){
+    cancelAnimationFrame(frame);
+    frame=0;target=null;
+  }
+  // New input starts at the displayed transform, never at the previous endpoint.
+  // Restore dragged positions in the same frames as the camera, without solving
+  // the force layout again for every press of Fit.
+  function travel(to,restore=false){
+    // A trackpad may deliver new deltas before each animation callback.
+    // Continue from the last paint so a continuous scroll cannot starve it.
+    const now=performance.now(),start=frame?Math.max(lastPaint,now-32):now;
+    interrupt();
+    // Read at gesture time. WebKit can retain the previous value on a media
+    // query created before the system motion preference changed.
+    const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const origin={x,y,scale};
+    const displaced=restore?points.filter(p=>p.x!==p.homeX||p.y!==p.homeY)
+      .map(p=>({p,x:p.x,y:p.y})):[];
+    target=to;
+    function step(now){
+      lastPaint=now;
+      const t=reduced?1:Math.min(1,Math.max(0,now-start)/(restore?270:190));
+      const blend=Math.pow(1-t,3);
+      const mix=(a,b)=>b+(a-b)*blend;
+      scale=mix(origin.scale,to.scale);
+      x=mix(origin.x,to.x);y=mix(origin.y,to.y);
+      for(const item of displaced){
+        item.p.x=mix(item.x,item.p.homeX);item.p.y=mix(item.y,item.p.homeY);
+      }
+      if(displaced.length)position();
+      transform();
+      if(t<1)frame=requestAnimationFrame(step);
+      else{frame=0;target=null;}
+    }
+    if(reduced)step(start);
+    else frame=requestAnimationFrame(step);
+  }
+  function magnify(view,factor,cx,cy){
+    const next=Math.max(.45,Math.min(3.5,view.scale*factor));
+    return {x:cx-(cx-view.x)*next/view.scale,y:cy-(cy-view.y)*next/view.scale,scale:next};
   }
   function zoom(factor,cx=width/2,cy=height/2){
-    const next=Math.max(.45,Math.min(3.5,scale*factor));
-    x=cx-(cx-x)*next/scale;y=cy-(cy-y)*next/scale;
-    scale=next;transform();
+    if(!group||moving)return;
+    travel(magnify(target||{x,y,scale},factor,cx,cy));
+  }
+  function reset(){
+    if(group&&!moving)travel({x:0,y:0,scale:1},true);
+  }
+  function reveal(p,center=false){
+    if(!p||moving)return;
+    const view=target||{x,y,scale},px=p.x*view.scale+view.x,py=p.y*view.scale+view.y;
+    const pad=(p.r+6)*view.scale;
+    if(center||px<pad||px>width-pad||py<pad||py>height-pad-18*view.scale)
+      travel({x:width/2-p.x*view.scale,y:height/2-p.y*view.scale,scale:view.scale});
   }
   // Start with distances along actual links, then relax the points in two
   // dimensions. Try a few reproducible rotations to avoid overlapping labels.
@@ -78,9 +130,9 @@ function graphScene(inspect) {
     for(const p of points)[p.x,p.y]=coords[p.i];
   }
   function fit(){
+    if(!points.length||!box.clientWidth||!box.clientHeight)return;
+    pause();ignore=false;
     width=box.clientWidth;height=box.clientHeight;
-    if(!points.length||!width||!height)return;
-    ignore=false;
     const mobile=width<540;
     const dx=mobile?107:170,dy=mobile?87:113;
     const density=Math.min(1,Math.sqrt(width*height/(points.length*dx*dy*1.72)));
@@ -88,8 +140,8 @@ function graphScene(inspect) {
     const h=Math.min((height/density-dy)/dy,Math.max(0,points.length-1)*1.8);
     layout(Math.max(w,.3),Math.max(h,.3));
     for(const p of points){
-      p.x=(p.x-w/2)*dx*density+width/2;
-      p.y=(p.y-h/2)*dy*density+height/2-(mobile?8:12);
+      p.homeX=p.x=(p.x-w/2)*dx*density+width/2;
+      p.homeY=p.y=(p.y-h/2)*dy*density+height/2-(mobile?8:12);
       p.r=(p.node.kind==="goal"?29:p.node.kind==="todo"?21:23)*(mobile ? .78 : 1)*density;
     }
     for(const p of points)drawNode(p,mobile,density);
@@ -113,10 +165,18 @@ function graphScene(inspect) {
     const size=(compact?12:14)*Math.max(.85,density);
     const text=svg("text",g,{"text-anchor":"middle",y:r+(compact?18:24),fill:"#f6f7fa","font-size":size,"font-weight":600,stroke:"#14171f","stroke-width":4,"paint-order":"stroke"});
     const chars=Array.from(name);
-    let len=Math.min(chars.length,26);
-    do{
-      text.textContent=chars.slice(0,len).join("")+(len<chars.length?"…":"");
-    }while(len-->2&&text.getComputedTextLength()>max);
+    let low=Math.min(chars.length,2),high=Math.min(chars.length,26);
+    const label=len=>chars.slice(0,len).join("")+(len<chars.length?"…":"");
+    text.textContent=label(high);
+    if(text.getComputedTextLength()>max){
+      while(low<high){
+        const len=Math.ceil((low+high)/2);
+        text.textContent=label(len);
+        if(text.getComputedTextLength()>max)high=len-1;
+        else low=len;
+      }
+      text.textContent=label(low);
+    }
     p.labelWidth=text.getComputedTextLength();
     p.tick=svg("g",g,{transform:"translate("+r*.8+" "+(-r*.8)+")"});
     svg("circle",p.tick,{r:9,fill:"white",stroke:"#13171f","stroke-width":2});
@@ -183,21 +243,35 @@ function graphScene(inspect) {
     }
     captions();
   }
+  function pause(){
+    interrupt();
+    if(dragFrame)paint();
+    else if(group)transform();
+    fingers.clear();moving=null;
+  }
   function clear(){
-    observer.disconnect();canvas.replaceChildren();moving=group=scene=null;
-    points=[];edges=[];fingers.clear();ignore=false;
+    pause();
+    observer.disconnect();canvas.replaceChildren();group=scene=null;
+    points=[];edges=[];ignore=false;
   }
   function update(data){
-    if(scene&&scene.nodes===data.nodes&&scene.ids.join()===data.ids.join()){
-      scene=data;highlight();return;
+    // Refocusing can reorder the same records. Keep their layout and any
+    // manual adjustments if the visible records and links are unchanged.
+    const visible=data.edges.filter(e=>data.ids.includes(e.source)&&data.ids.includes(e.target));
+    if(scene&&points.length===data.ids.length&&points.every(p=>data.ids.includes(p.node.id)&&
+      data.nodes.get(p.node.id).revision===p.node.revision)&&edges.length===visible.length&&
+      visible.every((e,i)=>e.source===edges[i].a.node.id&&e.target===edges[i].b.node.id&&e.kind===edges[i].kind)){
+      const changed=scene.id!==data.id;
+      scene=data;highlight();
+      if(changed)reveal(points.find(p=>p.node.id===data.id));
+      return;
     }
     clear();scene=data;
     group=svg("g",canvas);
     points=scene.ids.map((id,i)=>({node:scene.nodes.get(id),i}));
     const index=new Map(points.map(p=>[p.node.id,p]));
-    for(const {source,target,kind} of scene.edges){
+    for(const {source,target,kind} of visible){
       const a=index.get(source),b=index.get(target);
-      if(!a||!b)continue;
       const line=svg("path",group);
       if(kind==="used")line.setAttribute("stroke-dasharray","5 5");
       edges.push({a,b,line,kind,tip:svg("path",group,{d:"M0 0L-8 -4L-8 4Z"})});
@@ -216,11 +290,15 @@ function graphScene(inspect) {
       p.g.onclick=e=>{if(!ignore||e.detail===0)inspect(id);};
       p.g.onkeydown=e=>{
         if(e.key==="Enter"||e.key===" "){e.preventDefault();inspect(id);}
+        if(e.ctrlKey||e.metaKey||e.altKey)return;
+        if(["+","=","-","0"].includes(e.key)){
+          e.preventDefault();
+          if(e.key==="0")reset();
+          else zoom(e.key==="-"?1/1.24:1.24,p.x*scale+x,p.y*scale+y);
+        }
       };
       p.g.onfocus=()=>{
-        if(fingers.size||!p.g.matches(":focus-visible"))return;
-        const px=p.x*scale+x,py=p.y*scale+y;
-        if(px<30||px>width-30||py<30||py>height-45){x+=width/2-px;y+=height/2-py;transform();}
+        if(!fingers.size&&p.g.matches(":focus-visible"))reveal(p);
       };
     }
     fit();observer.observe(box);
@@ -231,15 +309,28 @@ function graphScene(inspect) {
   box.addEventListener("wheel",e=>{
     e.preventDefault();
     const r=box.getBoundingClientRect();
-    zoom(Math.exp(-Math.sign(e.deltaY)*.14),e.clientX-r.left,e.clientY-r.top);
+    const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?height:1);
+    const power=Math.min(.28,Math.max(-.28,-delta*(e.ctrlKey ? .01 : .002)));
+    if(power)zoom(Math.exp(power),e.clientX-r.left,e.clientY-r.top);
   },{passive:false});
+  // High-frequency pointer streams can arrive several times per display
+  // frame. Update geometry once per frame and flush the last move on release.
+  function paint(){
+    cancelAnimationFrame(dragFrame);dragFrame=0;
+    if(layoutDirty)position();
+    layoutDirty=false;
+    transform();
+  }
+  let bounds;
   function touch(){
-    const [a,b]=fingers.values(),r=box.getBoundingClientRect();
-    return {cx:(a.clientX+(b||a).clientX)/2-r.left,cy:(a.clientY+(b||a).clientY)/2-r.top,
+    const [a,b]=fingers.values();
+    return {cx:(a.clientX+(b||a).clientX)/2-bounds.left,cy:(a.clientY+(b||a).clientY)/2-bounds.top,
       span:b?Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY):0};
   }
   box.onpointerdown=e=>{
-    if(e.button!==0||fingers.size>=2)return;
+    if(!group||e.button!==0||fingers.size>=2)return;
+    interrupt();transform();
+    bounds=box.getBoundingClientRect();
     const node=e.target.closest("[data-node]");
     (node||box).setPointerCapture(e.pointerId);
     fingers.set(e.pointerId,e);
@@ -253,19 +344,23 @@ function graphScene(inspect) {
     if(!ignore&&Math.hypot(dx,dy)<5)return;
     ignore=true;
     if(moving.point){
-      moving.point.x+=dx/scale;moving.point.y+=dy/scale;position();
+      moving.point.x+=dx/scale;moving.point.y+=dy/scale;layoutDirty=true;
     }else{
       x+=dx;y+=dy;
-      if(moving.span&&next.span)zoom(next.span/moving.span,next.cx,next.cy);
-      else transform();
+      if(moving.span&&next.span)
+        ({x,y,scale}=magnify({x,y,scale},next.span/moving.span,next.cx,next.cy));
     }
+    if(!dragFrame)dragFrame=requestAnimationFrame(paint);
     moving={...next,point:moving.point};
   };
   box.onpointerup=box.onpointercancel=box.onlostpointercapture=e=>{
-    if(fingers.delete(e.pointerId))moving=fingers.size?touch():null;
+    if(fingers.delete(e.pointerId)){
+      if(dragFrame)paint();
+      moving=fingers.size?touch():null;
+    }
   };
   $("map-zoom-in").onclick=()=>zoom(1.24);
   $("map-zoom-out").onclick=()=>zoom(1/1.24);
-  $("map-fit").onclick=fit;
-  return {update,clear};
+  $("map-fit").onclick=reset;
+  return {update,clear,pause,center:id=>reveal(points.find(p=>p.node.id===id),true)};
 }

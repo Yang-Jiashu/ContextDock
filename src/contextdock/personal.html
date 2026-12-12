@@ -14,6 +14,7 @@
 <script defer src="/continuity.js"></script><script defer src="/memory-source.js"></script>
 <link rel="stylesheet" href="/graph.css">
 <script defer src="/graph-pack.js"></script><script defer src="/graph-view.js"></script><script defer src="/graph.js"></script>
+<link rel="stylesheet" href="/dock.css"><script defer src="/dock.js"></script>
 <script defer src="/personal-push.js"></script><script defer src="/personal.js"></script>
 </head>
 <body>
@@ -40,6 +41,11 @@
 <symbol id="i-frame" viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/><circle cx="12" cy="12" r="3"/></symbol>
 <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h1m-1 6h1m-1 6h1"/></symbol>
 <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M9 6h8a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h8"/></symbol>
+<symbol id="i-terminal" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9-1h7"/></symbol>
+<symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-6L16 3a2 2 0 0 1 3 0l2 2a2 2 0 0 1 0 3L10 19l-6 1ZM14 5l5 5M5 14l5 5"/></symbol>
+<symbol id="i-stack" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7Zm-10 10 10 5 10-5M2 17l10 5 10-5"/></symbol>
+<symbol id="i-magic" viewBox="0 0 24 24"><path d="M10 4q1 9 8 9-7 1-8 9-1-8-8-9 7 0 8-9Zm9-3v7m-3-3.5h6"/></symbol>
+<symbol id="i-adapter" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-2-14-4 18"/></symbol>
 </defs></svg>
 <div id="gate">
   <form id="pair-form" hidden>
@@ -51,7 +57,8 @@
     <button id="pair-submit" class="solid" data-t="connect"></button>
     <p class="fine" id="pair-tip"></p>
   </form>
-  <span id="loading">ContextDock</span>
+  <div id="loading" role="status">ContextDock</div>
+  <button id="retry-load" class="light" hidden></button>
 </div>
 <div id="app" hidden>
   <aside>
@@ -71,17 +78,26 @@
       <section id="today" hidden>
         <div id="welcome">
           <div class="intro"><p id="date"></p><h1 id="greeting"></h1><p id="summary"></p></div>
-          <svg class="flight" viewBox="0 0 400 160" aria-hidden="true">
-            <g fill="none" stroke="#a5a7ae" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="5 8">
-              <path d="M5 115C86 169 169 101 134 76C103 54 80 114 159 115Q197 117 256 84"/>
-            </g>
-            <circle cx="293" cy="80" r="71" fill="#ffc419"/>
-            <g transform="translate(224 8) rotate(-12 72 72) scale(1.11)">
-              <path id="dori" fill="#141519" fill-rule="evenodd" d="M73 25c19 0 31 12 33 28l12 9q2 1 0 2l-15 7q-8 31-42 31H15q-4 0-1-4l19-23H14q-4 0-1-4l30-33q11-13 30-13Zm-11 21q-7 0-8.5 8l-2.5 13q-1.5 9 6.5 9 7 0 8.5-8l2.5-13q1.5-9-6.5-9Zm24 0q-7 0-8.5 8l-2.5 13q-1.5 9 6.5 9 7 0 8.5-8l2.5-13q1.5-9-6.5-9Z"/>
-            </g>
-            <path fill="#141519" d="M197 21q2 15 16 17-14 3-16 17-2-14-16-17 14-2 16-17ZM367 104q1 10 11 12-10 2-11 12-2-10-12-12 10-2 12-12Z"/>
-            <path d="m356 41 13-13m-2 27 17-4" fill="none" stroke="#141519" stroke-linecap="round" stroke-width="4"/>
-          </svg>
+          <div id="landing">
+            <div id="runway">
+              <div id="agent-dock" role="group"></div>
+              <div id="perch" aria-hidden="true">
+                <svg id="dori-bird" class="dori-bird" viewBox="0 0 128 112">
+                  <defs>
+                    <linearGradient id="feathers" x1="0" x2=".3" y1="0" y2="1">
+                      <stop stop-color="#626477"/><stop offset=".53" stop-color="#272837"/><stop offset="1" stop-color="#10111a"/>
+                    </linearGradient>
+                  </defs>
+                  <g id="dori">
+                    <path fill="#0c0d12" d="M73 13c19 0 32 13 34 29l12 10v7l-15 8q-8 32-42 32H13v-8l20-19H12v-9l31-36q11-14 30-14Z"/>
+                    <path fill="url(#feathers)" d="M73 13c19 0 31 12 33 28l12 9q2 1 0 2l-15 7q-8 31-42 31H15q-4 0-1-4l19-23H14q-4 0-1-4l30-33q11-13 30-13Z"/>
+                    <path fill="none" stroke="#ffffff47" stroke-width="3" d="M27 49 46 29Q61 12 83 18"/>
+                    <path id="dori-eyes" fill="#ffc419" d="M62 34q-7 0-8.5 8l-2.5 13q-1.5 9 6.5 9 7 0 8.5-8l2.5-13q1.5-9-6.5-9Zm24 0q-7 0-8.5 8l-2.5 13q-1.5 9 6.5 9 7 0 8.5-8l2.5-13q1.5-9-6.5-9Z"/>
+                  </g>
+                </svg>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
       <section id="goals" hidden>

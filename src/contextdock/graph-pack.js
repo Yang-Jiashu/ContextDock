@@ -37,7 +37,10 @@ const GraphPack = (() => {
     const queue = [root];
     for (let i = 0; i < queue.length; i++) {
       const from = queue[i], entry = previous.get(from);
-      if (related && entry.depth >= 3) continue;
+      // A reused preference is useful on its own. Do not follow it back to
+      // its source chat or forward to another topic when suggesting records.
+      // The explicit path finder still traverses every recorded relation.
+      if (related && (entry.depth >= 3 || entry.edge?.kind === "used")) continue;
       for (const {edge, to} of graph.neighbors.get(from)) {
         if (previous.has(to)) continue;
         if (related) {
@@ -45,7 +48,6 @@ const GraphPack = (() => {
           // Only a user focusing on such a hub may fan out through it.
           if (edge.kind === "turn" && (from !== root || graph.nodes.get(from).kind !== "thread")) continue;
           if (edge.kind === "used" && from !== root && graph.nodes.get(from).kind === "memory") continue;
-          if (entry.edge?.kind === "used" && graph.nodes.get(from).kind === "turn") continue;
         }
         previous.set(to, {from, depth: entry.depth + 1, edge});
         queue.push(to);

@@ -250,3 +250,26 @@ def test_assistant_dispatch_api(store, clock, plans, live, monkeypatch):
         call("schedule", dict(args, run_at=clock.after(1), device="other"))
     result = call("cancel", {"plan_id": first["id"]})
     assert result["status"] == "cancelled"
+
+
+@pytest.mark.parametrize("late_by", [2, 62], ids=["deadline", "grace"])
+def test_write_lock_wait_cannot_extend_approval(store, agent, live, clock, monkeypatch, late_by):
+    deadline = clock.monotonic() + (2 if late_by == 2 else 1800)
+    plans = planner.Planner(store, deadline=deadline)
+    item = plans.schedule(**approved(store), run_at=clock.after(1))
+    clock.seconds = 1
+    original = store._transaction
+
+    def waited(*, write=False):
+        if write:
+            # Simulate BEGIN IMMEDIATE waiting while the worker remains online.
+            clock.seconds = late_by
+        return original(write=write)
+
+    with original(write=True) as db:
+        db.execute("UPDATE worker_leases SET expires=?", (clock.time() + 120,))
+    monkeypatch.setattr(store, "_transaction", waited)
+    plans.tick()
+    assert plans.list_items("phone-a") == [{**item, "status": "needs_review"}]
+    assert store.revision() == 0
+    assert agent.claim_dispatch(token=live) is None

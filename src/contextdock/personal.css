@@ -32,7 +32,7 @@ small,.fine { font-size:13px }
 .sub { margin:8px 0 20px; font-size:14px; text-wrap:pretty }
 [role=alert] { color:var(--danger); font-size:14px }
 [role=alert]:not(:empty) { margin-top:12px }
-svg:not(.flight) {
+svg:not(.dori-bird) {
   flex:none; width:20px; height:20px; fill:none; stroke:currentColor;
   stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round;
 }
@@ -119,7 +119,7 @@ header {
   border-bottom:1px solid var(--line);
 }
 header .row { gap:3px; flex:none }
-header svg:not(.flight) { width:22px; height:22px }
+header svg:not(.dori-bird) { width:22px; height:22px }
 #bell[aria-pressed=true] { position:relative }
 #bell[aria-pressed=true]::after {
   content:""; position:absolute; top:8px; right:8px; width:7px; height:7px;
@@ -135,14 +135,13 @@ header svg:not(.flight) { width:22px; height:22px }
   margin:0 auto; padding:var(--top) 0 calc(var(--nav) + 56px);
 }
 
-/* Keep the mascot clear of the date and workspace summary. */
+/* Today */
 #welcome { position:relative; display:flex; align-items:center; min-height:156px; margin-bottom:13px }
 .intro { position:relative; z-index:1; width:57%; padding:6px 0 14px 3px }
 #date { display:flex; align-items:center; gap:9px; color:var(--muted); font-weight:550; font-size:14px }
 #date::before { content:""; background:var(--gold); height:13px; width:4px; border-radius:3px }
 #greeting { margin:7px 0 9px; font-size:clamp(36px,3.8vw,48px); letter-spacing:-.05em; font-weight:740 }
 #summary { color:#555962; text-wrap:pretty }
-.flight { position:absolute; right:0; width:min(45%,400px); pointer-events:none }
 #compose {
   position:relative; z-index:2; padding:20px 19px 16px 22px;
   background:white; border:1px solid #dfe0e5; border-radius:22px;
@@ -341,7 +340,6 @@ dialog #toast {
   #greeting { margin:6px 0; font-size:clamp(26px,7vw,34px) }
   #date,#summary { font-size:13px }
   #summary { line-height:1.55 }
-  .flight { width:clamp(200px,63%,256px); right:-2%; clip-path:inset(0 0 0 44%) }
   #compose { padding:14px 12px 11px; border-radius:17px }
   #composer { font-size:16px; min-height:65px }
   #compose .line { margin-top:8px; gap:5px }
@@ -397,7 +395,6 @@ dialog #toast {
   #continue-work span { display:none }
   #continue-work { min-width:38px }
   .intro { width:65%; padding-left:1px }
-  .flight { width:185px }
   #greeting { font-size:23px }
 }
 @media (max-height:480px) {

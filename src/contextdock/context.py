@@ -1,0 +1,162 @@
+"""ContextDock v1. A provider-independent, project-scoped request/reply interface.
+
+Contexts are bound at construction. An untrusted request cannot select a project, change
+the writer, open a file, dispatch a model or run a command. Only shared journal data
+is accessible. The stdio framing in context_cli uses this same interface.
+"""
+
+import sqlite3
+from pathlib import Path
+
+from .brief import brief
+from .store import KINDS, Store, clean
+
+VERSION = 1
+MAX_LINE = 65536
+
+# Keep discovery and the field allowlist in sync. Optional fields must be omitted
+# rather than set to null. No implicit string-to-number or boolean-to-int coercion.
+_OPERATIONS = {
+    # name        required                         optional
+    "describe": ((), ()),
+    "snapshot": ((), ("limit",)),
+    "pull": ((), ("after", "limit")),
+    "brief": ((), ("limit", "max_chars", "lang")),
+    "get": (("record_type", "record_id"), ()),
+    "search": (("query",), ("limit", "before", "kind", "author", "to_agent", "file")),
+    "tasks": ((), ("limit", "before", "status", "owner", "to_agent")),
+    "publish": (("body",), ("kind", "files", "to_agent", "task_title", "request_id")),
+    "claim": (("task_id", "revision"), ()),
+    "release": (("task_id", "revision"), ()),
+    "finish": (("task_id", "revision", "summary"), ()),
+}
+_WRITE = {"publish", "claim", "release", "finish"}
+_NUMBERS = {"record_id", "task_id", "revision", "limit", "before", "after", "max_chars"}
+
+
+def error(code: str, message: str, request_id=None) -> dict:
+    return {
+        "v": VERSION,
+        "id": request_id,
+        "ok": False,
+        "error": {"code": code, "message": message},
+    }
+
+
+def _identifier(token):
+    if token is None or (type(token) is int and 0 <= token < 2**53):
+        return token
+    if isinstance(token, str) and token.isprintable() and clean(token, "id", 128) == token:
+        return token
+    raise ValueError("Use a short string or safe integer id")
+
+
+def _parameters(op: str, data: dict) -> None:
+    required, optional = _OPERATIONS[op]
+    if set(data).difference(required, optional):
+        raise ValueError(f"Unexpected field for {op}. Check describe.")
+    for key in required:
+        if key not in data:
+            raise ValueError(f"Missing {key}")
+    for key, value in data.items():
+        if key in _NUMBERS:
+            minimum = 0 if key == "after" else 1
+            if type(value) is not int or not minimum <= value < 2**63:
+                raise ValueError(f"Invalid integer for {key}")
+        elif key == "files":
+            if not isinstance(value, list) or not all(isinstance(p, str) for p in value):
+                raise ValueError("files must be an array of relative path strings")
+        elif not isinstance(value, str):
+            raise ValueError(f"{key} must be a string")
+    if "lang" in data and data["lang"] not in ("en", "zh"):
+        raise ValueError("Use lang en or zh")
+
+
+class Context:
+    """One local project and agent per adapter. request() consumes and returns JSON objects."""
+
+    def __init__(
+        self,
+        project: str | Path,
+        agent: str,
+        *,
+        home: str | Path | None = None,
+        read_only: bool = False,
+    ):
+        self._store = Store(Path(project), agent, home=Path(home) if home is not None else None)
+        self._read_only = read_only
+        # A routing check for persisted cursors, not an authentication token.
+        self.scope = self._store.workspace_id
+
+    def request(self, message: dict) -> dict:
+        """Return a v1 envelope. Clients should check ok before consuming result."""
+        ident = None
+        try:
+            if not isinstance(message, dict):
+                return error("invalid_request", "Expected one JSON object")
+            data = message.copy()
+            ident = _identifier(data.pop("id", None))
+            version = data.pop("v", None)
+            if type(version) is not int or version != VERSION:
+                return error("unsupported_version", "Expected v=1", ident)
+            if data.pop("scope", self.scope) != self.scope:
+                return error("scope_mismatch", "Cursor belongs to a different project", ident)
+            op = data.pop("op", None)
+            if not isinstance(op, str) or op not in _OPERATIONS:
+                return error("unknown_op", "Use describe for available operations", ident)
+            if self._read_only and op in _WRITE:
+                return error("read_only", "Writes are disabled for this adapter", ident)
+            _parameters(op, data)
+            result = self._execute(op, data)
+            return {"v": VERSION, "id": ident, "ok": True, "scope": self.scope, "result": result}
+        except UnicodeError:
+            return error("invalid_request", "Use valid UTF-8 text", ident)
+        except ValueError as exc:
+            return error("invalid_request", str(exc), ident)
+        except (sqlite3.Error, OSError):
+            return error("storage_error", "Could not access this project journal", ident)
+
+    def _execute(self, op: str, data: dict) -> dict:
+        store = self._store
+        if op == "describe":
+            return {
+                "protocol": "contextdock",
+                "project": store.project,
+                "agent": store.agent,
+                "read_only": self._read_only,
+                "max_line_bytes": MAX_LINE,
+                "kinds": list(KINDS),
+                "operations": {
+                    method: {
+                        "required": list(req),
+                        "optional": list(opt),
+                        "writes": method in _WRITE,
+                    }
+                    for method, (req, opt) in _OPERATIONS.items()
+                    if not (self._read_only and method in _WRITE)
+                },
+            }
+        if op == "snapshot":
+            return store.read(**data)
+        if op == "pull":
+            return store.read(after=data.get("after", 0), limit=data.get("limit", 20))
+        if op == "brief":
+            state = store.read(limit=data.pop("limit", 20))
+            return {"revision": state["revision"], "markdown": brief(state, **data)}
+        if op == "get":
+            return store.get(**data)
+        if op == "search":
+            return store.search(agent=data.pop("author", None), **data)
+        if op == "tasks":
+            return store.list_tasks(**data)
+        if op == "publish":
+            kind = data.pop("kind", "handoff" if "task_title" in data else "note")
+            if kind == "handoff":
+                return store.handoff(**data)
+            if "task_title" in data:
+                raise ValueError("task_title requires kind handoff")
+            return {"note": store.write(kind=kind, **data), "task": None}
+        if op in ("claim", "release", "finish"):
+            revision = data.pop("revision")
+            return {"task": store.change_task(action=op, expected_revision=revision, **data)}
+        raise ValueError("Unsupported operation")

@@ -63,6 +63,7 @@ def snapshot(store, phone, *, plans=None):
     todos, active_goals = goals.snapshot(store)
     state = {
         "project": store.project,
+        "workspace_id": store.workspace_id,
         "isolated": store.isolated,
         "phone": phone,
         "workers": workers,

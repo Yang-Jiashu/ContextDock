@@ -41,6 +41,9 @@
 #map-viewport:active { cursor:grabbing }
 #map-canvas { width:100%; height:100%; overflow:visible; stroke:none; display:block }
 #map-canvas [data-node] { cursor:pointer; outline:none; -webkit-tap-highlight-color:transparent }
+#map-viewport:active [data-node] { cursor:grabbing }
+#map-results,#map-inspector,#map-picks { overscroll-behavior:contain }
+#map-body[aria-busy] #map-canvas { opacity:.6 }
 #map-canvas [data-node]:focus-visible circle:first-of-type,#map-canvas [data-node]:hover circle:first-of-type { stroke:#fff; stroke-width:1.75 }
 #map-empty { position:absolute; inset:35% 12%; display:grid; place-items:center; color:#b5bac7; text-align:center; pointer-events:none }
 #map-empty:empty,#map-trail:empty,#map-error:empty,#map-picks:empty { display:none }
@@ -147,3 +150,24 @@
   #context-map { overflow:auto }
   #map-body,#map-editor { min-height:370px }
 }
+/* All navigation remains available with reduced motion. Keep the camera and
+   pointer transforms under the renderer's control, even during transitions. */
+@media (prefers-reduced-motion:no-preference){
+  #map-canvas { transition:opacity .16s ease-out }
+  #map-canvas>g,#map-results,#map-editor { animation:map-appear .2s ease-out }
+  #map-canvas>g>path { transition:stroke .18s,stroke-width .18s,opacity .18s,fill .18s }
+  #map-canvas [data-node],#map-canvas [data-node]>circle { transition:opacity .16s }
+  #map-canvas [data-node][aria-pressed=true]>circle:nth-of-type(2) {
+    transform-box:fill-box; transform-origin:center;
+    animation:map-focus .36s cubic-bezier(.25,.95,.32,1);
+  }
+  #map-canvas [data-node]>g[visibility=visible] {
+    transform-box:fill-box; transform-origin:center;
+    animation:map-appear .17s ease-out;
+  }
+  #map-detail>*,#map-trail:not(:empty) { animation:map-slide .2s cubic-bezier(.22,.7,.27,1) }
+  #map-actions button:enabled:active,.map-chip:active { transform:scale(.96) }
+}
+@keyframes map-appear { from { opacity:0 } }
+@keyframes map-slide { from { opacity:0; transform:translateY(5px) } }
+@keyframes map-focus { 0% { transform:scale(.78) } 55% { transform:scale(1.26) } }

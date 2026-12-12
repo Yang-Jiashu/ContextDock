@@ -25,6 +25,7 @@ extension Color {
 
 struct DockAction: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -36,7 +37,11 @@ struct DockAction: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 46)
             .background(enabled ? Color.dockAmber : Color.dockCanvas,
                         in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .opacity(configuration.isPressed ? 0.78 : 1)
+            .opacity(configuration.isPressed ? 0.84 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .animation(reduceMotion ? nil : (configuration.isPressed
+                ? .easeOut(duration: 0.075) : .spring(duration: 0.25, bounce: 0.3)),
+                value: configuration.isPressed)
             .contentShape(Rectangle())
     }
 }
@@ -72,6 +77,8 @@ struct DoriMark: View {
 
 struct DoriHeader<Content: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var arrived = false
     let content: Content
 
     init(@ViewBuilder content: () -> Content) {
@@ -84,6 +91,13 @@ struct DoriHeader<Content: View>: View {
             : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
         layout {
             DoriMark(side: 56)
+                .rotationEffect(.degrees(arrived || reduceMotion ? 0 : -6), anchor: .bottom)
+                .offset(y: arrived || reduceMotion ? 0 : 6)
+                .onAppear {
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.38, bounce: 0.38)) {
+                        arrived = true
+                    }
+                }
             VStack(alignment: .leading, spacing: 4) { content }
                 .fixedSize(horizontal: false, vertical: true)
         }

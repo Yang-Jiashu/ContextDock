@@ -304,3 +304,22 @@ def test_cli_personal_defaults_to_isolation_inside_git_home(tmp_path, monkeypatc
     assert main(["personal", "--remote", "--open"]) == 1
     assert main(["personal", "--origin", ORIGIN]) == 1
     assert len(captured) == 2
+
+
+def test_workspace_ids_are_stable_and_separate_same_named_projects(tmp_path):
+    data = tmp_path / "data"
+    ids = []
+    for parent in ("a", "b"):
+        root = tmp_path / parent / "demo"
+        root.mkdir(parents=True)
+        store = assistant.workspace(root, data)
+        assert store.project == "demo"
+        assert store.workspace_id == assistant.workspace(root / ".", data).workspace_id
+        assert store.workspace_id != assistant.workspace(root, tmp_path / "alternate").workspace_id
+        with session(store) as (server, client):
+            pair(server, client)
+            item = client.get(API).raise_for_status().json()
+            assert item["workspace_id"] == store.workspace_id
+            assert len(store.workspace_id) == 32 and root.name not in store.workspace_id
+        ids.append(store.workspace_id)
+    assert ids[0] != ids[1]

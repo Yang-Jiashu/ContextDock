@@ -87,6 +87,25 @@ test("a shared chat and a reused memory never pull unrelated chats into a turn",
   assert.ok(!ids("todo:3").includes("memory:5"));
 });
 
+test("recommendations stop at a reused preference while explicit paths reach its source", () => {
+  const data = {
+    nodes: [
+      turn(1, {text: "Tax forms"}), node("memory:1", "Answer briefly"),
+      node("memory:2", "Review tax forms"), turn(2, {text: "Bicycle trip", thread_id: 2})
+    ],
+    edges: [
+      edge("turn:1","memory:1","source"), edge("turn:1","memory:2","source"),
+      edge("memory:1","turn:2","used")
+    ],
+    matches: ["turn:1", "memory:2"]
+  };
+  for (const query of ["", "tax"]) {
+    assert.deepEqual(pack.suggest(data, "turn:2", query).map(n => n.id), ["turn:2", "memory:1"]);
+  }
+  assert.deepEqual(pack.path(data, "turn:2", "memory:2"), ["turn:2","memory:1","turn:1","memory:2"]);
+  assert.ok(pack.suggest(data, "memory:1").some(n => n.id === "turn:1"));
+});
+
 test("a literal query can promote a connected candidate without global expansion", () => {
   const data = graph();
   for (let i=20; i<36; i++) {
