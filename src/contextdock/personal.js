@@ -10,6 +10,7 @@ if (!["zh","en"].includes(language)) language=navigator.language.startsWith("zh"
 const zh=()=>language==="zh";
 const tr=(a,b)=>zh()?a:b;
 const copy={
+  goals:["目标","Goals"],newGoal:["新建目标","New goal"],makePlan:["让 AI 拆解","Plan with AI"],importGoal:["导入清单","Import a list"],
   pair:["连接个人助理","Pair your assistant"],code:["一次性配对码","One-time pairing code"],
   connect:["连接这台设备","Connect this device"],today:["今天","Today"],chat:["对话","Chats"],
   todos:["待办","To-dos"],memory:["记忆","Memory"],settings:["设置","Settings"],
@@ -74,9 +75,9 @@ function when(s){
 let state=null, tag="", view="today", current=null, selected=new Set(), pending=null;
 let bearer="", revoking=false, busy=false, fresh=0, expireTimer, lastMinute="", newChat=false;
 let target={todo:Number(fragment.get("todo")),task:Number(fragment.get("task"))};
-const pages=["today","chat","todos","memory"];
+const pages=["today","chat","goals","todos","memory"];
 function translate(){
-  setupCapture();
+  setupCapture();setupGoals();
   document.documentElement.lang=zh()?"zh-CN":"en";
   for(const node of document.querySelectorAll("[data-t]")) node.textContent=t(node.dataset.t);
   for(const node of document.querySelectorAll(".language")) {
@@ -132,9 +133,10 @@ async function post(path,data){
 const mutate=(name,data)=>post("/api/personal/"+name,data);
 function lock(message=""){
   clearTimeout(expireTimer); fresh++;
-  closeCapture();clearActions();
+  closeCapture();clearActions();resetGoals();
   state=null; tag=bearer=""; current=null; view="today";newChat=false;
   selected.clear(); pending=null;
+  $("allow-tools").checked=false;$("allow-tools").onchange=null;
   try {sessionStorage.removeItem(key);}catch{}
   for(const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
   for(const id of ["turns","memory-list","choices","todos-list","recent","latest","today-list","thread-select","preview-title","preview-body","review-info","session-name","space-name","worker","toast"]) $(id).replaceChildren();
@@ -296,7 +298,7 @@ function chats(){
       if(turn.answer){
         const todo=button("text",t("addTodo"),()=>draft("todo",turn.answer.slice(0,240)),"plus");
         const save=button("text",t("remember"),()=>draft("memory",turn.answer.slice(0,500)),"memory");
-        const row=el("div","row");row.append(todo,save,shareButton(turn.answer));a.append(row);
+        const row=el("div","row");row.append(todo,save,shareButton(turn.answer),planFromReply(turn));a.append(row);
       }
       turns.append(q,a);
     }
@@ -362,7 +364,7 @@ function render(){
   $("compose").hidden=!(view==="today"||view==="chat");
   $("home-info").hidden=view!=="today";
   const stay=view==="chat" && window.scrollY+innerHeight>=document.documentElement.scrollHeight-100;
-  lists();renderPlans();chats();setupComposer();renderAlerts(state.phone);
+  lists();renderPlans();chats();setupComposer();renderGoals();renderAlerts(state.phone);
   if(stay)scrollTo(0,chatBottom());
 }
 function chatBottom(){
@@ -373,13 +375,16 @@ function show(next,thread){
   if(!state)return;
   if(next==="chat"){
     if(thread!==undefined){
+      detachStep();
       if(thread!==current || view!==next){
         $("composer").value="";selected.clear();
       }
       current=thread;newChat=!thread;
     }
   }
-  if(view!==next){selected.clear();$("choices").hidden=true;}
+  if(view!==next){
+    if(linkedStep){detachStep();$("composer").value="";}
+    selected.clear();$("choices").hidden=true;}
   view=next;
   render();
   if(view==="chat"&&current && !$("composer").value){
@@ -433,6 +438,8 @@ function review(op,args,body,info="",title=""){
     tr("本次会调用模型，可能收费。上方内容和答复将保存在"+(state.isolated?"个人空间":"项目共享记录")+"，其他配对设备可见。","Model fees may apply. The content above and the answer will be saved in "+(state.isolated?"your personal space":"the shared project journal")+" and visible to paired devices."):
     op==="remember"?t("memoryNote"):op==="forget"?tr("删除后，历史对话和项目记录中已分享的副本仍会保留。","Previously shared copies remain in conversations and project history."):
     op==="remove"?tr("删除后不再提醒。","This also cancels the reminder."):"";
+  if(args.step)$("review-info").textContent+=tr(" 回复会关联到当前目标步骤，完成状态由你确认。"," The reply will be linked to this step. You mark the step complete.");
+  prepareTools(op);
   prepareActions(op,body);
   dlg.showModal();
   if(edit && !body)$("draft-text").focus();
@@ -446,11 +453,12 @@ async function submit(){
   const text=$("composer").value.trim();
   if(!text){$("composer").focus();return;}
   if(sending||!state)return;
+  const ticket=linkedStep;
   const which=view,thread=current, agent=chooseWorker(text), memory_ids=[...selected];
   sending=true;$("send").disabled=true;
   try{
     const suggestion=await mutate("parse",{text,now:clock()});
-    if(!state||which!==view||thread!==current||$("composer").value.trim()!==text)return;
+    if(!state||which!==view||thread!==current||ticket!==linkedStep||$("composer").value.trim()!==text)return;
     if(suggestion.kind==="brief"){brief();return;}
     if(["memory","todo"].includes(suggestion.kind)){
       draft(suggestion.kind,suggestion.text,suggestion.due_at,true);
@@ -461,14 +469,15 @@ async function submit(){
       return;
     }
     const question={agent,thread_id:view==="chat"?current:null,memory_ids,lang:language,text};
+    if(linkedStep)question.step={...linkedStep};
     const preview=await mutate("preview",question);
-    if(!state||which!==view||thread!==current||$("composer").value.trim()!==text)return;
+    if(!state||which!==view||thread!==current||ticket!==linkedStep||$("composer").value.trim()!==text)return;
     review("send",{...question,digest:preview.digest,request_id:randomId()},preview.body,[preview.engine,preview.model].filter(Boolean).join(" · "),preview.title);
   }catch(e){toast(errorText(e));}
   finally{sending=false;$("send").disabled=false;}
 }
 async function confirmAction(){
-  if(!pending||busy||!state)return;
+  if(!pending||busy||!state||$("confirm").disabled)return;
   const {op,args,fromInput}=pending;
   const data={...args};
   $("review-error").textContent="";
@@ -495,7 +504,7 @@ async function confirmAction(){
     $("review").close();pending=null;
     if(fromInput||op==="send")$("composer").value="";
     if(op==="send"){
-      selected.clear();$("choices").hidden=true;
+      detachStep();selected.clear();$("choices").hidden=true;
       if(!delayed){current=result.thread_id; newChat=false;view="chat";}
     }
     await refresh();

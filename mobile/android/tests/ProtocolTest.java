@@ -2,7 +2,13 @@ package io.github.yangjiashu.contextdock;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
+import java.time.ZoneId;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -22,7 +28,95 @@ public final class ProtocolTest {
         throw new AssertionError("Missing reply");
     }
 
+    private static EventDraft read(String text) throws IOException {
+        return EventDraft.read(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)),
+            ZoneId.of("Asia/Shanghai"));
+    }
+
+    private static void calendars() throws Exception {
+        String event = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\n"
+            + "SUMMARY:早会\\,周一\\;\r\n 交流\r\nDTSTART:20300107T010000Z\r\n"
+            + "BEGIN:VALARM\r\nSUMMARY:ignored\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        EventDraft utc = read(event);
+        check(utc.title.equals("早会,周一;交流"));
+        check(utc.start.equals(Instant.parse("2030-01-07T01:00:00Z")));
+        check(read(event.replace("T010000Z","T090000")).start.equals(utc.start));
+        check(read(event.replace("DTSTART:20300107T010000Z",
+            "DTSTART;TZID=Asia/Shanghai:20300107T090000")).start.equals(utc.start));
+        for (String invalid : new String[] {event + event, event.replace("SUMMARY:早","RRULE:FREQ=DAILY\nSUMMARY:早"),
+                event.replace("T010000Z",""), event.replace("20300107","20300231"),
+                event.replace("DTSTART:20300107T010000Z","DTSTART;TZID=America/New_York:20260308T023000"),
+                event.replace("DTSTART:20300107T010000Z","DTSTART;TZID=America/New_York:20261101T013000"),
+                event.replace("SUMMARY:早","SUMMARY:"+((char)0x202e)+"早"),
+                event.replace("SUMMARY:早","STATUS:CANCELLED\nSUMMARY:早"),
+                event.replace("SUMMARY:早","SUMMARY:other\nSUMMARY:早"), "x".repeat(65537)}) {
+            try {read(invalid);throw new AssertionError();}
+            catch (IOException | DateTimeException expected) { }
+        }
+        Instant start=utc.start, end=start.plusSeconds(86400);
+        check(Timing.allowed(start.plusSeconds(60),start,end));
+        check(!Timing.allowed(start,start,end));
+        check(!Timing.allowed(end,start,end));
+        check(!Timing.allowed(start.plusSeconds(604801),start,start.plusSeconds(700000)));
+    }
+
+    private static void schedules(Client phone, long thread) throws Exception {
+        JSONObject ask = new JSONObject().put("agent","codex").put("text","接续").put("lang","zh")
+            .put("thread_id",thread).put("memory_ids",new JSONArray());
+        JSONObject review = phone.post("preview",ask);
+        check(phone.get().getJSONArray("plans").length()==0);
+        Instant future = Instant.now().truncatedTo(ChronoUnit.SECONDS).plusSeconds(600);
+        JSONObject plan = phone.approve(ask,review,"scheduled-one",future);
+        check(plan.getString("status").equals("scheduled") && plan.getLong("thread_id")==thread);
+        check(phone.get().getJSONArray("plans").length()==1);
+        check(phone.get().getJSONArray("threads").getJSONObject(0).getJSONArray("turns").length()==2);
+        // The same approved preview may never be used to send immediately as well.
+        try {phone.approve(ask,review,"scheduled-one",null);throw new AssertionError();}
+        catch(Client.Error expected) {check(expected.code==409);}
+        phone.post("cancel",new JSONObject().put("plan_id",plan.getString("id")));
+        check(phone.get().getJSONArray("plans").getJSONObject(0).getString("status").equals("cancelled"));
+        JSONObject again = phone.post("preview",ask);
+        Instant soon = Instant.now().truncatedTo(ChronoUnit.MILLIS).plusMillis(900);
+        phone.approve(ask,again,"scheduled-two",soon);
+        JSONObject done = waitForReply(phone,3);
+        check(done.getLong("id")==thread);
+        check(done.getJSONArray("turns").getJSONObject(2).getString("answer").equals("answer-codex"));
+        JSONObject dispatched=phone.get().getJSONArray("plans").getJSONObject(0);
+        check(dispatched.getString("status").equals("dispatched"));
+        try {
+            phone.post("cancel",new JSONObject().put("plan_id",dispatched.getString("id")));
+            throw new AssertionError();
+        } catch (Client.Error expected) {check(expected.code==409);}
+        // This remaining plan must be revoked when disconnecting.
+        phone.approve(ask,phone.post("preview",ask),"scheduled-three",future);
+    }
+
+    private static void goals(Client phone) throws Exception {
+        JSONArray steps = new JSONArray().put(new JSONObject().put("title","核对清单").put("due_at",JSONObject.NULL));
+        JSONObject goal = phone.post("goal",new JSONObject().put("title","准备出行").put("steps",steps)
+            .put("request_id","goal-one"));
+        long goalId=goal.getLong("id");
+        long itemId=goal.getJSONArray("items").getLong(0);
+        check(phone.get().getJSONArray("goals").length()==1);
+        JSONArray results=phone.post("recall",new JSONObject().put("query","出行")).getJSONArray("matches");
+        check(results.length()==1 && results.getJSONObject(0).getString("kind").equals("goal"));
+        JSONObject step = new JSONObject().put("goal_id",goalId).put("item_id",itemId);
+        JSONObject question = new JSONObject().put("agent","codex").put("text","核对清单").put("lang","zh")
+            .put("thread_id",JSONObject.NULL).put("memory_ids",new JSONArray()).put("step",step);
+        phone.approve(question,phone.post("preview",question),"goal-two",null);
+        check(phone.get().getJSONArray("runs").getJSONObject(0).getLong("item_id")==itemId);
+        JSONArray runs = phone.post("step_runs",step).getJSONArray("runs");
+        check(runs.getJSONObject(0).getString("answer").equals("answer-codex"));
+        check(!phone.get().getJSONArray("goals").getJSONObject(0).getBoolean("completed"));
+        phone.post("set_done",new JSONObject().put("item_id",itemId).put("done",true));
+        check(phone.get().getJSONArray("goals").getJSONObject(0).getBoolean("completed"));
+        phone.post("archive",new JSONObject().put("goal_id",goalId));
+        check(phone.get().getJSONArray("goals").length()==0);
+        phone.post("remove",new JSONObject().put("item_id",itemId));
+    }
+
     public static void main(String[] args) throws Exception {
+        calendars();
         Endpoint e = new Endpoint("https://desktop.demo.ts.net:443/");
         check(e.origin.equals("https://desktop.demo.ts.net"));
         String token = "__Host-contextdock-443=" + "a".repeat(43);
@@ -50,6 +144,10 @@ public final class ProtocolTest {
         todo.put("id",2);
         check(changes.accept(state,now.plusSeconds(400)).isEmpty());
 
+        state.put("plans",new JSONArray().put(new JSONObject().put("id","p").put("status","needs_review")));
+        check(changes.accept(state,now.plusSeconds(401)).size()==1);
+        check(changes.accept(state,now.plusSeconds(402)).isEmpty());
+
         Client phone = new Client(args[0]);
         phone.pair(new BufferedReader(new InputStreamReader(System.in)).readLine());
         try { phone.post("redirect",new JSONObject()); throw new AssertionError(); }
@@ -68,18 +166,20 @@ public final class ProtocolTest {
         JSONObject preview = phone.post("preview",ask);
         check(preview.getString("body").contains("测试"));
         check(phone.get().getJSONArray("threads").length()==0);
-        phone.post("send",ask.put("request_id","c").put("digest",preview.getString("digest")));
+        phone.approve(ask,preview,"c",null);
         JSONObject first = waitForReply(phone,1);
         JSONObject followup = new JSONObject().put("agent","review").put("text","复核").put("lang","zh")
             .put("thread_id",first.getLong("id")).put("memory_ids",new JSONArray());
         JSONObject reviewed = phone.post("preview",followup);
         check(reviewed.getString("body").contains("answer-codex"));
         check(!reviewed.getString("body").contains("测试"));
-        phone.post("send",followup.put("request_id","d").put("digest",reviewed.getString("digest")));
+        phone.approve(followup,reviewed,"d",null);
         JSONObject next = waitForReply(phone,2);
         check(next.getJSONArray("turns").getJSONObject(1).getString("answer").equals("answer-review"));
         phone.post("forget",new JSONObject().put("memory_id",id));
         check(phone.get().getJSONArray("memories").length()==0);
+        schedules(phone,next.getLong("id"));
+        goals(phone);
         phone.disconnect();
         try { phone.get(); throw new AssertionError(); }
         catch(Client.Error error) {check(error.code==401);}

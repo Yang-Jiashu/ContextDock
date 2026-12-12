@@ -13,10 +13,10 @@ Use Python 3.11+ on Windows, macOS or Linux. Before upgrading, stop running serv
 | Installation | On your computer |
 | --- | --- |
 | [uv](https://docs.astral.sh/uv/) | Run `uv tool install .` in the extracted source directory. Use `uv tool install --force .` for upgrades. |
-| Virtual environment | Activate it and run `python -m pip install --upgrade ./contextdock-0.7.0-py3-none-any.whl`, or run `python -m pip install --upgrade .` from source. |
+| Virtual environment | Activate it and run `python -m pip install --upgrade ./contextdock-1.0.0-py3-none-any.whl`, or run `python -m pip install --upgrade .` from source. |
 | Standalone | [Choose a build for your OS and CPU](../packaging/README.md). Keep the original path or update existing MCP client configurations. |
 
-Check `contextdock --version` for 0.7.0. If Windows PowerShell cannot find a uv installation, run `uv tool update-shell` and reopen the terminal. For a standalone build, use your actual path, for example `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" personal --open`.
+Check `contextdock --version` for 1.0.0. If Windows PowerShell cannot find a uv installation, run `uv tool update-shell` and reopen the terminal. For a standalone build, use your actual path, for example `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" personal --open`.
 
 ## Get started on your computer
 
@@ -52,6 +52,14 @@ Use up to 2,000 characters for your message and up to 500 characters per memory.
 - With multiple workers online, **Auto** retains the current conversation's worker if available. Otherwise, coding keywords favor Codex, writing and translation favor Claude, and other requests favor Ollama. Fallback order is Ollama, Codex, then the first available worker. Verify the destination before confirming.
 - Select **Schedule this message** in the preview to [send once later](planner.md). Cancel in To-dos. Keep the computer awake. Stopping the service or signing out cancels pending requests. Closing the tab alone leaves them active.
 - Use **Share** on a reply, to-do or day summary to edit a copy, open a mail draft or use the system share sheet. Confirm sending in the receiving app. A timed to-do can be exported as a 30-minute calendar event. Imported events are independent copies.
+
+## Delegate a goal
+
+Start with [a goal](goals.md) or [import steps](bridges.md). With a worker online, choose **Plan with AI**, review the question and send. Use **Make goal** on its answer to edit the steps before saving. To find previous conversations, memories, tasks or goals, tap the search icon. A quote goes into a draft.
+
+Select **Ask agent** for a step. Optionally authorize [local tools](agent-tools.md) in the web preview. The model may request up to two calculations within three model calls. The tools only see supplied values. A second review creates a new request and needs its own approval. Mark steps complete after inspecting the result. Archived goals leave existing reminders in place.
+
+Before moving to another computer, [back up](backup.md) the private workspace. Backups are unencrypted. Existing databases cannot be overwritten by restore.
 
 ## Pair a phone and enable alerts
 

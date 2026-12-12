@@ -4,7 +4,7 @@ Android 8.0 及以上。界面为简体中文，使用 Android 平台控件和 H
 
 ## 从手机连接
 
-1. 在电脑和手机上登录同一个 Tailscale 私网。电脑需保持开机、联网、允许 Tailscale Serve，并已安装 ContextDock 0.7.0。要调用云端模型，先在电脑上配置和登录对应的 CLI。
+1. 在电脑和手机上登录同一个 Tailscale 私网。电脑需保持开机、联网、允许 Tailscale Serve，并已安装 ContextDock 1.0.0。要调用云端模型，先在电脑上配置和登录对应的 CLI。
 2. 在电脑上执行下面的命令。只保留已配置的执行器参数，也可不带执行器，仅管理待办和记忆。
 
    ```sh
@@ -17,13 +17,32 @@ Android 8.0 及以上。界面为简体中文，使用 Android 平台控件和 H
 
 可见页面约每 15 秒刷新一次，也可以手动刷新。设置里可查看当前地址、会话到期时间和断开设备。会话 Cookie 仅保留在内存中，进程被回收后需新码重新配对。断开时若电脑离线，服务器上的旧会话会持续到过期或重启服务。配对码用尽时重启电脑上的服务获取新码，原有连接会失效。
 
+## 目标与搜索
+
+在「目标」里输入名称和 1 至 12 行不同的步骤，每行会变成一项待办。点某一步的「请助理处理」，可编辑问题、挑选在线执行器、预览并派单。收到答复后在「查看记录」核对结果，勾选完成由你决定。归档目标后待办和提醒仍保留，关联的待发送预约无法执行。
+
+顶部「搜索」会在电脑上的当前个人空间中查找目标、待办、记忆、问题和答复，最多显示最近 30 条匹配结果。搜索不会调用模型。
+
+## 定时发送
+
+在「预约」新建，或在一段对话中勾选「定时发送」。选择手机当地时间，点「预览」核对时区、内容、目标执行器和模型，再点「确认预约」。时间必须在未来 7 天内，且早于当前服务会话到期时间。预览有效期为 5 分钟，可点「返回修改」修订并重新预览。
+
+- 在「预约」中查看状态，可取消尚未发送的预约。已派单的请求无法撤回。到点时若上下文或执行器已变化，或电脑迟到超过 1 分钟，预约将暂停，需要你重新起草并预览。
+- 由电脑负责到时派单，请保持电脑、服务和执行器在线。**关闭手机应用不会取消预约**。预约只属于原配对会话。手机进程被回收后重新配对，将无法在新会话中管理旧预约。如需撤销，请在原会话中取消，在线断开设备，或停止电脑上的服务。停止服务会使所有配对和预约失效。
+
+## 系统分享与日历
+
+- 在其他应用分享纯文本给 ContextDock，可编辑为待办或新对话草稿。最多接收 2000 个字符，待办限 240 个字符。应用不会自动打开链接、上传附件或调用模型。
+- 在待办或对话答复点「分享」，先编辑、移除隐私信息，再选择接收应用。对于设有提醒的待办，点「加到日历」可把标题和时间交给日历应用，默认时长为 30 分钟。请在日历里检查并保存，之后两处独立维护。
+- 在「待办」点「导入 .ics」，通过系统文件选择器打开一个 UTF-8 日历文件。手机只读取所选文件，核对标题和时间后点「保存」才会在电脑创建待办。支持最多 64 KiB、仅有一项定时活动的简单文件，含 UTC、手机当地时间或系统可识别的 TZID。全天、重复、已取消、内嵌自定义时区和夏令时歧义日期不支持。不会请求全盘或日历读写权限。
+
 ## 锁屏和完成提醒
 
-在「设置」选择「开启系统提醒」。Android 13 及以上需允许通知。状态栏会出现一条持续通知，点「停止提醒」可关闭。开启后每 30 秒通过私网检查一次，数据无变化时复用内存中的结果。通知只给出完成编号或待办提示，正文留在应用内。
+在「设置」选择「开启系统提醒」。Android 13 及以上需允许通知。状态栏会出现一条持续通知，点「停止提醒」可关闭。开启后每 30 秒通过私网检查一次，数据无变化时复用内存中的结果。通知仅展示完成编号、待办到期或预约暂停提示，正文留在应用内。
 
-- 首次同步建立基线。随后只提醒新完成的个人对话和刚到期的未完成待办，超过 5 分钟的待办不补发。点通知打开应用，再到相应标签查看。
+- 首次同步建立基线。随后提醒新完成的个人对话、暂停的预约和刚到期的未完成待办，超过 5 分钟的待办不补发。点通知打开应用，再到相应标签查看。
 - 前台同步服务会消耗流量和电量。断网、省电限制、移除最近任务、强制停止、会话到期等可能延迟或丢失通知。Android 15 及以上对后台运行的数据同步前台服务有时间限制，通常每 24 小时累计 6 小时。
-- 需要扫码、项目看板、定时派单或浏览器 Web Push 时，使用[网页版](../../README.zh-CN.md)，并给浏览器分配独立配对码。
+- 需要扫码、项目看板或浏览器 Web Push 时，使用[网页版](../../README.zh-CN.md)，并给浏览器分配独立配对码。
 
 ## Build and verify
 
@@ -32,7 +51,7 @@ The app uses Java and Android platform APIs. There is no WebView, analytics libr
 ```sh
 cd mobile/android
 bash build.sh
-sha256sum build/*.apk
+sha256sum build/ContextDock-1.0.0-android-test.apk
 ```
 
 The script generates a temporary test key, signs the APK, verifies the signature and checks ZIP alignment. It deletes the key on exit. Every build has a different signature and hash. **Uninstall the previous preview before installing another build.** This is a sideloaded test package. A production release requires a stable, separately managed signing key.
@@ -49,4 +68,4 @@ echo "3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796  $JSON_JA
 python mobile/android/tests/check.py
 ```
 
-The fixture runs the desktop server on loopback with a temporary workspace, certificate and JVM-only hosts file. It checks address and cookie validation, redirect refusal, pairing, conditional reads, to-dos, memories, two simulated workers across two turns, prompt confirmation, reminder deduplication and session revocation. No account or real model is used. Device rendering, cellular routing and notification delivery require separate on-device testing.
+The fixture runs the desktop server on loopback with a temporary workspace, certificate and JVM-only hosts file. It checks address and cookie validation, redirect refusal, pairing, conditional reads, to-dos, memories, two simulated workers across three turns, preview confirmation, scheduled dispatch, cancellation, goal-linked tasks, search, reminder deduplication, calendar parsing, daylight saving transitions and session revocation. No account or real model is used. Device rendering, system share and calendar pickers, cellular routing and notification delivery require separate on-device testing.

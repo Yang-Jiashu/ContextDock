@@ -767,5 +767,17 @@ class Store:
                 if self._conflicts(db, json.loads(row["files"])):
                     continue
                 note = self._dispatch_note(db, row)
-                return {"task": self._transition(db, row, "claim"), "note": note}
+                # Tool permission is bound to this specific dispatch and is consumed
+                # by the claim's cascading delete. It never follows an ordinary retry.
+                job = {"note": note}
+                if db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='personal_tool_grants'"
+                ).fetchone():
+                    grant = db.execute(
+                        "SELECT lang FROM personal_tool_grants WHERE task_id=?", (row["id"],)
+                    ).fetchone()
+                    if grant:
+                        job["tools_lang"] = grant[0]
+                job["task"] = self._transition(db, row, "claim")
+                return job
         return None

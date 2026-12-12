@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import time
 from threading import Event
 from types import SimpleNamespace
@@ -264,3 +265,89 @@ def test_remote_devices_can_only_confirm_the_advertised_model(api, project):
         RemoteRequest._edit(request, approved, "phone")
         assert writer.claim_dispatch()["task"]["id"] == task["id"]
         assert writer.claim_dispatch() is None
+
+
+def test_desktop_discovery_only_reads_installed_local_candidates(api, monkeypatch):
+    def row(name, **changes):
+        return {"model": name, "digest": "b" * 64, "size": 1, **changes}
+
+    monkeypatch.delenv(ENV)
+    api.models.extend(
+        [
+            row("alpha:4b", capabilities=["completion"]),
+            row("zeta"),
+            row("demo:cloud"),
+            row("beta:7b-CLOUD"),
+            row("secret", remote_host="https://example.invalid"),
+            row("alias", remote_model="remote"),
+            row("embed", capabilities=["embedding"]),
+            row("invalid", digest="broken"),
+            row("model", size=0),
+            row("duplicate"),
+            row("duplicate:latest", remote_host="https://example.invalid"),
+            row("https://example.invalid"),
+            row("sk-" + "x" * 35),
+            row(123),
+            {"name": None},
+            None,
+        ]
+    )
+    assert ollama.available_models() == ["alpha:4b", MODEL, "zeta:latest"]
+    api.models.clear()
+    assert ollama.available_models() == []
+    assert [(r.method, r.url.path) for r in api.requests] == [("GET", "/api/tags")] * 2
+    assert ENV not in os.environ
+
+
+@pytest.mark.parametrize("issue", ["timeout", "redirect", "offline", "malformed"])
+def test_desktop_discovery_errors_are_bounded_and_do_not_leak(api, monkeypatch, issue):
+    async def override(request):
+        if issue == "timeout":
+            await asyncio.sleep(10)
+        if issue == "redirect":
+            return httpx.Response(307, headers={"Location": "https://example.invalid"})
+        if issue == "offline":
+            raise httpx.ConnectError("private")
+        return httpx.Response(200, json={"models": "private"})
+
+    monkeypatch.setattr(ollama, "_DISCOVERY_TIMEOUT", 0.1)
+    api.override = override
+    with pytest.raises(ollama.Failure, match="Ollama") as error:
+        ollama.available_models()
+    assert "private" not in str(error.value)
+    assert [r.url.path for r in api.requests] == ["/api/tags"]
+
+
+@pytest.mark.parametrize("configured", [None, "other:installed"])
+def test_desktop_selection_overrides_environment_for_only_this_group(
+    api, project, monkeypatch, configured
+):
+    if configured is None:
+        monkeypatch.delenv(ENV)
+    else:
+        monkeypatch.setenv(ENV, configured)
+    phone = project[1]
+    with worker.worker_group(phone, ["ollama=writer"], ollama_model=MODEL):
+        assert conversations.preview(phone, **FIELDS)["model"] == MODEL
+        assert os.getenv(ENV) == configured
+    assert os.getenv(ENV) == configured
+    with pytest.raises(ValueError):
+        ollama.connect()
+
+
+@pytest.mark.parametrize("selected", ["", "model:cloud", "../other", "example:local", 123])
+def test_bad_desktop_selection_never_falls_back_to_configured_model(api, selected):
+    with pytest.raises(ValueError):
+        ollama.connect(selected)
+    assert not api.requests
+
+
+def test_desktop_selection_gets_rechecked_before_starting_a_worker(api, project):
+    assert ollama.available_models() == [MODEL]
+    api.models[0]["remote_model"] = "remote"
+    with (
+        pytest.raises(ValueError),
+        worker.worker_group(project[1], ["ollama=writer"], ollama_model=MODEL),
+    ):
+        pytest.fail("worker advertised after model changed")
+    assert [r.url.path for r in api.requests] == ["/api/tags", "/api/tags"]

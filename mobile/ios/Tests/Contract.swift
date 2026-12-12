@@ -29,6 +29,14 @@ private func relay(_ request: URLRequest) throws -> Response {
 @main
 struct Contract {
     @MainActor static func main() async throws {
+        let legacy = Data("""
+        {"project":"private","isolated":true,"phone":{"edit":true,"expires_at":"2026-12-01T10:00:00Z"},
+         "workers":[],"threads":[],"todos":[],"memories":[]}
+        """.utf8)
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let old = try decoder.decode(Snapshot.self, from: legacy)
+        precondition(old.goals == nil && old.availableSteps.isEmpty && old.scheduled.isEmpty)
         let address = "https://laptop.example.ts.net:8443"
         for bad in ["http://a.b.ts.net", "https://a.ts.net", "https://a.b.c.ts.net",
                     "https://foo@a.b.ts.net", "https://a.b.ts.net.untrusted.org",
@@ -57,19 +65,46 @@ struct Contract {
         precondition(dockDate(first.phone.expiresAt) != nil)
         let unchanged = try await service.fetch()
         precondition(unchanged == nil)
+        let now = Date()
+        let week = now.addingTimeInterval(7 * 86400)
+        let expiry = week.addingTimeInterval(600)
+        precondition(first.plans?.isEmpty == true)
+        precondition(!Plan.eligible(now, expiry: expiry, now: now))
+        precondition(Plan.eligible(week, expiry: expiry, now: now))
+        precondition(!Plan.eligible(week.addingTimeInterval(1), expiry: expiry, now: now))
+        precondition(!Plan.eligible(week, expiry: week, now: now))
         let key = UUID()
         let date = Date().addingTimeInterval(3600)
         try await service.add("买牛奶", date: date, id: key)
         try await service.add("买牛奶", date: date, id: key)
         let added = try await service.fetch()!
         precondition(added.todos.count == 1 && added.todos[0].date != nil)
+        precondition(added.todos[0].reminderDate() != nil)
+        precondition(added.todos[0].reminderDate(now: expiry) == nil)
         try await service.toggle(added.todos[0])
         try await service.remember("用中文回答", id: UUID())
         try await service.remember("不要发送这条", id: UUID())
         let state = try await service.fetch()!
         precondition(state.todos[0].done && state.memories.count == 2)
+        precondition(state.todos[0].reminderDate() == nil)
         let selected = state.memories.first { $0.body == "用中文回答" }!
-        let message = Message(text: "安排今天", agent: "reviewer", thread: nil, memories: [selected.id])
+        let steps = ["筹备早餐", "筹备午餐"]
+        let goalID = UUID()
+        let goal = try await service.createGoal("筹备野餐", steps: steps, id: goalID)
+        let repeatedGoal = try await service.createGoal("筹备野餐", steps: steps, id: goalID)
+        precondition(goal.items.count == 2 && goal.id == repeatedGoal.id)
+        let fresh = try await service.fetch()!
+        precondition(fresh.goals?.count == 1 && fresh.availableSteps.map(\.item) == goal.items)
+        let search = try await service.recall("筹备")
+        precondition(search.matches.count == 3 && Set(search.matches.map(\.key)).count == 3)
+        let matches = try await service.recall("用中文")
+        precondition(matches.matches.first?.kind == "memory")
+        do {
+            _ = try await service.recall(String(repeating: "字", count: 201))
+            fatalError("accepted an oversized search query")
+        } catch DockError.conflict {}
+        let message = Message(text: "安排今天", agent: "reviewer", thread: nil,
+                              memories: [selected.id], step: fresh.availableSteps[0])
         let approval = try await service.review(message)
         precondition(approval.preview.body.contains(selected.body))
         precondition(!approval.preview.body.contains("不要发送这条"))
@@ -78,10 +113,52 @@ struct Contract {
         precondition(receipt.taskId == retry.taskId)
         let refreshed = try await service.fetch()!
         precondition(refreshed.threads[0].turns[0].answer == "先做计划")
+        precondition(refreshed.runs?.first?.itemId == goal.items[0])
+        precondition(refreshed.runs?.first?.status == "done" && refreshed.goals?.first?.done == 0)
+        let answer = try await service.recall("计划")
+        precondition(answer.matches.first?.threadId == receipt.threadId)
+        let firstStep = refreshed.todos.first { $0.id == goal.items[0] }!
+        try await service.toggle(firstStep)
+        let progress = try await service.fetch()!
+        precondition(progress.goals?.first?.done == 1 && progress.availableSteps.count == 1)
         let reply = Message(text: "然后呢", agent: "writer", thread: receipt.threadId, memories: [])
         let followUp = try await service.review(reply)
         precondition(followUp.preview.body.contains("先做计划"))
         _ = try await service.send(followUp)
+        let later = Message(text: "整理周报", agent: "reviewer", thread: nil,
+                            memories: [], step: progress.availableSteps[0])
+        do {
+            _ = try await service.review(later, runAt: now)
+            fatalError("accepted a past dispatch time")
+        } catch DockError.time {}
+        let instant = Date().addingTimeInterval(120)
+        let delayed = try await service.review(later, runAt: instant)
+        do {
+            _ = try await service.send(delayed)
+            fatalError("submitted a scheduled approval immediately")
+        } catch DockError.time {}
+        do {
+            _ = try await service.schedule(approval)
+            fatalError("scheduled an immediate approval")
+        } catch DockError.time {}
+        let booked = try await service.schedule(delayed)
+        let repeated = try await service.schedule(delayed)
+        precondition(booked.id == repeated.id && booked.date == delayed.runAt)
+        let waiting = try await service.fetch()!
+        precondition(waiting.scheduled.count == 1 && waiting.scheduled[0].waiting)
+        try await service.cancel(booked)
+        let cancelled = try await service.fetch()!
+        precondition(cancelled.scheduled[0].status == "cancelled")
+        let dispatch = try await service.review(later, runAt: instant)
+        let second = try await service.schedule(dispatch)
+        let completed = try await service.fetch()!
+        precondition(completed.availableSteps.isEmpty && completed.runs?.count == 2)
+        let sent = completed.scheduled.first { $0.id == second.id }!
+        precondition(sent.status == "dispatched" && sent.taskId != nil && sent.threadId != nil)
+        do {
+            try await service.cancel(second)
+            fatalError("cancelled an already dispatched task")
+        } catch DockError.cancel {}
         try await service.forget(selected.id)
         try await service.disconnect()
         do {

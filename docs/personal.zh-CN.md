@@ -22,10 +22,10 @@ Windows、macOS 和 Linux 都可以用 Python 3.11 或以上版本运行。升�
 | 你使用的安装方式 | 在电脑上操作 |
 | --- | --- |
 | [uv](https://docs.astral.sh/uv/) | 在解压的源码目录执行 `uv tool install .`。从旧版升级用 `uv tool install --force .`。 |
-| Python 虚拟环境 | 在已激活的环境里执行 `python -m pip install --upgrade ./contextdock-0.7.0-py3-none-any.whl`。从源码安装则在源码目录用 `python -m pip install --upgrade .`。 |
+| Python 虚拟环境 | 在已激活的环境里执行 `python -m pip install --upgrade ./contextdock-1.0.0-py3-none-any.whl`。从源码安装则在源码目录用 `python -m pip install --upgrade .`。 |
 | 独立程序 | [按系统和处理器选择构建](../packaging/README.md)。升级时保留原路径，或更新已有 MCP 客户端的启动路径。 |
 
-用 `contextdock --version` 确认版本为 0.7.0。Windows PowerShell 找不到命令时，若用 uv 安装，可执行 `uv tool update-shell` 后重开终端。独立程序可按实际路径启动，例如 `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" --lang zh personal --open`。
+用 `contextdock --version` 确认版本为 1.0.0。Windows PowerShell 找不到命令时，若用 uv 安装，可执行 `uv tool update-shell` 后重开终端。独立程序可按实际路径启动，例如 `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" --lang zh personal --open`。
 
 ## 先试三句话
 
@@ -61,6 +61,21 @@ contextdock --lang zh personal --worker codex --worker claude
 - **选择模型**。多个执行器在线时可手动选“智能选择”。优先沿用当前对话的在线执行器。新问题按关键词推荐，调试和编程优先 Codex，写作和翻译优先 Claude，其他内容优先 Ollama。找不到对应类型时会依次尝试本机 Ollama、Codex 和其他在线执行器。发送前检查目标，尤其在处理私人文件时。
 - **定时发送**。在发送预览里勾选“稍后自动发送”，选择会话到期前的时间，确认预约。在“待办”里查看或取消。仅限单次，电脑需保持运行。重启服务或主动断开配对会取消预约，关掉网页不会取消。对话、执行器或所选记忆变化，或迟到超过 60 秒时会暂停。需要时重新提问。
 - **分享**。在回复、今日概览或待办中点分享。编辑副本后可以复制、打开邮件草稿或调用系统分享菜单。微信等选项取决于系统和已安装应用。带时间的待办可下载 30 分钟日历事项文件（.ics），导入后与待办分别维护。邮件和消息须在目标应用中确认。
+
+## 把目标交给助理
+
+1. 在“目标”点击“新建目标”，可以从空白、会议、项目、出行或连续七天的模板开始。没有模型也能使用。要接着旧工作做，选“导入清单”，可用 Markdown、iCalendar 或三个项目约定的 JSON 字段。资料经电脑本地解析，核对后才会保存。七天提醒是七项独立待办。
+2. 有执行器时可选“让 AI 拆解”，描述目标，检查提问草稿和执行器后发送。收到列表后点“转为目标”，再次预览并编辑待办。个人记录可从右上角的放大镜查找，引用到新草稿前检查内容。
+3. 在某一步点“交给助理”，输入或修改要求，预览要分享的内容。网页版可以勾选“允许本次使用本地工具”，让模型按需要选择四则运算、日期推算或从你提供的时间段查找空档。工具在配对电脑上运算，不读取系统日历。一次授权限同一模型最多三次请求，可能收费。
+4. 点“查看结果”，核对执行记录，必要时用“交叉复核”请另一个模型检查。收到回答不会自动完成步骤。你手动勾选后，其他设备才会看到进度更新。归档会隐藏目标并阻止尚未执行的关联预约，原待办和历史记录仍保留。
+
+<p>
+  <img src="goal-today-zh.png" width="245" alt="下一步">
+  <img src="goal-phone-zh.png" width="245" alt="手机跟进分步目标">
+  <img src="goal-results-zh.png" width="245" alt="查看两次模拟执行的结果">
+</p>
+
+换电脑时，先在旧电脑运行 `contextdock backup ./personal.contextdock`。把文件安全转移到新电脑，在首次启动新个人空间前执行 `contextdock restore ./personal.contextdock`。文件未加密，恢复命令拒绝覆盖已有数据库。原手机授权、定时派发和模型登录不会迁移。
 
 ## 手机配对和提醒
 

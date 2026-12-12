@@ -34,7 +34,10 @@ def main(tmp):
             jar,
             "-d",
             tmp,
-            *(source / f"{n}.java" for n in ("Client", "Endpoint", "Changes")),
+            *(
+                source / f"{n}.java"
+                for n in ("Client", "Endpoint", "Changes", "EventDraft", "Timing")
+            ),
             APP / "tests/ProtocolTest.java",
         ],
         check=True,
@@ -96,11 +99,15 @@ def main(tmp):
                 self.end_headers()
                 return
             super().do_POST()
-            if self.path == "/api/personal/send":
-                for agent in (worker, reviewer):
-                    job = agent.claim_dispatch()
-                    if job:
-                        agent.change_task(job["task"]["id"], "finish", f"answer-{agent.agent}")
+
+        def do_GET(self):
+            # Drive the same planner as the desktop loop and return deterministic worker replies.
+            backend.planner.tick()
+            for agent in (worker, reviewer):
+                job = agent.claim_dispatch()
+                if job:
+                    agent.change_task(job["task"]["id"], "finish", f"answer-{agent.agent}")
+            super().do_GET()
 
     with (
         ThreadingHTTPServer((HOST, 0), TestProxy) as proxy,
@@ -132,6 +139,7 @@ def main(tmp):
                     timeout=30,
                 )
                 assert not backend.sessions
+                assert not backend.planner._plans
 
 
 if __name__ == "__main__":

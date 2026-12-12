@@ -25,6 +25,8 @@ def check(binary: Path) -> None:
         "phone.js",
         "phone.css",
         "personal.css",
+        "goals.css",
+        "goals.js",
         "actions.css",
         "actions.js",
         "capture.css",

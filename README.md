@@ -1,10 +1,26 @@
 # ContextDock
 
-**Capture a to-do on your computer, check your day on your phone and ask a second AI to continue the conversation.**
+**A personal agent for your computer and phone. Turn a goal into steps, ask Codex, Claude or Ollama for help and keep track of the results.**
 
-[中文说明](README.zh-CN.md) · [Personal guide](docs/personal.md) · [Project dashboard](#use-your-phone) · [What's new in 0.7.0](CHANGELOG.md) · [Apache 2.0](LICENSE)
+[中文说明](README.zh-CN.md) · [Personal guide](docs/personal.md) · [Project dashboard](#use-your-phone) · [What's new in 1.0.0](CHANGELOG.md) · [Apache 2.0](LICENSE)
 
-## New in 0.7
+## Try 1.0 in a minute
+
+Open **Goals → New goal → Prepare a trip**. Review the steps before saving. A connected phone sees the same list. With a worker online, select **Ask agent** on a step. Inspect the response and ask another worker for a second review before marking the step complete.
+
+<p>
+  <img src="docs/goal-today-zh.png" width="240" alt="Today's next step">
+  <img src="docs/goal-phone-zh.png" width="240" alt="An example trip with three steps">
+  <img src="docs/goal-results-zh.png" width="240" alt="Results from two simulated workers">
+</p>
+
+These browser screenshots use sample data and scripted replies.
+
+- [Import a checklist](docs/bridges.md) from Markdown, iCalendar or supported fields of LongHorizonOS, DocThinker and WorkplaceThinker JSON. Search personal records and quote a result in a new draft.
+- In the web preview, optionally [allow local tools](docs/agent-tools.md) for arithmetic, date offsets and free time slots. One approval permits up to three requests to the same model. Charges may apply.
+- [Track progress](docs/goals.md) across sessions. [Move your private space](docs/backup.md) to a new computer using a local, unencrypted snapshot. Protect that file.
+
+## More ways to work
 
 - Start and stop the personal service in a [desktop window](docs/desktop.md). Choose Codex, Claude or a [local Ollama model](docs/ollama.md).
 - On the web, [dictate or extract text](docs/capture.md) from documents and images, check the exact message and [send it later](docs/planner.md). Turn an answer into a to-do, open an email draft or share via the system menu. Export timed to-dos to a calendar.

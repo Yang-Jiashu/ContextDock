@@ -14,7 +14,8 @@ from .store import clean
 _HOST = "http://127.0.0.1:11434"
 _MODEL = "CONTEXTDOCK_OLLAMA_MODEL"
 _UNAVAILABLE = f"Cannot contact Ollama at {_HOST}. Start Ollama on this computer."
-_MISSING = f"Choose an installed local chat model from 'ollama list' with {_MODEL}."
+_MISSING = f"Select an installed local chat model on the computer or set {_MODEL}."
+_DISCOVERY_TIMEOUT = 4
 _UNSUPPORTED = "Use an up-to-date Ollama with :local support and a local chat model."
 
 
@@ -73,40 +74,10 @@ def _remote(info):
     return bool(info.get("remote_host") or info.get("remote_model"))
 
 
-async def _inspect(client, name):
-    models = (await _request(client, "/api/tags")).get("models")
-    if not isinstance(models, list):
-        raise Failure(_UNSUPPORTED)
-    matches = [
-        row for row in models if isinstance(row, dict) and row.get("model", row.get("name")) == name
-    ]
-    if len(matches) != 1:
-        raise Failure(_MISSING)
-    row = matches[0]
-    digest = row.get("digest")
+def _model_name(name: str) -> str:
     if (
-        _remote(row)
-        or row.get("name", name) != name
-        or type(row.get("size")) is not int
-        or row["size"] <= 0
-        or not isinstance(digest, str)
-        or not re.fullmatch("[a-f0-9]{64}", digest)
-    ):
-        raise Failure(_MISSING)
-    # Force Ollama's local source even for an installed alias. Older daemons
-    # that cannot resolve a tagged model followed by :local fail closed.
-    show = await _request(client, "/api/show", {"model": name + ":local"})
-    caps = show.get("capabilities")
-    if not isinstance(caps, list) or "completion" not in caps:
-        raise Failure(_UNSUPPORTED)
-    return Model(name, digest)
-
-
-def connect() -> Model:
-    """Validate before advertising a worker. No CLI, pull or fallback."""
-    name = os.environ.get(_MODEL, "")
-    if (
-        len(name) > 160
+        not isinstance(name, str)
+        or len(name) > 160
         or "cloud" in name.lower()
         or name.lower().endswith(":local")
         or not re.fullmatch(
@@ -114,9 +85,74 @@ def connect() -> Model:
         )
     ):
         raise Failure(_MISSING)
-    clean(name, "model", 160)
-    if ":" not in name:
-        name += ":latest"
+    name = name if ":" in name else name + ":latest"
+    return clean(name, "model", 160)
+
+
+async def _installed(client) -> dict[str, Model]:
+    """Apply the same trust checks to the picker and the worker preflight."""
+    models = (await _request(client, "/api/tags")).get("models")
+    if not isinstance(models, list):
+        raise Failure(_UNSUPPORTED)
+    result = {}
+    seen = set()
+    for row in models:
+        if not isinstance(row, dict):
+            continue
+        try:
+            name = _model_name(row.get("model", row.get("name")))
+        except ValueError:
+            continue
+        # An alias or conflicting duplicate must never hide a remote entry.
+        if name in seen:
+            result.pop(name, None)
+            continue
+        seen.add(name)
+        digest = row.get("digest")
+        caps = row.get("capabilities")
+        if (
+            _remote(row)
+            or ("name" in row and "model" in row and row["name"] != row["model"])
+            or type(row.get("size")) is not int
+            or row["size"] <= 0
+            or not isinstance(digest, str)
+            or not re.fullmatch("[a-f0-9]{64}", digest)
+            or (caps is not None and (not isinstance(caps, list) or "completion" not in caps))
+        ):
+            continue
+        result[name] = Model(name, digest)
+    return result
+
+
+def available_models() -> list[str]:
+    """Read local candidates using only GET /api/tags. Revalidate on selection."""
+
+    async def discover():
+        async with asyncio.timeout(_DISCOVERY_TIMEOUT), _client() as client:
+            return sorted(await _installed(client), key=str.casefold)
+
+    try:
+        return asyncio.run(discover())
+    except TimeoutError:
+        raise Failure(_UNAVAILABLE) from None
+
+
+async def _inspect(client, name):
+    model = (await _installed(client)).get(name)
+    if model is None:
+        raise Failure(_MISSING)
+    # Force Ollama's local source even for an installed alias. Older daemons
+    # that cannot resolve a tagged model followed by :local fail closed.
+    show = await _request(client, "/api/show", {"model": name + ":local"})
+    caps = show.get("capabilities")
+    if not isinstance(caps, list) or "completion" not in caps:
+        raise Failure(_UNSUPPORTED)
+    return model
+
+
+def connect(name: str | None = None) -> Model:
+    """An explicit desktop selection takes precedence over the CLI environment."""
+    name = _model_name(os.environ.get(_MODEL, "") if name is None else name)
 
     async def preflight():
         async with asyncio.timeout(10), _client() as client:

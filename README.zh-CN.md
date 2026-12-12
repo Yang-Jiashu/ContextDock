@@ -1,12 +1,22 @@
 # ContextDock
 
-**在电脑上记待办，出门用手机查安排。想听听不同看法时，换个 AI 接着聊。**
+**把一件事交给个人助理，出门后用手机跟进。Codex、Claude 和 Ollama 可以接力处理，你能看到每一步的结果。**
 
-[English](README.md) · [个人版指南](docs/personal.zh-CN.md) · [项目看板](#手机远程管理) · [0.7.0 更新记录](CHANGELOG.md) · [Apache 2.0](LICENSE)
+[English](README.md) · [个人版指南](docs/personal.zh-CN.md) · [项目看板](#手机远程管理) · [1.0.0 更新记录](CHANGELOG.md) · [Apache 2.0](LICENSE)
 
 ![个人助理的桌面端，使用示例任务和模拟对话](docs/personal-desktop-zh.png)
 
-## 0.7 版可以做什么
+## 用一分钟试试 1.0
+
+打开**目标**，选择**新建目标 → 出行准备**。编辑并保存清单，手机和电脑会显示同一份进度。安装了模型后，可以选“交给助理”，核对提供的资料，再让另一个模型复核。你决定什么时候勾选完成。
+
+- **从现有资料继续**。[导入](docs/bridges.zh-CN.md) Markdown、日历或 LongHorizonOS、DocThinker、WorkplaceThinker 支持的 JSON 字段。点击放大镜查找旧对话和记忆，把选中的内容放进新草稿。
+- **在一次授权内使用工具**。在网页版的发送预览勾选[本地工具](docs/agent-tools.zh-CN.md)，试问“三人各付 12.30 元，一共多少钱？”模型可选择计算、日期推算或查找空档。一次授权最多三次模型请求，可能计费。
+- **把记录留在自己手里**。目标和进度保存在电脑上。换机时使用[个人备份](docs/backup.zh-CN.md)。备份未加密，请妥善保管。
+
+[分步操作图解](docs/goals.zh-CN.md) · [个人助理的定义、参考项目与边界](docs/personal-agent.zh-CN.md)
+
+## 常用功能
 
 - 用[桌面窗口](docs/desktop.zh-CN.md)启停服务，勾选 Codex、Claude 和[本机 Ollama](docs/ollama.zh-CN.md)。
 - 在网页版用[语音、PDF 或图片](docs/capture.zh-CN.md)整理草稿，确认后发送，也可以[预约稍后发送](docs/planner.zh-CN.md)。把回复转成待办、邮件草稿或通过系统菜单分享，有时间的待办可导出到日历。

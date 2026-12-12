@@ -48,7 +48,7 @@ def _check_phone(store):
         raise ValueError("Conversations require the phone agent")
 
 
-def _fields(store, text, agent, thread_id, memory_ids, lang):
+def _fields(store, text, agent, thread_id, memory_ids, lang, step=None, use_tools=False):
     _check_phone(store)
 
     def valid_id(value):
@@ -65,7 +65,25 @@ def _fields(store, text, agent, thread_id, memory_ids, lang):
         raise ValueError("Choose up to 20 distinct memory IDs")
     if lang not in ("zh", "en"):
         raise ValueError("Choose zh or en")
-    return _checked(text, "message", 2000), name(agent), thread_id, memory_ids, lang
+    if type(use_tools) is not bool:
+        raise ValueError("Invalid local tool approval")
+    if step is not None:
+        if (
+            not isinstance(step, dict)
+            or set(step) != {"goal_id", "item_id"}
+            or not all(valid_id(x) for x in step.values())
+        ):
+            raise ValueError("Invalid goal step")
+        step = (step["goal_id"], step["item_id"])
+    return (
+        _checked(text, "message", 2000),
+        name(agent),
+        thread_id,
+        memory_ids,
+        lang,
+        step,
+        use_tools,
+    )
 
 
 def _memories(db, ids):
@@ -148,7 +166,7 @@ def _encode(data):
 
 
 def _review(store, db, fields, nonce):
-    text, agent, thread_id, memory_ids, lang = fields
+    text, agent, thread_id, memory_ids, lang, link, use_tools = fields
     now = time.time()
     engine = store._engine(db, agent)
     lease = db.execute(
@@ -161,12 +179,23 @@ def _review(store, db, fields, nonce):
     title, body = _compose(text, memories, prior, lang)
     # A heartbeat extends expiry without changing the lease secret. Restarting
     # a worker (even with the same name and engine) invalidates all old previews.
-    binding = [nonce, fields, engine, revision, memories, title, body]
-    details = {}
+    # Preserve the original fingerprint of ordinary 0.7 conversations.
+    binding = [
+        nonce,
+        fields if (link or use_tools) else fields[:5],
+        engine,
+        revision,
+        memories,
+        title,
+        body,
+    ]
+    if link:
+        binding.append(_step_revision(db, *link, now))
+    details = {"use_tools": True} if use_tools else {}
     if engine == "ollama":
         from .worker import ollama_details
 
-        details = ollama_details(db, agent)
+        details.update(ollama_details(db, agent))
         binding.append(details)
     encoded = _encode(binding)
     signature = hmac.new(lease[0].encode(), encoded, hashlib.sha256).hexdigest()
@@ -180,23 +209,38 @@ def _review(store, db, fields, nonce):
     }
 
 
-def preview(store: Store, *, text, agent, thread_id, memory_ids, lang):
+def preview(store: Store, *, text, agent, thread_id, memory_ids, lang, step=None, use_tools=False):
     """Preview exactly the title and handoff supplied to the text worker."""
-    fields = _fields(store, text, agent, thread_id, memory_ids, lang)
+    fields = _fields(store, text, agent, thread_id, memory_ids, lang, step, use_tools)
     nonce = f"{int(time.time()):08x}" + secrets.token_hex(8)
     with store._transaction() as db:
         return _review(store, db, fields, nonce)
 
 
-def send(store: Store, *, text, agent, thread_id, memory_ids, lang, digest, request_id, device):
+def send(
+    store: Store,
+    *,
+    text,
+    agent,
+    thread_id,
+    memory_ids,
+    lang,
+    digest,
+    request_id,
+    device,
+    step=None,
+    use_tools=False,
+):
     """Confirm and enqueue one turn. The complete preview enters the project journal."""
-    fields = _fields(store, text, agent, thread_id, memory_ids, lang)
-    text, agent, thread_id, memory_ids, lang = fields
+    fields = _fields(store, text, agent, thread_id, memory_ids, lang, step, use_tools)
+    text, agent, thread_id, memory_ids, lang, link, use_tools = fields
     request_hash = hashlib.sha256(_checked(request_id, "request_id", 128).encode()).digest()
     device = clean(device, "device", 128)
     if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{88}", digest):
         raise ValueError("Invalid confirmation. Preview again.")
-    fingerprint = hashlib.sha256(_encode([fields, digest])).hexdigest()
+    fingerprint = hashlib.sha256(
+        _encode([fields if (link or use_tools) else fields[:5], digest])
+    ).hexdigest()
     with store._transaction(write=True) as db:
         db.execute(_SCHEMA)
         db.execute(
@@ -240,6 +284,23 @@ def send(store: Store, *, text, agent, thread_id, memory_ids, lang, digest, requ
             "VALUES (?,?,?,?,?,?)",
             (task_id, thread_id, text, request_hash, fingerprint, digest),
         )
+        if use_tools:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS personal_tool_grants ("
+                "task_id INTEGER PRIMARY KEY REFERENCES dispatches(task_id) ON DELETE CASCADE,"
+                "lang TEXT NOT NULL)"
+            )
+            db.execute(
+                "INSERT INTO personal_tool_grants(task_id,lang) VALUES (?,?)", (task_id, lang)
+            )
+        if link:
+            db.execute(_RUN_SCHEMA)
+            db.execute(
+                "CREATE INDEX IF NOT EXISTS step_tasks ON personal_step_runs(item_id,task_id)"
+            )
+            db.execute(
+                "INSERT INTO personal_step_runs(task_id,item_id) VALUES (?,?)", (task_id, link[1])
+            )
         return {"task_id": task_id, "thread_id": thread_id}
 
 
@@ -265,3 +326,71 @@ def history(store: Store):
                 {"id": thread_id, "title": title, "turns": [dict(turn) for turn in turns][::-1]}
             )
         return result
+
+
+_RUN_SCHEMA = """
+CREATE TABLE IF NOT EXISTS personal_step_runs (
+    task_id INTEGER PRIMARY KEY REFERENCES conversation_turns(task_id),
+    item_id INTEGER NOT NULL REFERENCES personal_goal_steps(item_id)
+)
+"""
+_RUNS = """
+SELECT r.item_id,r.task_id,c.thread_id,t.revision,COALESCE(t.owner,t.to_agent) AS agent,
+    CASE WHEN t.status='open' AND d.task_id IS NULL THEN 'expired'
+         ELSE t.status END AS status
+    {detail}
+FROM personal_step_runs r
+JOIN personal_goal_steps s ON s.item_id=r.item_id
+JOIN personal_goals g ON g.id=s.goal_id
+JOIN personal_todos p ON p.id=s.item_id
+JOIN conversation_turns c ON c.task_id=r.task_id
+JOIN tasks t ON t.id=r.task_id
+LEFT JOIN dispatches d ON d.task_id=t.id AND d.revision=t.revision AND d.expires>?
+WHERE g.archived=0 AND p.title IS NOT NULL
+"""
+
+
+def _step_revision(db, goal_id, item_id, now):
+    from .goals import step_revision
+
+    version = step_revision(db, goal_id, item_id)
+    if _exists(db, "personal_step_runs"):
+        latest = db.execute(
+            _RUNS.format(detail="") + " AND r.item_id=? ORDER BY r.task_id DESC LIMIT 1",
+            (now, item_id),
+        ).fetchone()
+        if latest:
+            if latest["status"] in ("claimed", "open"):
+                raise ValueError("Wait for the current reply before sending another message")
+            return version, latest["revision"]
+    return version, 0
+
+
+def latest_runs(store: Store):
+    """Only delivery metadata is needed on the goals screen."""
+    _check_phone(store)
+    with store._transaction() as db:
+        if not _exists(db, "personal_step_runs"):
+            return []
+        rows = db.execute(
+            _RUNS.format(detail="")
+            + " AND r.task_id=(SELECT MAX(a.task_id) FROM personal_step_runs a WHERE a.item_id=r.item_id) ORDER BY r.task_id DESC",
+            (time.time(),),
+        )
+        return [dict(row) for row in rows]
+
+
+def step_runs(store: Store, *, goal_id, item_id):
+    """Fetch replies even after the linked conversation ages out of the recent list."""
+    _check_phone(store)
+    if any(type(n) is not int or not 1 <= n < 2**63 for n in (goal_id, item_id)):
+        raise ValueError("Invalid step")
+    with store._transaction() as db:
+        if not _exists(db, "personal_step_runs"):
+            return {"runs": []}
+        rows = db.execute(
+            _RUNS.format(detail=", c.text, t.summary AS answer")
+            + " AND g.id=? AND r.item_id=? ORDER BY r.task_id DESC LIMIT 30",
+            (time.time(), goal_id, item_id),
+        )
+        return {"runs": [dict(row) for row in rows]}

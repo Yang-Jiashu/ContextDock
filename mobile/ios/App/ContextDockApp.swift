@@ -55,6 +55,47 @@ final class Companion: ObservableObject {
     @Published private(set) var busy = false
     @Published var warning: String?
     @Published private(set) var offline = false
+    @Published private(set) var reminders = Set<Int>()
+    @Published var permissionDenied = false
+    private let alerts = DeviceAlerts()
+
+    func clearReminders() {
+        alerts.clear()
+        reminders.removeAll()
+    }
+
+    func toggleReminder(_ item: ToDo) async {
+        guard let client, let state, !busy else { return }
+        busy = true
+        defer { busy = false }
+        warning = nil
+        if reminders.remove(item.id) != nil {
+            alerts.cancel(item, origin: client.origin, state: state)
+            return
+        }
+        do {
+            try await alerts.schedule(item, origin: client.origin, state: state)
+            reminders.insert(item.id)
+        } catch DeviceAlerts.Failure.permission {
+            permissionDenied = true
+        } catch DeviceAlerts.Failure.full {
+            warning = "本机最多同时安排 60 条提醒，请先取消一条。"
+        } catch DeviceAlerts.Failure.past {
+            warning = "待办已到期，请刷新。"
+        } catch {
+            warning = "iPhone 未能安排提醒，请检查系统通知设置。"
+        }
+    }
+
+    func toggleDone(_ item: ToDo) async {
+        await perform { service in
+            try await service.toggle(item)
+            if let state, !item.done {
+                alerts.cancel(item, origin: service.origin, state: state)
+                reminders.remove(item.id)
+            }
+        }
+    }
 
     func connect(address: String, code: String) async {
         guard !busy, client == nil else { return }
@@ -71,6 +112,7 @@ final class Companion: ObservableObject {
 
     private func failure(_ error: Error) {
         if case DockError.expired = error {
+            reminders.removeAll()
             client = nil
             state = nil
             offline = false
@@ -80,7 +122,10 @@ final class Companion: ObservableObject {
 
     private func sync(_ service: DockClient) async {
         do {
-            if let update = try await service.fetch() { state = update }
+            if let update = try await service.fetch() {
+                state = update
+                reminders = await alerts.reconcile(service.origin, update)
+            }
             offline = false
         } catch DockError.expired {
             failure(DockError.expired)
@@ -118,8 +163,10 @@ final class Companion: ObservableObject {
         do {
             try await service.disconnect()
         } catch {
-            warning = "已清除本机记录，未确认电脑已断开。请在电脑上停止服务。"
+            warning = "本机已退出，电脑可能仍会发送预约。要立即撤销，请在电脑上停止服务。"
         }
+        if let state { await alerts.clearWorkspace(service.origin, state) }
+        reminders.removeAll()
         client = nil
         state = nil
         offline = false
@@ -150,6 +197,7 @@ struct Notice: View {
 private struct PairScreen: View {
     @EnvironmentObject private var dock: Companion
     @State private var address = ""
+    @State private var clearing = false
     @State private var code = ""
 
     var body: some View {
@@ -191,6 +239,12 @@ private struct PairScreen: View {
                     Text("只使用自己电脑上的地址。配对后可读写该空间。会话凭证仅保存在内存中，退出应用进程后需用新码配对。")
                 }
                 if dock.warning != nil { Notice() }
+                Button("清除所有本机待办提醒", role: .destructive) { clearing = true }
+                    .disabled(dock.busy)
+                    .confirmationDialog("清除本机所有空间的待办提醒？", isPresented: $clearing,
+                                        titleVisibility: .visible) {
+                        Button("全部清除", role: .destructive) { dock.clearReminders() }
+                    }
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("连接电脑")
@@ -201,6 +255,8 @@ private struct PairScreen: View {
 private struct Workspace: View {
     @EnvironmentObject private var dock: Companion
     @State private var disconnecting = false
+    @State private var area: Area = .today
+    @State private var threadID: Int?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -218,20 +274,40 @@ private struct Workspace: View {
                 Button("断开") { disconnecting = true }.disabled(dock.busy)
             }
             .padding(.horizontal)
-            .confirmationDialog("断开后需重新配对", isPresented: $disconnecting, titleVisibility: .visible) {
+            .alert("未获通知权限", isPresented: $dock.permissionDenied) {
+                Button("打开设置") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("请在系统设置里允许 ContextDock 通知，再点一次铃铛。")
+            }
+            .confirmationDialog("断开会请求撤销本次预约，并清除这台 iPhone 上当前空间的待办提醒。之后需重新配对。", isPresented: $disconnecting, titleVisibility: .visible) {
                 Button("断开这台手机", role: .destructive) { Task { await dock.disconnect() } }
             }
             Notice()
             if let state = dock.state {
-                TabView {
-                    Today(state: state)
+                TabView(selection: $area) {
+                    Today(state: state, area: $area, threadID: $threadID)
                         .tabItem { Label("今天", systemImage: "sun.max") }
-                    Chats(state: state)
+                        .tag(Area.today)
+                    Chats(state: state, threadID: $threadID, area: $area)
                         .tabItem { Label("对话", systemImage: "bubble.left.and.bubble.right") }
+                        .tag(Area.chats)
+                    if state.plans != nil {
+                        Plans(state: state, area: $area, threadID: $threadID)
+                            .tabItem { Label("预约", systemImage: "calendar.badge.clock") }
+                            .badge(state.scheduled.filter(\.waiting).count)
+                            .tag(Area.plans)
+                    }
                     Memories(state: state)
                         .tabItem { Label("记忆", systemImage: "bookmark") }
+                        .tag(Area.memories)
                     Access(state: state)
                         .tabItem { Label("连接", systemImage: "network") }
+                        .tag(Area.access)
                 }
             } else {
                 Spacer()
@@ -263,7 +339,7 @@ private struct Access: View {
                     }
                 }
                 Section("提醒与隐私") {
-                    Text("此 App 在前台每 5 秒刷新。锁屏通知请用 Safari 打开电脑网址，添加到主屏幕，再从图标用另一组码配对并开启通知。")
+                    Text("本机铃铛只提醒已选待办，不推送任务结果。App 在前台每 5 秒刷新。其他设备完成或删除待办后，本机下次同步才会清除对应提醒。")
                     Text("所有配对设备共享当前空间。分享答复前请检查是否含私人信息。")
                     if !state.isolated {
                         Text("已选择共享项目。发给模型的问题、选中的记忆和模型答复都可能由项目成员读取。")

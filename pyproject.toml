@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "contextdock"
-version = "0.7.0"
+version = "1.0.0"
 description = "A private personal assistant and shared workspace for Codex, Claude, Ollama and MCP agents."
 readme = "README.md"
 license = "Apache-2.0"
@@ -22,7 +22,6 @@ dependencies = [
 ]
 keywords = ["mcp", "codex", "claude-code", "cursor", "agent", "handoff"]
 classifiers = [
-    "Development Status :: 4 - Beta",
     "Environment :: Console",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3 :: Only",

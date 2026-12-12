@@ -7,7 +7,7 @@ import sys
 import venv
 from pathlib import Path
 
-VERSION = "0.7.0"
+VERSION = "1.0.0"
 ROOT = Path(__file__).resolve().parent
 WHEEL = ROOT / f"contextdock-{VERSION}-py3-none-any.whl"
 ENV = Path.home() / ".contextdock" / "tools" / VERSION

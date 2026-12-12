@@ -12,6 +12,7 @@ import org.json.JSONObject;
 final class Changes {
     private final Set<Long> finished = new HashSet<>();
     private final Set<Long> reminded = new HashSet<>();
+    private final Set<String> paused = new HashSet<>();
     private Instant started;
 
     List<String> accept(JSONObject state, Instant now) throws Exception {
@@ -35,6 +36,13 @@ final class Changes {
             if (reminded.add(item.getLong("id")) && started!=null && due.isAfter(started)
                     && now.isBefore(due.plusSeconds(300)) && !item.getBoolean("done"))
                 messages.add("待办到期，点按查看安排。");
+        }
+        JSONArray plans=state.optJSONArray("plans");
+        for (int i=0; plans!=null && i<plans.length(); i++) {
+            JSONObject plan=plans.getJSONObject(i);
+            if ("needs_review".equals(plan.optString("status")) && paused.add(plan.getString("id"))
+                    && started!=null)
+                messages.add("预约未发送，请在预约页查看。");
         }
         if (started==null) started=now;
         return messages;

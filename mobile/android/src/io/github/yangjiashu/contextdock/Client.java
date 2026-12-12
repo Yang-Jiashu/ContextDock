@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URL;
+import java.time.Instant;
 import java.nio.charset.StandardCharsets;
 import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONObject;
@@ -32,6 +33,14 @@ final class Client {
 
     JSONObject post(String action, JSONObject payload) throws Exception {
         return request("/api/personal/" + action, payload);
+    }
+
+    /** Only the explicit approval action may choose either dispatch route. */
+    JSONObject approve(JSONObject question, JSONObject preview, String key, Instant when) throws Exception {
+        JSONObject body = new JSONObject(question.toString())
+            .put("request_id",key).put("digest",preview.getString("digest"));
+        if (when == null) return post("send", body);
+        return post("schedule", body.put("run_at",Instant.ofEpochMilli(when.toEpochMilli()).toString()));
     }
 
     synchronized void disconnect() throws Exception {

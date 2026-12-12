@@ -72,7 +72,19 @@ class Planner:
         self._keys: set[bytes] = set()
 
     def schedule(
-        self, *, device, run_at, text, agent, thread_id, memory_ids, lang, digest, request_id
+        self,
+        *,
+        device,
+        run_at,
+        text,
+        agent,
+        thread_id,
+        memory_ids,
+        lang,
+        digest,
+        request_id,
+        step=None,
+        use_tools=False,
     ) -> dict:
         """Approve this preview for exactly one future dispatch."""
         device = clean(device, "device", 128)
@@ -81,7 +93,9 @@ class Planner:
             raise ValueError("Choose a UTC dispatch time")
         if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{88}", digest):
             raise ValueError("Invalid confirmation. Preview again.")
-        fields = chat._fields(self._store, text, agent, thread_id, memory_ids, lang)
+        fields = chat._fields(
+            self._store, text, agent, thread_id, memory_ids, lang, step, use_tools
+        )
         request_hash = _key(request_id)
         fingerprint = hashlib.sha256(chat._encode([fields, digest, stamp])).digest()
         at = datetime.fromisoformat(stamp).timestamp()
@@ -121,6 +135,11 @@ class Planner:
                 "lang": lang,
                 "request_id": request_id,
             }
+            if use_tools:
+                payload["use_tools"] = item["use_tools"] = True
+            if step is not None:
+                payload["step"] = dict(step)
+                item["step"] = dict(step)
             self._plans[item["id"]] = _Plan(
                 device, at, digest, request_hash, fingerprint, item, payload
             )

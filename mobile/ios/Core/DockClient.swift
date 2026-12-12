@@ -4,10 +4,13 @@ import FoundationNetworking
 #endif
 
 enum DockError: LocalizedError {
-    case address, pairing, expired, throttled, unavailable, conflict, failed, malformed
+    case address, pairing, expired, throttled, unavailable, conflict, failed, malformed, time, schedule, cancel
 
     var errorDescription: String? {
         switch self {
+        case .time: return "请选择七天内、会话到期前的未来时间，然后重新预览。"
+        case .schedule: return "预约未生效。请核对会话期限、执行器和预约数量，重新预览后再试。"
+        case .cancel: return "未能取消，请刷新并确认是否已发送。"
         case .address: return "请核对电脑显示的私网 HTTPS 地址，不能带路径、参数或登录信息。"
         case .pairing: return "请检查 10 位配对码。过期或已用过的码需要重新生成。"
         case .expired: return "会话已结束，请重新配对。"
@@ -62,7 +65,23 @@ struct Snapshot: Decodable {
     let workers: [Worker]
     let threads: [Conversation]
     let todos: [ToDo]
+    let goals: [Goal]?
+    let runs: [StepRun]?
+    let plans: [Plan]? // Older servers omit this key.
+    var scheduled: [Plan] { plans ?? [] }
     let memories: [Memory]
+
+    var availableSteps: [StepLink] {
+        let waiting = Set((runs ?? []).filter(\.pending).map(\.itemId))
+        let open = Dictionary(todos.filter { !$0.done && !waiting.contains($0.id) }
+            .map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
+        return (goals ?? []).flatMap { goal in
+            goal.items.compactMap { id -> StepLink? in
+                guard let title = open[id] else { return nil }
+                return StepLink(goal: goal.id, item: id, title: goal.title + " · " + title)
+            }
+        }
+    }
 
     struct Access: Decodable { let edit: Bool; let expiresAt: String }
     struct Worker: Decodable, Identifiable {
@@ -70,6 +89,72 @@ struct Snapshot: Decodable {
         var id: String { name }
     }
     struct Memory: Decodable, Identifiable { let id: Int; let body: String }
+}
+
+struct Goal: Decodable, Identifiable {
+    let id, done, total, removed: Int
+    let title: String
+    let items: [Int]
+    let completed: Bool
+}
+
+struct StepLink: Equatable {
+    let goal, item: Int
+    let title: String
+}
+
+struct StepRun: Decodable {
+    let itemId, taskId, threadId, revision: Int
+    let agent: String?
+    let status: String
+    var pending: Bool { status == "open" || status == "claimed" }
+    var label: String {
+        switch status {
+        case "open": return "等待执行器"
+        case "claimed": return "正在处理"
+        case "done": return "已有答复"
+        case "expired": return "请求已过期"
+        default: return "处理已结束"
+        }
+    }
+}
+
+struct SearchResults: Decodable {
+    let matches: [Hit]
+
+    struct Hit: Decodable, Identifiable {
+        let id: Int
+        let kind, text: String
+        let threadId: Int?
+        let agent, answer: String?
+        var key: String { kind + "-" + String(id) }
+    }
+}
+
+struct Plan: Decodable, Identifiable {
+    let id, title, agent, engine, runAt, status: String
+    let model: String?
+    let threadId, taskId: Int?
+    var date: Date? { dockDate(runAt) }
+    var waiting: Bool { status == "scheduled" }
+
+    var label: String {
+        switch status {
+        case "scheduled": return "等待发送"
+        case "cancelled": return "已取消"
+        case "dispatched": return "已派发"
+        case "needs_review": return "需重新确认"
+        default: return "未知状态"
+        }
+    }
+
+    static func latest(expiry: Date, now: Date = .now) -> Date {
+        min(expiry.addingTimeInterval(-1), now.addingTimeInterval(7 * 86400))
+    }
+
+    static func eligible(_ time: Date, expiry: Date, now: Date = .now) -> Bool {
+        time > now && time <= latest(expiry: expiry, now: now)
+    }
 }
 
 struct Conversation: Decodable, Identifiable {
@@ -91,6 +176,11 @@ struct ToDo: Decodable, Identifiable {
     let dueAt: String?
     let done: Bool
     var date: Date? { dueAt.flatMap(dockDate) }
+
+    func reminderDate(now: Date = .now) -> Date? {
+        guard !done, let date, date > now else { return nil }
+        return date
+    }
 }
 
 func dockDate(_ text: String) -> Date? {
@@ -113,9 +203,14 @@ struct Message {
     let agent: String
     let thread: Int?
     let memories: [Int]
+    var step: StepLink? = nil
     fileprivate var fields: [String: Any] {
-        ["text": text, "agent": agent, "thread_id": thread as Any? ?? NSNull(),
-         "memory_ids": memories, "lang": "zh"]
+        var payload: [String: Any] = [
+            "text": text, "agent": agent, "thread_id": thread as Any? ?? NSNull(),
+            "memory_ids": memories, "lang": "zh"
+        ]
+        if let step { payload["step"] = ["goal_id": step.goal, "item_id": step.item] }
+        return payload
     }
 }
 
@@ -124,6 +219,7 @@ struct Approval: Identifiable {
     let id = UUID()
     let message: Message
     let preview: Preview
+    let runAt: Date?
     fileprivate var confirmed: [String: Any] {
         var payload = message.fields
         payload["digest"] = preview.digest
@@ -153,6 +249,7 @@ final class DockClient {
     let origin: DockOrigin
     private var cookie: String?
     private var tag: String?
+    private var expiresAt: Date?
     private let session: URLSession
     private let decoder = JSONDecoder()
     #if CONTRACT_TEST
@@ -214,6 +311,8 @@ final class DockClient {
         case 401, 410:
             cookie = nil
             throw route == "pair" ? DockError.pairing : DockError.expired
+        case 409 where route == "personal/cancel": throw DockError.cancel
+        case 409 where route == "personal/schedule": throw DockError.schedule
         case 409: throw DockError.conflict
         case 429: throw DockError.throttled
         default: throw DockError.failed
@@ -233,6 +332,7 @@ final class DockClient {
         let reply = try await call("personal")
         if reply.code == 304 { return nil }
         let data = try decoder.decode(Snapshot.self, from: reply.data)
+        expiresAt = data.plans == nil ? nil : dockDate(data.phone.expiresAt)
         tag = reply.etag
         return data
     }
@@ -242,6 +342,21 @@ final class DockClient {
         _ = try await call("personal/add", [
             "title": title, "due_at": due as Any? ?? NSNull(), "request_id": id.uuidString
         ])
+    }
+
+    func createGoal(_ title: String, steps: [String], id: UUID) async throws -> Goal {
+        let rows: [[String: Any]] = steps.map { ["title": $0, "due_at": NSNull()] }
+        let reply = try await call("personal/goal", [
+            "title": title, "steps": rows, "request_id": id.uuidString
+        ])
+        return try decoder.decode(Goal.self, from: reply.data)
+    }
+
+    func recall(_ query: String) async throws -> SearchResults {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...200).contains(text.unicodeScalars.count) else { throw DockError.conflict }
+        let reply = try await call("personal/recall", ["query": text])
+        return try decoder.decode(SearchResults.self, from: reply.data)
     }
 
     func toggle(_ item: ToDo) async throws {
@@ -256,14 +371,39 @@ final class DockClient {
         _ = try await call("personal/forget", ["memory_id": id])
     }
 
-    func review(_ message: Message) async throws -> Approval {
+    private func checkTime(_ time: Date) throws {
+        guard let expiresAt, Plan.eligible(time, expiry: expiresAt) else { throw DockError.time }
+    }
+
+    func review(_ message: Message, runAt: Date? = nil) async throws -> Approval {
+        let instant = runAt.map { Date(timeIntervalSince1970: floor($0.timeIntervalSince1970)) }
+        if let instant { try checkTime(instant) }
         let reply = try await call("personal/preview", message.fields)
         let preview = try decoder.decode(Preview.self, from: reply.data)
         guard preview.agent == message.agent else { throw DockError.malformed }
-        return Approval(message: message, preview: preview)
+        return Approval(message: message, preview: preview, runAt: instant)
+    }
+
+    func schedule(_ approval: Approval) async throws -> Plan {
+        guard let time = approval.runAt else { throw DockError.time }
+        try checkTime(time)
+        var payload = approval.confirmed
+        payload["run_at"] = ISO8601DateFormatter().string(from: time)
+        let reply = try await call("personal/schedule", payload)
+        let plan = try decoder.decode(Plan.self, from: reply.data)
+        guard plan.date == time, plan.agent == approval.message.agent else { throw DockError.malformed }
+        return plan
+    }
+
+    func cancel(_ plan: Plan) async throws {
+        guard plan.waiting else { throw DockError.cancel }
+        let reply = try await call("personal/cancel", ["plan_id": plan.id])
+        let updated = try decoder.decode(Plan.self, from: reply.data)
+        guard updated.id == plan.id, updated.status == "cancelled" else { throw DockError.cancel }
     }
 
     func send(_ approval: Approval) async throws -> Receipt {
+        guard approval.runAt == nil else { throw DockError.time }
         let reply = try await call("personal/send", approval.confirmed)
         return try decoder.decode(Receipt.self, from: reply.data)
     }

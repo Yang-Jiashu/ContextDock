@@ -29,7 +29,7 @@ def verify(server, project):
 
     rpc(
         "initialize",
-        clientInfo={"name": "contextdock_check", "version": "0.7.0"},
+        clientInfo={"name": "contextdock_check", "version": "1.0.0"},
         capabilities={"experimentalApi": True},
     )
     send(method="initialized", params={})

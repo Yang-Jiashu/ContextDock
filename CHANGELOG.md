@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0
+
+- Create persistent goals with 1–12 editable steps. Import a Markdown checklist, supported JSON fields from LongHorizonOS, WorkplaceThinker and DocThinker, or individual iCalendar events. Steps use the existing to-do and reminder system.
+- Dispatch, schedule and review work by step. A step change invalidates pending approval, even after reopening a completed step. Search older conversations, goals, to-dos and memories. Move the private workspace with local backup and restore.
+- Grant arithmetic, date and free-slot tools for one web request. The model chooses up to two calculations, with three model calls at most. Tool results appear alongside the answer. Restoring a backup never restores tool grants or live dispatches.
+- Configure private access and choose an installed Ollama model from desktop controls. Upgrade the Android test client and iOS source project with scheduling, goal progress and search. Web Push remains the iPhone remote completion channel.
+- Add native packaging checks for Windows x64, macOS Apple silicon and Intel, and Ubuntu x64. These workflows require a GitHub runner. The first release of a source tree does not imply store approval, signing or certification on each OS.
+
+See the [personal guide](docs/personal.md) or [中文指南](docs/personal.zh-CN.md).
+
 ## 0.7.0
 
 - Start a private personal space from the desktop control window. Choose local or phone access and combine Codex, Claude and a local Ollama worker.

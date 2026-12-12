@@ -10,6 +10,11 @@ from .store import Store
 
 _ASK = {"agent", "text", "thread_id", "memory_ids", "lang"}
 _FIELDS = {
+    "goal": {"title", "steps", "request_id"},
+    "archive": {"goal_id"},
+    "import": {"text", "kind"},
+    "recall": {"query"},
+    "step_runs": {"goal_id", "item_id"},
     "parse": {"text", "now"},
     "remember": {"body", "request_id"},
     "forget": {"memory_id"},
@@ -36,7 +41,7 @@ def workspace(project, home):
 
 
 def snapshot(store, phone, *, plans=None):
-    from . import conversations, personal, reminders
+    from . import conversations, goals, personal
     from .worker import active_workers
 
     with store._transaction() as db:
@@ -52,13 +57,16 @@ def snapshot(store, phone, *, plans=None):
             if active
             else []
         )
+    todos, active_goals = goals.snapshot(store)
     state = {
         "project": store.project,
         "isolated": store.isolated,
         "phone": phone,
         "workers": workers,
         "threads": conversations.history(store),
-        "todos": reminders.list_items(store),
+        "todos": todos,
+        "goals": active_goals,
+        "runs": conversations.latest_runs(store),
         "plans": plans or [],
         "memories": personal.memories(store),
     }
@@ -68,11 +76,24 @@ def snapshot(store, phone, *, plans=None):
 
 
 def mutate(store, path, data, device, *, planner=None):
-    from . import conversations, personal, reminders
+    from . import conversations, goals, personal, reminders
 
     key = path.removeprefix("/api/personal/")
-    if key not in _FIELDS or set(data) != _FIELDS[key]:
+    if key not in _FIELDS:
         raise ValueError("Unexpected or missing fields")
+    expected = _FIELDS[key]
+    if key in {"preview", "send", "schedule"}:
+        expected = expected | ({"step", "use_tools"} & data.keys())
+    if set(data) != expected:
+        raise ValueError("Unexpected or missing fields")
+    if key == "import":
+        from .bridges import parse_import
+
+        return parse_import(**data)
+    if key == "recall":
+        from .recall import search
+
+        return search(store, **data)
     if key == "extract":
         from .extract import extract
 
@@ -90,6 +111,9 @@ def mutate(store, path, data, device, *, planner=None):
             return planner.send(device=device, **data)
         return conversations.send(store, device=device, **data)
     operations = {
+        "goal": goals.create,
+        "archive": goals.archive,
+        "step_runs": conversations.step_runs,
         "preview": conversations.preview,
         "remember": personal.remember,
         "forget": personal.forget,

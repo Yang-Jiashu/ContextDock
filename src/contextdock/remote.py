@@ -147,6 +147,8 @@ class RemoteServer(ThreadingHTTPServer):
                 "personal-push.js",
                 "capture.js",
                 "capture.css",
+                "goals.js",
+                "goals.css",
                 "actions.js",
                 "actions.css",
             ):
@@ -396,7 +398,11 @@ class RemoteRequest(PhoneRequest):
             if not s.edit:
                 return self._respond(403, {"error": "Read-only session"})
             return self._extract(digest)
-        data = self._read_json()
+        data = (
+            self._read_json(limit=256 * 1024)
+            if self.path == "/api/personal/import"
+            else self._read_json()
+        )
         if data is None:
             return
         try:
@@ -602,6 +608,7 @@ def serve_remote(
     launch=False,
     stop_event=None,
     on_ready=None,
+    ollama_model=None,
 ):
     """Keep the loopback backend and the private proxy in the same foreground lifetime."""
     from contextlib import nullcontext
@@ -672,7 +679,7 @@ def serve_remote(
                     return
                 from .worker import worker_group
 
-                with worker_group(store, workers or []) as running:
+                with worker_group(store, workers or [], ollama_model=ollama_model) as running:
                     if on_ready is not None:
                         on_ready(server)
                     elif local:

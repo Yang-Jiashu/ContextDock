@@ -63,15 +63,19 @@ def _item(row) -> dict:
     return {**dict(row), "done": bool(row["done"])}
 
 
+def _list_items(db) -> list[dict]:
+    if not _exists(db):
+        return []
+    rows = db.execute(
+        f"SELECT {_FIELDS} FROM personal_todos WHERE title IS NOT NULL "
+        "ORDER BY done, due_at IS NULL, due_at, id DESC"
+    )
+    return [_item(row) for row in rows]
+
+
 def list_items(store: Store) -> list[dict]:
     with store._transaction() as db:
-        if not _exists(db):
-            return []
-        rows = db.execute(
-            f"SELECT {_FIELDS} FROM personal_todos WHERE title IS NOT NULL "
-            "ORDER BY done, due_at IS NULL, due_at, id DESC"
-        )
-        return [_item(row) for row in rows]
+        return _list_items(db)
 
 
 def add(store: Store, *, title: str, due_at: str | None = None, request_id: str) -> dict:

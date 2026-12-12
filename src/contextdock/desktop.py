@@ -9,12 +9,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from importlib.resources import files
 from io import BytesIO
+from pathlib import Path
 from queue import Empty, SimpleQueue
 from threading import Event, Thread
 
 import segno
 
-from . import __version__, assistant, remote
+from . import __version__, assistant, extract, ollama, remote, tailnet, worker
 from .language import language
 
 PAPER = "#f7f8f3"
@@ -24,6 +25,52 @@ MUTED = "#536861"
 GOLD = "#ffda8b"
 ALERT = "#9c3d28"
 ENGINES = {"codex": "Codex", "claude": "Claude", "ollama": "Ollama"}
+
+
+GUIDES = {
+    "codex": "https://developers.openai.com/codex/cli/",
+    "claude": "https://code.claude.com/docs/en/setup",
+    "ollama": "https://ollama.com/download",
+    "tailscale": "https://tailscale.com/download",
+    "ocr": "https://tesseract-ocr.github.io/tessdoc/Installation.html",
+}
+
+
+def _limits(local, devices, hours):
+    if local:
+        return 1, 24
+    for value, maximum in ((devices, 5), (hours, 168)):
+        if not (
+            value.isascii() and value.isdecimal() and len(value) <= 3 and 1 <= int(value) <= maximum
+        ):
+            raise ValueError("Invalid device count or duration")
+    return int(devices), int(hours)
+
+
+def _diagnose(home, results):
+    """Report only availability. Do not execute commands, create a workspace or contact providers."""
+    found = set()
+    for engine in ("codex", "claude"):
+        with suppress(ValueError, OSError, RuntimeError):
+            folder = Path(home or os.getenv("CONTEXTDOCK_HOME") or Path.home() / ".contextdock")
+            worker._command(engine, (folder.expanduser() / "personal").resolve())
+            found.add(engine)
+    with suppress(ValueError, OSError):
+        tailnet._executable(False)
+        found.add("tailscale")
+    with suppress(ValueError, OSError):
+        extract._tesseract()
+        found.add("ocr")
+    models = None
+    with suppress(ValueError, OSError):
+        models = ollama.available_models()
+    results.put((found, models))
+
+
+def _default_model():
+    with suppress(ValueError):
+        return ollama._model_name(os.getenv("CONTEXTDOCK_OLLAMA_MODEL", ""))
+    return ""
 
 
 @dataclass(frozen=True, repr=False)
@@ -88,9 +135,9 @@ def _error(exc, zh):
             )
     if "ollama" in message.lower():
         return (
-            "请检查 Ollama 服务和 CONTEXTDOCK_OLLAMA_MODEL。"
+            "请启动或更新 Ollama，刷新列表并选择已下载的本地聊天模型。"
             if zh
-            else "Check Ollama and CONTEXTDOCK_OLLAMA_MODEL."
+            else "Start or update Ollama, refresh and select an installed local chat model."
         )
     if any(key in message for key in ("Tailscale", "MagicDNS", "HTTPS")):
         return (
@@ -108,14 +155,16 @@ def _error(exc, zh):
 class _Session:
     """The service thread owns the server, worker group and private proxy lifetime."""
 
-    def __init__(self, *, local, engines, lang, home=None):
+    def __init__(self, *, local, engines, lang, home=None, devices=3, hours=24, ollama_model=None):
         self.stop = Event()
         self.events = SimpleQueue()
         self.thread = Thread(
-            target=self._serve, args=(local, engines, lang, home), name="contextdock-desktop"
+            target=self._serve,
+            args=(local, engines, lang, home, devices, hours, ollama_model),
+            name="contextdock-desktop",
         )
 
-    def _serve(self, local, engines, lang, home):
+    def _serve(self, local, engines, lang, home, devices, hours, ollama_model):
         error = None
         try:
             remote.serve_remote(
@@ -123,7 +172,9 @@ class _Session:
                 personal=True,
                 edit=True,
                 local=local,
-                devices=1 if local else 3,
+                devices=1 if local else devices,
+                hours=24 if local else hours,
+                ollama_model=ollama_model,
                 workers=list(engines),
                 lang=lang,
                 stop_event=self.stop,
@@ -160,6 +211,8 @@ class _Window:
         self.session = self.server = self.image = None
         self.closing = self.revealed = False
         self.previous = None
+        self.checking = False
+        self.results = SimpleQueue()
         families = {face.lower() for face in font.families(root)}
         if (
             sys.platform.startswith("linux")
@@ -191,7 +244,7 @@ class _Window:
         canvas.pack(side="left", fill="both", expand=True)
         surface = tk.Frame(canvas, bg=PAPER)
         content = canvas.create_window(0, 0, window=surface, anchor="nw")
-        preferred = max(660, round(445 * root.winfo_fpixels("1p")))
+        preferred = max(680, round(445 * root.winfo_fpixels("1p")))
         width = max(540, min(preferred, root.winfo_screenwidth() - 70))
         inner = width - 60
 
@@ -246,6 +299,17 @@ class _Window:
                 background=[("active", hover), ("disabled", "#e3e9e3")],
                 foreground=[("disabled", MUTED)],
             )
+        style.configure(
+            "Guide.TButton",
+            foreground=GREEN,
+            background="white",
+            borderwidth=0,
+            padding=(4, 3),
+            font=(family, 10, "underline"),
+        )
+        style.map("Guide.TButton", background=[("active", "#e1eee6")])
+        for kind in ("TCombobox", "TSpinbox"):
+            style.configure(kind, padding=6, foreground=PINE)
         for kind in ("TRadiobutton", "TCheckbutton"):
             style.configure(
                 kind, background=PAPER, foreground=PINE, font=(family, 11), padding=(1, 3)
@@ -261,11 +325,25 @@ class _Window:
         body = tk.Frame(surface, bg=PAPER, padx=28, pady=20)
         body.pack(fill="x")
 
-        label(body, t("使用设备", "Where to connect"), bold=True, size=12).pack(fill="x")
-        choices = tk.Frame(body, bg=PAPER)
+        self.form = tk.Frame(body, bg=PAPER)
+        self.form.pack(fill="x")
+        intro = tk.Frame(self.form, bg="white", padx=16, pady=12)
+        intro.pack(fill="x", pady=(0, 18))
+        label(intro, t("第一次使用？", "First time here?"), size=11, bold=True).pack(fill="x")
+        label(
+            intro,
+            t(
+                "直接启动就能用。试着输入“明天下午三点提醒我取快递”，再确认保存。",
+                "Start with the defaults. Try “Remind me tomorrow at 3 pm to call Sam” and confirm.",
+            ),
+            fg=MUTED,
+            wrap=inner - 34,
+        ).pack(fill="x", pady=(3, 0))
+
+        label(self.form, t("使用设备", "Where to connect"), bold=True, size=12).pack(fill="x")
+        choices = tk.Frame(self.form, bg=PAPER)
         choices.pack(fill="x", pady=(6, 4))
         self.mode = tk.StringVar(root, value="local")
-        self.options = []
         for value, text in [
             ("local", t("只在本机", "This computer")),
             ("phone", t("电脑与手机", "Computer and phones")),
@@ -274,43 +352,109 @@ class _Window:
                 choices, text=text, variable=self.mode, value=value, command=self._mode
             )
             radio.pack(side="left", padx=(0, 25))
-            self.options.append(radio)
-        self.note = label(body, fg=MUTED)
+        self.phone = tk.Frame(self.form, bg=PAPER)
+        self.devices = tk.StringVar(root, value="3")
+        self.hours = tk.StringVar(root, value="24")
+        label(self.phone, t("配对名额", "Devices")).pack(side="left", padx=(0, 8))
+        ttk.Combobox(
+            self.phone,
+            textvariable=self.devices,
+            values=(1, 2, 3, 4, 5),
+            width=3,
+            state="readonly",
+            font=(family, 10),
+        ).pack(side="left", padx=(0, 22))
+        label(self.phone, t("有效时长（小时）", "Hours")).pack(side="left", padx=(0, 8))
+        ttk.Spinbox(
+            self.phone, from_=1, to=168, textvariable=self.hours, width=5, font=(family, 10)
+        ).pack(side="left")
+        self.note = label(self.form, fg=MUTED)
         self.note.pack(fill="x")
 
-        label(body, t("AI 助手（可多选）", "AI assistants (optional)"), size=12, bold=True).pack(
-            fill="x", pady=(18, 6)
-        )
-        models = tk.Frame(body, bg=PAPER)
+        label(
+            self.form, t("AI 助手（可多选）", "AI assistants (optional)"), size=12, bold=True
+        ).pack(fill="x", pady=(18, 6))
+        models = tk.Frame(self.form, bg=PAPER)
         models.pack(fill="x")
         self.models = {}
         for engine, name in ENGINES.items():
             value = tk.BooleanVar(master=root, value=False)
-            check = ttk.Checkbutton(models, text=name, variable=value)
+            check = ttk.Checkbutton(
+                models,
+                text=name,
+                variable=value,
+                command=self._model_choice if engine == "ollama" else None,
+            )
             check.pack(side="left", padx=(0, 28))
-            self.options.append(check)
             self.models[engine] = value
-        label(
-            body,
+        self.local_ai = tk.Frame(self.form, bg=PAPER)
+        field = tk.Frame(self.local_ai, bg=PAPER)
+        field.pack(fill="x")
+        label(field, t("本地模型", "Local model")).pack(side="left")
+        self.model = tk.StringVar(root, value=_default_model())
+        self.model_entry = ttk.Combobox(field, textvariable=self.model, font=(family, 10))
+        self.model_entry.pack(side="left", padx=10, expand=True, fill="x")
+        self.refresh = ttk.Button(
+            field, text=t("刷新", "Refresh"), style="Soft.TButton", command=self._scan
+        )
+        self.refresh.pack(side="right")
+        self.model_tip = label(self.local_ai, fg=MUTED)
+        self.model_tip.pack(fill="x", pady=(4, 0))
+        self.fees = label(
+            self.form,
             t(
-                "不选模型也可以使用待办和记忆。确认发给模型后，可能产生费用。",
-                "To-dos and memory work without AI. Confirmed model calls may incur fees.",
+                "待办和记忆无需模型。使用云端模型可能产生费用，请先核对发送内容。",
+                "To-dos and memory work without AI. Review what you send. Cloud models may charge fees.",
             ),
             fg=MUTED,
-        ).pack(fill="x", pady=(4, 16))
+        )
+        self.fees.pack(fill="x", pady=(4, 18))
 
-        actions = tk.Frame(body, bg=PAPER)
-        actions.pack(fill="x", pady=(0, 10))
-        self.start = ttk.Button(actions, style="Run.TButton", command=self._start)
+        self.setup = tk.Frame(self.form, bg="white", padx=14, pady=12)
+        self.rows = {}
+        for key, title in {**ENGINES, "tailscale": "Tailscale", "ocr": "Tesseract OCR"}.items():
+            row = tk.Frame(self.setup, bg="white")
+            row.pack(fill="x")
+            name = label(row, title, bold=True)
+            name.configure(width=14)
+            name.pack(side="left")
+            ttk.Button(
+                row,
+                text=t("安装指南", "Setup guide"),
+                style="Guide.TButton",
+                command=lambda k=key: self._guide(k),
+            ).pack(side="right")
+            self.rows[key] = label(row, fg=MUTED, wrap=inner - 295)
+            self.rows[key].pack(side="left")
+        label(
+            self.setup,
+            t(
+                "以上组件均为可选。仅检查本机程序和 Ollama 服务。Codex、Claude 和 Tailscale 需自行登录。Tesseract 用于图片识别。",
+                "All optional. Checks local commands and Ollama only. Sign in to Codex, Claude or Tailscale separately. Tesseract reads images.",
+            ),
+            fg=MUTED,
+            wrap=inner - 30,
+        ).pack(fill="x", pady=(7, 0))
+
+        self.actions = tk.Frame(body, bg=PAPER)
+        self.actions.pack(fill="x", pady=(0, 10))
+        self.start = ttk.Button(self.actions, style="Run.TButton", command=self._start)
         self.start.pack(side="left")
+        self.inspect = ttk.Button(
+            self.actions,
+            style="Soft.TButton",
+            command=self._toggle_setup,
+            text=t("检查环境", "Check setup"),
+        )
+        self.inspect.pack(side="left", padx=(10, 0))
+        self.running = label(self.actions, bold=True, size=12, wrap=inner - 160)
         self.stop = ttk.Button(
-            actions,
+            self.actions,
             text=t("停止服务", "Stop"),
             style="End.TButton",
             command=self._stop,
             state="disabled",
         )
-        self.stop.pack(side="right")
         self.status = label(body, fg=GREEN, bold=True)
         self.status.pack(fill="x")
         self.panel = tk.Frame(body, bg="white", padx=14, pady=14)
@@ -331,16 +475,90 @@ class _Window:
         self.reveal = ttk.Button(buttons, style="Soft.TButton", command=self._reveal)
         self.reveal.pack(side="left")
         self.hint = label(body, fg=MUTED, size=10)
-        self.hint.pack(fill="x")
         self._mode()
         root.after(200, self._tick)
 
     def _t(self, cn, en):
         return cn if self.lang == "zh" else en
 
+    def _guide(self, key):
+        # Only the user's click opens one of the fixed vendor documentation URLs.
+        with suppress(webbrowser.Error, OSError, ValueError):
+            if webbrowser.open(GUIDES[key]):
+                return
+        self.status.configure(fg=ALERT, text=GUIDES[key])
+
+    def _toggle_setup(self):
+        if self.setup.winfo_manager():
+            self.setup.pack_forget()
+            self.inspect.configure(text=self._t("检查环境", "Check setup"))
+        else:
+            self.setup.pack(fill="x", pady=(0, 14))
+            self.inspect.configure(text=self._t("收起检查", "Hide setup"))
+            self._scan()
+
+    def _model_choice(self):
+        if self.models["ollama"].get():
+            self.local_ai.pack(fill="x", before=self.fees, pady=(8, 4))
+            self.model_entry.focus_set()
+            self._scan()
+        else:
+            self.local_ai.pack_forget()
+        self.status.configure(text="")
+
+    def _scan(self):
+        if self.checking:
+            return
+        self.checking = True
+        self.refresh.state(["disabled"])
+        self.model_tip.configure(text=self._t("正在读取本机模型…", "Looking for local models…"))
+        for row in self.rows.values():
+            row.configure(text=self._t("检查中…", "Checking…"), fg=MUTED)
+        Thread(target=_diagnose, args=(self.home, self.results), daemon=True).start()
+
+    def _show_results(self):
+        try:
+            found, models = self.results.get_nowait()
+        except Empty:
+            return
+        self.checking = False
+        self.refresh.state(["!disabled"])
+        t = self._t
+        for key, row in self.rows.items():
+            if key == "ollama":
+                continue
+            row.configure(
+                text=t("已找到程序", "Command found")
+                if key in found
+                else t("未找到程序", "Command missing"),
+                fg=GREEN if key in found else MUTED,
+            )
+        self.model_entry.configure(values=models or ())
+        if models is None:
+            result = t("未连接", "Offline")
+            tip = t(
+                "请启动本机 Ollama，然后刷新。也可输入已下载的模型名。",
+                "Start Ollama locally and refresh, or type an installed model name.",
+            )
+        elif not models:
+            result = t("没有本地模型", "No local models")
+            tip = t(
+                "请先在 Ollama 下载本地聊天模型，再点刷新。",
+                "Download a local chat model in Ollama, then refresh.",
+            )
+        else:
+            result = t(f"找到 {len(models)} 个本地模型", f"Local models found · {len(models)}")
+            tip = t(
+                "从列表选择，或直接输入已下载的聊天模型名。",
+                "Choose from the list or type the name of an installed chat model.",
+            )
+        self.rows["ollama"].configure(text=result, fg=GREEN if models else MUTED)
+        self.model_tip.configure(text=tip)
+
     def _mode(self):
         t = self._t
         if self.mode.get() == "local":
+            self.phone.pack_forget()
             self.start.configure(text=t("启动并打开助理", "Start and open assistant"))
             self.note.configure(
                 text=t(
@@ -349,11 +567,12 @@ class _Window:
                 )
             )
         else:
+            self.phone.pack(fill="x", before=self.note, pady=(4, 8))
             self.start.configure(text=t("启动手机访问", "Start phone access"))
             self.note.configure(
                 text=t(
-                    "须连接同一 Tailscale 私网。启用 MagicDNS 和 HTTPS 证书，电脑域名会进入公开证书日志。只给受信设备配对，所有设备都可读写。",
-                    "Join the same Tailscale network and enable MagicDNS and HTTPS. The hostname enters public certificate logs. All paired devices can read and edit.",
+                    "每台设备占一个名额，包括电脑。请连接同一 Tailscale 私网，启用 MagicDNS 和 HTTPS。电脑域名会进入公开证书日志。已配对设备都可读写。",
+                    "Count the computer if pairing it too. Join the same Tailscale network and enable MagicDNS and HTTPS. The hostname enters public certificate logs. Paired devices can read and edit.",
                 )
             )
         self.status.configure(text="")
@@ -363,21 +582,49 @@ class _Window:
         if self.session:
             return
         engines = [name for name, value in self.models.items() if value.get()]
-        if "ollama" in engines and not os.getenv("CONTEXTDOCK_OLLAMA_MODEL", "").strip():
+        local = self.mode.get() == "local"
+        try:
+            devices, hours = _limits(local, self.devices.get(), self.hours.get())
+        except ValueError:
             self.status.configure(
                 fg=ALERT,
                 text=self._t(
-                    "请先设置 CONTEXTDOCK_OLLAMA_MODEL。", "Set CONTEXTDOCK_OLLAMA_MODEL first."
+                    "请输入整数，设备 1 至 5 台，有效期 1 至 168 小时。",
+                    "Choose 1–5 devices and 1–168 whole hours.",
                 ),
             )
             return
-        for widget in [*self.options, self.start]:
-            widget.state(["disabled"])
+        try:
+            model = ollama._model_name(self.model.get().strip()) if "ollama" in engines else None
+        except ValueError:
+            self.status.configure(
+                fg=ALERT,
+                text=self._t(
+                    "请选择或输入本机已下载的 Ollama 聊天模型名。",
+                    "Select or type the name of an installed Ollama chat model.",
+                ),
+            )
+            self.model_entry.focus_set()
+            return
+        self.form.pack_forget()
+        self.start.pack_forget()
+        self.inspect.pack_forget()
+        mode = (
+            self._t("只在本机", "This computer")
+            if local
+            else self._t("电脑与手机", "Computer and phones")
+        )
+        self.running.configure(text="  ·  ".join([mode, *(ENGINES[key] for key in engines)]))
+        self.running.pack(side="left")
+        self.stop.pack(side="right")
         self.stop.state(["!disabled"])
         self.status.configure(fg=GREEN, text=self._t("正在启动…", "Starting…"))
         self.hint.configure(text="")
         self.session = _Session(
-            local=self.mode.get() == "local",
+            local=local,
+            devices=devices,
+            hours=hours,
+            ollama_model=model,
             engines=engines,
             lang=self.service_lang,
             home=self.home,
@@ -429,7 +676,8 @@ class _Window:
         self.codes.configure(text=text)
 
     def _ready(self, access):
-        self.panel.pack(fill="x", before=self.hint, pady=10)
+        self.panel.pack(fill="x", pady=10)
+        self.hint.pack(fill="x")
         if access.local:
             self.session.open(access)
             tip = self._t(
@@ -450,6 +698,7 @@ class _Window:
         self.server = self.previous = None
         self.revealed = False
         self.panel.pack_forget()
+        self.hint.pack_forget()
         self.url.configure(text="")
         self.codes.configure(text="")
         self.qr.pack_forget()
@@ -472,6 +721,8 @@ class _Window:
             self.root.destroy()
 
     def _tick(self):
+        if self.checking:
+            self._show_results()
         if self.session:
             try:
                 while self.session:
@@ -482,8 +733,11 @@ class _Window:
                         if self.closing:
                             self.root.destroy()
                             return
-                        for widget in [*self.options, self.start]:
-                            widget.state(["!disabled"])
+                        self.stop.pack_forget()
+                        self.running.pack_forget()
+                        self.form.pack(fill="x", before=self.actions)
+                        self.start.pack(side="left")
+                        self.inspect.pack(side="left", padx=(10, 0))
                         self.stop.state(["disabled"])
                         self.status.configure(
                             fg=ALERT if data else MUTED,

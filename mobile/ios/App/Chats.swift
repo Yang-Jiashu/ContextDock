@@ -3,18 +3,35 @@ import SwiftUI
 struct Chats: View {
     @EnvironmentObject private var dock: Companion
     let state: Snapshot
-    @State private var threadID: Int?
+    @Binding var threadID: Int?
+    @Binding var area: Area
+    @State private var delayed = false
+    @State private var runAt = Date.now.addingTimeInterval(900)
     @State private var chosen = Set<Int>()
     @State private var agent = ""
+    @State private var stepID: Int?
+
+    private var step: StepLink? { state.availableSteps.first { $0.item == stepID } }
     @State private var input = ""
     @State private var approval: Approval?
+
+    private var expiry: Date? { dockDate(state.phone.expiresAt) }
+    private var plannedTime: Date? {
+        delayed ? Calendar.current.dateInterval(of: .minute, for: runAt)?.start : nil
+    }
+    private var validTime: Bool {
+        guard delayed else { return true }
+        guard let expiry, let plannedTime, state.plans != nil else { return false }
+        return Plan.eligible(plannedTime, expiry: expiry)
+    }
 
     private var current: Conversation? { state.threads.first { $0.id == threadID } }
     private var text: String { input.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var canRequest: Bool {
-        guard !dock.busy, state.phone.edit, !text.isEmpty, text.unicodeScalars.count <= 2000,
+        guard validTime, !dock.busy, state.phone.edit, !text.isEmpty, text.unicodeScalars.count <= 2000,
               state.workers.contains(where: { $0.name == agent }) else { return false }
         if threadID != nil && current == nil { return false }
+        if stepID != nil && step == nil { return false }
         return current?.turns.last?.pending != true
     }
 
@@ -28,7 +45,10 @@ struct Chats: View {
                             Text(verbatim: thread.title).tag(Optional(thread.id))
                         }
                     }
-                    .onChange(of: threadID) { _, _ in chosen.removeAll() }
+                    .onChange(of: threadID) { _, _ in
+                        chosen.removeAll()
+                        stepID = nil
+                    }
                 }
                 if let thread = current {
                     ForEach(thread.turns) { turn in
@@ -55,11 +75,16 @@ struct Chats: View {
             .onChange(of: state.workers.map(\.name)) { _, _ in selectAgent() }
             .onChange(of: state.memories.map(\.id)) { _, ids in chosen.formIntersection(ids) }
             .sheet(item: $approval) { item in
-                ReviewSheet(item: item, isolated: state.isolated) { receipt in
+                ReviewSheet(item: item, isolated: state.isolated) { outcome in
                     input = ""
                     chosen.removeAll()
-                    threadID = receipt.threadId
+                    delayed = false
+                    stepID = nil
                     approval = nil
+                    switch outcome {
+                    case .sent(let receipt): threadID = receipt.threadId
+                    case .scheduled: area = .plans
+                    }
                 }
             }
         }
@@ -72,11 +97,13 @@ struct Chats: View {
     }
 
     private func preview() {
-        let message = Message(text: text, agent: agent, thread: threadID, memories: chosen.sorted())
+        guard canRequest else { return }
+        let time = plannedTime
+        let message = Message(text: text, agent: agent, thread: threadID, memories: chosen.sorted(), step: step)
         Task {
             await dock.perform(syncAfter: false) { service in
-                let review = try await service.review(message)
-                guard text == message.text, agent == message.agent, threadID == message.thread,
+                let review = try await service.review(message, runAt: time)
+                guard validTime, step == message.step, time == plannedTime, text == message.text, agent == message.agent, threadID == message.thread,
                       chosen.sorted() == message.memories else { return }
                 approval = review
             }
@@ -92,6 +119,22 @@ struct Chats: View {
                 Picker("交给", selection: $agent) {
                     ForEach(state.workers) { worker in
                         Text(verbatim: "\(worker.name) · \(worker.engine)").tag(worker.name)
+                    }
+                }
+                if !state.availableSteps.isEmpty || stepID != nil {
+                    Picker("关联目标步骤", selection: $stepID) {
+                        Text("不关联").tag(nil as Int?)
+                        if stepID != nil && step == nil {
+                            Text("步骤已不可用").tag(stepID)
+                        }
+                        ForEach(state.availableSteps, id: \.item) { link in
+                            Text(verbatim: link.title).tag(Optional(link.item))
+                        }
+                    }
+                    if stepID != nil {
+                        Text(step == nil ? "步骤已完成、正在执行或已移除，请改选。" :
+                            "关联用于跟踪进度。请在消息里写明任务，收到答复后手动勾选完成。")
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 if !state.memories.isEmpty {
@@ -113,8 +156,28 @@ struct Chats: View {
                 if text.unicodeScalars.count > 2000 {
                     Text("每条消息最多 2,000 字。").font(.footnote).foregroundStyle(.red)
                 }
-                Button("预览发送内容", systemImage: "doc.text.magnifyingglass") { preview() }
+                if state.plans != nil, let expiry { scheduleControls(expiry) }
+                Button(delayed ? "预览预约内容" : "预览发送内容", systemImage: "doc.text.magnifyingglass") { preview() }
                     .disabled(!canRequest)
+            }
+        }
+    }
+
+    @ViewBuilder private func scheduleControls(_ expiry: Date) -> some View {
+        let now = Date.now
+        let end = Plan.latest(expiry: expiry, now: now)
+        Toggle("定时发送", isOn: $delayed)
+            .onChange(of: delayed) { _, enabled in
+                if enabled { runAt = min(Date.now.addingTimeInterval(900), end) }
+            }
+        if delayed {
+            if end > now {
+                DatePicker("本地时间", selection: $runAt, in: now...end, displayedComponents: [.date, .hourAndMinute])
+            }
+            Text("最晚可选 \(end.formatted(date: .abbreviated, time: .shortened))。保持电脑在线，断开配对会撤销预约。")
+                .font(.footnote).foregroundStyle(.secondary)
+            if !validTime {
+                Text("请选会话到期前的未来时间。").font(.footnote).foregroundStyle(.red)
             }
         }
     }
@@ -139,18 +202,32 @@ struct Chats: View {
     }
 }
 
+private enum Outcome { case sent(Receipt), scheduled }
+
 private struct ReviewSheet: View {
     @EnvironmentObject private var dock: Companion
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     let item: Approval
     let isolated: Bool
-    let accepted: (Receipt) -> Void
+    let accepted: (Outcome) -> Void
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
+                    if let step = item.message.step {
+                        Label("关联目标步骤", systemImage: "target").font(.headline)
+                        Text(verbatim: step.title)
+                        Divider()
+                    }
+                    if let time = item.runAt {
+                        Label("定时发送", systemImage: "calendar.badge.clock").font(.headline)
+                        Text(time.formatted(date: .complete, time: .shortened)).bold()
+                        Text(verbatim: TimeZone.current.identifier).font(.footnote)
+                        Text("到时电脑会重新核对内容。强制退出 App 不会取消预约，重新配对也无法管理原预约。需要取消时请先在“预约”里操作。")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     Text(verbatim: "\(item.preview.agent) · \(item.preview.engine)")
                     if let model = item.preview.model { Text(verbatim: model) }
                     Text(verbatim: item.preview.title).font(.headline)
@@ -161,18 +238,23 @@ private struct ReviewSheet: View {
                             "本次请求、附带的记忆和答复将进入项目共享记录，项目成员可查看。")
                     Text("模型调用可能计费。请先核对完整内容。")
                     Notice()
-                    Button("确认并发送", systemImage: "paperplane.fill") {
+                    Button(item.runAt == nil ? "确认并发送" : "确认预约", systemImage: "paperplane.fill") {
                         Task {
                             await dock.perform { service in
-                                let receipt = try await service.send(item)
-                                accepted(receipt)
+                                if item.runAt != nil {
+                                    _ = try await service.schedule(item)
+                                    accepted(.scheduled)
+                                } else {
+                                    let receipt = try await service.send(item)
+                                    accepted(.sent(receipt))
+                                }
                             }
                         }
                     }
                     .disabled(dock.busy)
                 }
             }
-            .navigationTitle("确认发送")
+            .navigationTitle(item.runAt == nil ? "确认发送" : "确认预约")
             .navigationBarTitleDisplayMode(.inline)
             .overlay {
                 if phase != .active { Color(uiColor: .systemBackground).ignoresSafeArea() }

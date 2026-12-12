@@ -3,6 +3,8 @@ package io.github.yangjiashu.contextdock;
 import android.Manifest;
 import android.app.*;
 import android.content.Intent;
+import android.net.Uri;
+import android.provider.CalendarContract;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -12,9 +14,12 @@ import android.text.InputFilter;
 import android.text.InputType;
 import android.view.*;
 import android.widget.*;
+import java.io.InputStream;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.UUID;
 import java.util.concurrent.*;
 import org.json.JSONArray;
@@ -35,7 +40,9 @@ public final class MainActivity extends Activity {
     private int page;
     private boolean busy;
     private AlertDialog popup;
-    private final String[] pages = {"待办", "对话", "记忆"};
+    private final String[] pages = {"待办", "对话", "预约", "记忆", "目标"};
+    private String sharedDraft;
+    private static final int PICK_EVENT = 82;
     private final Runnable poll = new Runnable() {
         public void run() {
             if (active != null && !busy && (popup == null || !popup.isShowing())) refresh();
@@ -151,6 +158,55 @@ public final class MainActivity extends Activity {
         setContentView(root);
         if (active == null) login();
         else connected();
+        if (bundle == null) receive(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent source) {
+        super.onNewIntent(source);
+        receive(source);
+    }
+
+    // Only accept plain text. Never follow untrusted links or read streams from a send intent.
+    private void receive(Intent source) {
+        if (source == null || !Intent.ACTION_SEND.equals(source.getAction())) return;
+        setIntent(new Intent(Intent.ACTION_MAIN));
+        if (busy || (popup != null && popup.isShowing())) {
+            notice("请先完成当前操作，然后重新分享。");
+            return;
+        }
+        try {
+            String value = source.getStringExtra(Intent.EXTRA_TEXT);
+            if ("text/plain".equals(source.getType()) && value != null && !EventDraft.hasOverride(value)
+                    && value.length() <= 2000 && !value.trim().isEmpty()) {
+                sharedDraft = value.trim();
+                if (active == null) notice("配对后可编辑分享的文字。");
+                return;
+            }
+        } catch (RuntimeException invalid) { /* Refuse malformed extras. */ }
+        notice("仅接收 2000 字符以内的纯文本。");
+    }
+
+    private void reviewIncoming() {
+        String draft = sharedDraft;
+        if (draft == null || snapshot == null || (popup != null && popup.isShowing())) return;
+        sharedDraft = null;
+        LinearLayout form = cardContainer();
+        text(form,"文字来自其他应用。请检查内容并删除隐私信息。选好用途后仍需确认。",14,MUTE);
+        EditText edit = field(form,"分享的文字",2000);
+        edit.setText(draft);
+        form.addView(btn("作为待办",LIGHT,() -> {
+            String title = edit.getText().toString().trim();
+            if (title.isEmpty() || title.length()>240) {edit.setError("请输入 1 至 240 个字符");return;}
+            popup.dismiss();
+            create(false,title,null);
+        }));
+        if (snapshot.optJSONArray("workers").length()>0)
+            form.addView(btn("作为新对话草稿",PINE,() -> {
+                popup.dismiss();
+                page=1; thread=0; scroll.scrollTo(0,0); draw();
+                compose(edit.getText().toString(),false);
+            }));
+        dialog("收到分享",form,null);
     }
 
     @Override protected void onResume() {
@@ -171,6 +227,7 @@ public final class MainActivity extends Activity {
     private void login() {
         stopService(new Intent(this, AlertService.class));
         if (popup != null) popup.dismiss();
+        sharedDraft = null;
         active = null;
         snapshot = null;
         page = 0;
@@ -209,6 +266,7 @@ public final class MainActivity extends Activity {
 
     private void connected() {
         tools.removeAllViews();
+        tools.addView(btn("搜索",PINE,this::search));
         tools.addView(btn("刷新",PINE,this::refresh));
         tools.addView(btn("设置",PINE,this::settings));
         tabs.setVisibility(View.VISIBLE);
@@ -260,8 +318,11 @@ public final class MainActivity extends Activity {
             data.getJSONArray("todos");
             data.getJSONArray("memories");
             data.getJSONArray("workers");
+            data.getJSONArray("plans");
+            Instant.parse(data.getJSONObject("phone").getString("expires_at"));
             snapshot = data;
             draw();
+            reviewIncoming();
         });
     }
 
@@ -272,6 +333,7 @@ public final class MainActivity extends Activity {
             + (AlertService.running ? "已开启提醒" : "同步正常"));
         tabs.removeAllViews();
         for (int i = 0; i < pages.length; i++) {
+            if (i==4 && snapshot.optJSONArray("goals")==null) continue;
             int target = i;
             tabs.addView(btn(pages[i], page == i ? LIGHT : Color.WHITE, () -> {
                 page = target; thread = 0; scroll.scrollTo(0,0); draw();
@@ -281,6 +343,8 @@ public final class MainActivity extends Activity {
         try {
             if (page == 0) todos();
             else if (page == 1) chats();
+            else if (page == 2) plans();
+            else if (page == 4) goals();
             else memories();
         } catch (Exception error) { failed(error); }
     }
@@ -293,7 +357,10 @@ public final class MainActivity extends Activity {
     private void todos() throws Exception {
         JSONArray todos = snapshot.getJSONArray("todos");
         text(panel,LocalDate.now().format(DateTimeFormatter.ofPattern("M月d日"))+"  ·  你的安排",24,INK);
-        panel.addView(btn("＋ 添加待办",PINE,() -> create(false)));
+        LinearLayout choices = box(true);
+        choices.addView(btn("＋ 添加待办",PINE,() -> create(false,"",null)),weight());
+        choices.addView(btn("导入 .ics",LIGHT,this::pickEvent),weight());
+        panel.addView(choices);
         if (todos.length() == 0) text(panel,"还没有待办，先添加一件事。",15,MUTE);
         for (int i=0; i<todos.length(); i++) {
             JSONObject item = todos.getJSONObject(i);
@@ -309,38 +376,139 @@ public final class MainActivity extends Activity {
                 if (!busy) change("set_done", () -> new JSONObject().put("item_id",item.getLong("id")).put("done",!done));
             });
             row.addView(check);
-            if (!item.isNull("due_at")) text(row,when(item.getString("due_at")),14,MUTE);
+            String due = item.isNull("due_at") ? null : item.getString("due_at");
+            if (due != null) text(row,when(due),14,MUTE);
+            String title = item.getString("title");
+            LinearLayout actions = box(true);
+            actions.addView(btn("分享",LIGHT,() -> share(title,null)),weight());
+            if (due != null) actions.addView(btn("加到日历",LIGHT,() -> share(title,due)),weight());
+            actions.addView(btn("删除",Color.WHITE,() -> {
+                LinearLayout msg = cardContainer();
+                text(msg,title,17,INK);
+                text(msg,"删除后将停止提醒。系统日历中的副本需要单独删除。",14,MUTE);
+                AlertDialog ask = dialog("删除这条待办？",msg,"删除");
+                ask.getButton(-1).setOnClickListener(v -> {
+                    ask.dismiss();
+                    change("remove",() -> new JSONObject().put("item_id",item.getLong("id")));
+                });
+            }),weight());
+            row.addView(actions);
         }
     }
 
-    private void create(boolean memory) {
+    /** System choosers receive only the fields reviewed in this dialog. */
+    private void share(String value, String due) {
+        boolean calendar = due != null;
+        LinearLayout form = cardContainer();
+        text(form,calendar ? "会把下面的标题和时间交给日历应用。请在日历里检查并保存。"
+            : "只分享下方文字，请先移除隐私信息，再选择接收应用。",14,MUTE);
+        EditText content = field(form,"分享内容",Math.max(8000,value.length()));
+        content.setText(value);
+        if (calendar) text(form,localTime(Instant.parse(due))+" 起，30 分钟",16,INK);
+        AlertDialog confirm = dialog(calendar?"添加到日历":"系统分享",form,"选择应用");
+        confirm.getButton(-1).setOnClickListener(v -> {
+            String edited = content.getText().toString().trim();
+            if (edited.isEmpty()) {content.setError("请先输入内容");return;}
+            Intent out;
+            if (calendar) {
+                long millis = Instant.parse(due).toEpochMilli();
+                out = new Intent(Intent.ACTION_INSERT,CalendarContract.Events.CONTENT_URI)
+                    .putExtra(CalendarContract.Events.TITLE,edited)
+                    .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME,millis)
+                    .putExtra(CalendarContract.EXTRA_EVENT_END_TIME,millis+1800000L);
+            } else {
+                out = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT,edited);
+            }
+            try {
+                startActivity(Intent.createChooser(out,calendar?"选择日历应用":"分享文字"));
+                confirm.dismiss();
+            } catch (RuntimeException unavailable) {notice("未找到可用的应用。");}
+        });
+    }
+
+    private void pickEvent() {
+        try {
+            Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("text/calendar");
+            startActivityForResult(pick,PICK_EVENT);
+        } catch (RuntimeException unavailable) {notice("无法打开文件选择器。");}
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request,result,data);
+        if (request!=PICK_EVENT || result!=RESULT_OK || data==null || active==null || busy) return;
+        Uri uri = data.getData();
+        if (uri==null || !"content".equals(uri.getScheme())) {notice("请选择日历文件。");return;}
+        Client session = active;
+        busy = true;
+        status.setText("正在本机读取日历文件…");
+        io.submit(() -> {
+            EventDraft event;
+            try (InputStream input = getContentResolver().openInputStream(uri)) {
+                event = EventDraft.read(input,ZoneId.systemDefault());
+            } catch (Exception invalid) {event = null;}
+            EventDraft draft = event;
+            ui.post(() -> {
+                busy = false;
+                if (isDestroyed() || isFinishing() || active!=session) return;
+                draw();
+                if (draft==null) {
+                    notice("请选择不超过 64 KiB、仅含一项定时且不重复活动的 UTF-8 日历文件。");
+                    return;
+                }
+                create(false,draft.title,draft.start);
+            });
+        });
+    }
+
+    private interface Selected { void set(Instant value); }
+
+    private void pickTime(Instant initial, Selected chosen) {
+        ZoneId zone=ZoneId.systemDefault();
+        ZonedDateTime seed = (initial==null ? Instant.now().plusSeconds(600) : initial).atZone(zone);
+        DatePickerDialog date = new DatePickerDialog(this,(d,y,m,day) ->
+            new TimePickerDialog(this,(t,h,min) -> {
+                try {chosen.set(Timing.instant(LocalDateTime.of(y,m+1,day,h,min),zone));}
+                catch (DateTimeException invalid) {notice("这个时间处在时区切换点，请换一个时间。");}
+            },seed.getHour(),seed.getMinute(),true).show(),
+            seed.getYear(),seed.getMonthValue()-1,seed.getDayOfMonth());
+        date.getDatePicker().setMinDate(System.currentTimeMillis());
+        date.show();
+    }
+
+    private String localTime(Instant at) {
+        return at.atZone(ZoneId.systemDefault()).format(
+            DateTimeFormatter.ofPattern("yyyy年M月d日 HH:mm:ss XXX"));
+    }
+
+    private void create(boolean memory, String draft, Instant imported) {
         LinearLayout form = cardContainer();
         EditText value = field(form,memory?"输入想保存的偏好":"例如  订周末车票",memory?500:240);
-        ZonedDateTime[] due = {null};
+        value.setText(draft);
+        Instant[] due = {imported};
         if (!memory) {
-            Button time = btn("设置提醒时间（选填）",LIGHT,() -> {});
-            time.setOnClickListener(v -> {
-                ZonedDateTime now = ZonedDateTime.now();
-                new DatePickerDialog(this,(d,y,m,day) ->
-                    new TimePickerDialog(this,(t,h,min) -> {
-                        due[0]=ZonedDateTime.of(y,m+1,day,h,min,0,0,ZoneId.systemDefault());
-                        time.setText(when(due[0].toInstant().toString()));
-                    },now.getHour(),now.getMinute(),true).show(),
-                    now.getYear(),now.getMonthValue()-1,now.getDayOfMonth()).show();
-            });
+            String label = "设置提醒时间（选填）";
+            Button time = btn(imported==null ? label : localTime(imported),LIGHT,() -> {});
+            time.setOnClickListener(v -> pickTime(due[0],at -> {
+                due[0]=at;
+                time.setText(localTime(at));
+            }));
             form.addView(time);
+            form.addView(btn("清除时间",Color.WHITE,() -> {due[0]=null;time.setText(label);}));
         }
         text(form,"仅保存到电脑。所有配对设备都可查看，请勿填写密钥。",14,MUTE);
         AlertDialog dialog = dialog(memory?"新增记忆":"添加待办",form,"保存");
         dialog.getButton(-1).setOnClickListener(v -> {
             String input=value.getText().toString().trim();
             if (input.isEmpty()) {value.setError("请先输入内容"); return;}
-            if (due[0]!=null && !due[0].toInstant().isAfter(Instant.now())) {notice("请选择未来的提醒时间"); return;}
+            if (due[0]!=null && !due[0].isAfter(Instant.now())) {notice("请选择未来的提醒时间"); return;}
             dialog.dismiss();
+            page=memory?3:0; thread=0;
             change(memory?"remember":"add",() -> {
                 JSONObject args=new JSONObject().put("request_id",key());
                 if (memory) return args.put("body",input);
-                return args.put("title",input).put("due_at",due[0]==null?JSONObject.NULL:due[0].toInstant().toString());
+                return args.put("title",input).put("due_at",due[0]==null?JSONObject.NULL:due[0].toString());
             });
         });
     }
@@ -348,7 +516,7 @@ public final class MainActivity extends Activity {
     private void memories() throws Exception {
         text(panel,"我的记忆",25,INK);
         text(panel,"对话中只附上你勾选的内容。",15,MUTE);
-        panel.addView(btn("＋ 保存一条记忆",PINE,() -> create(true)));
+        panel.addView(btn("＋ 保存一条记忆",PINE,() -> create(true,"",null)));
         JSONArray all=snapshot.getJSONArray("memories");
         if (all.length()==0) text(panel,"还没有保存的记忆。",15,MUTE);
         for(int i=0;i<all.length();i++){
@@ -367,6 +535,224 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void search() {
+        if (snapshot==null || !snapshot.has("goals")) {notice("搜索需要电脑端 1.0 或更高版本。");return;}
+        LinearLayout form=cardContainer();
+        EditText query=field(form,"搜索对话、待办、目标和记忆",200);
+        text(form,"仅在这台电脑的个人空间中查找，最多显示 30 项。",14,MUTE);
+        AlertDialog ask=dialog("搜索记录",form,"搜索");
+        ask.getButton(-1).setOnClickListener(v -> {
+            String needle=query.getText().toString().trim();
+            if (needle.isEmpty()) {query.setError("请输入关键词");return;}
+            ask.dismiss();
+            Client client=active;
+            run(() -> client.post("recall",new JSONObject().put("query",needle)),reply -> {
+                draw();
+                LinearLayout results=cardContainer();
+                JSONArray matches=reply.getJSONArray("matches");
+                if (matches.length()==0) text(results,"没有符合条件的记录。",16,MUTE);
+                for (int i=0; i<matches.length(); i++) {
+                    JSONObject hit=matches.getJSONObject(i);
+                    String type;
+                    switch (hit.getString("kind")) {
+                        case "goal": type="目标";break;
+                        case "memory": type="记忆";break;
+                        case "todo": type="待办";break;
+                        default: type="对话 · "+hit.optString("agent");
+                    }
+                    LinearLayout row=card(results);
+                    text(row,type,14,PINE);
+                    text(row,hit.getString("text"),16,INK);
+                    if (!hit.isNull("answer")) text(row,hit.getString("answer"),16,MUTE);
+                }
+                dialog("搜索结果 · "+matches.length(),results,null);
+            });
+        });
+    }
+
+    private void goals() throws Exception {
+        JSONArray all=snapshot.getJSONArray("goals");
+        JSONArray todos=snapshot.getJSONArray("todos");
+        JSONArray runs=snapshot.getJSONArray("runs");
+        boolean online=snapshot.getJSONArray("workers").length()>0;
+        HashMap<Long,JSONObject> items=new HashMap<>(), latest=new HashMap<>();
+        for (int i=0; i<todos.length(); i++) {
+            JSONObject item=todos.getJSONObject(i);
+            items.put(item.getLong("id"),item);
+        }
+        for (int i=0; i<runs.length(); i++) {
+            JSONObject run=runs.getJSONObject(i);
+            latest.put(run.getLong("item_id"),run);
+        }
+        text(panel,"我的目标",24,INK);
+        panel.addView(btn("＋ 新建目标",PINE,this::newGoal));
+        text(panel,"每一步也是待办。收到答复后请检查结果，再勾选完成。",14,MUTE);
+        for (int i=0; i<all.length(); i++) {
+            JSONObject goal=all.getJSONObject(i);
+            long goalId=goal.getLong("id");
+            String title=goal.getString("title");
+            LinearLayout row=card(panel);
+            text(row,title,19,INK);
+            text(row,"已完成 "+goal.getInt("done")+" / "+goal.getInt("total")+" 步",14,PINE);
+            JSONArray steps=goal.getJSONArray("items");
+            for (int j=0; j<steps.length(); j++) {
+                long id=steps.getLong(j);
+                JSONObject item=items.get(id);
+                if (item==null) continue;
+                String name=item.getString("title");
+                boolean done=item.getBoolean("done");
+                CheckBox mark=new CheckBox(this);
+                mark.setText(name);
+                mark.setTextColor(done?MUTE:INK);
+                mark.setChecked(done);
+                mark.setOnClickListener(v -> {
+                    mark.setChecked(done);
+                    if (!busy) change("set_done",() -> new JSONObject().put("item_id",id).put("done",!done));
+                });
+                row.addView(mark);
+                JSONObject last=latest.get(id);
+                String state=last==null?"":last.optString("status");
+                boolean pending="open".equals(state)||"claimed".equals(state);
+                LinearLayout actions=box(true);
+                JSONObject step=new JSONObject().put("goal_id",goalId).put("item_id",id);
+                if (online && !done && !pending) {
+                    actions.addView(btn("请助理处理",LIGHT,() -> {
+                        thread=0;
+                        compose("请协助完成以下步骤，给出可核对的结果。\n目标："+title+"\n步骤："+name,false,step);
+                    }),weight());
+                }
+                if (last!=null) actions.addView(btn(pending?"处理中…":"查看记录",Color.WHITE,
+                    () -> history(step)),weight());
+                row.addView(actions);
+            }
+            row.addView(btn("归档目标",Color.WHITE,() -> {
+                LinearLayout prompt=cardContainer();
+                text(prompt,title,17,INK);
+                text(prompt,"归档后目标将被隐藏，待办和提醒仍保留。关联的未发送预约将无法执行。",14,MUTE);
+                AlertDialog ask=dialog("归档目标？",prompt,"确认归档");
+                ask.getButton(-1).setOnClickListener(v -> {
+                    ask.dismiss();
+                    change("archive",() -> new JSONObject().put("goal_id",goalId));
+                });
+            }));
+        }
+    }
+
+    private void history(JSONObject step) {
+        Client client=active;
+        run(() -> client.post("step_runs",step),reply -> {
+            draw();
+            LinearLayout form=cardContainer();
+            JSONArray runs=reply.getJSONArray("runs");
+            if (runs.length()==0) text(form,"还没有记录。",16,MUTE);
+            for (int i=0; i<runs.length(); i++) {
+                JSONObject task=runs.getJSONObject(i);
+                LinearLayout row=card(form);
+                text(row,task.getString("agent")+" · #"+task.getLong("task_id"),14,PINE);
+                text(row,task.getString("text"),16,INK);
+                String status=task.getString("status");
+                String fallback="open".equals(status)||"claimed".equals(status)?"处理中…":"未收到答复。";
+                text(row,task.isNull("answer")?fallback:task.getString("answer"),16,MUTE);
+            }
+            dialog("最近的执行记录",form,null);
+        });
+    }
+
+    private void newGoal() {
+        LinearLayout form=cardContainer();
+        EditText title=field(form,"目标名称",240);
+        EditText lines=field(form,"每行一个步骤，最多 12 步",3000);
+        lines.setMinLines(4);
+        lines.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        text(form,"保存后按行创建待办，不会自动发送给模型。",14,MUTE);
+        AlertDialog ask=dialog("新建目标",form,"保存目标");
+        ask.getButton(-1).setOnClickListener(v -> {
+            String name=title.getText().toString().trim();
+            if (name.isEmpty()) {title.setError("请输入目标名称");return;}
+            ArrayList<String> steps=new ArrayList<>();
+            HashSet<String> seen=new HashSet<>();
+            for (String line : lines.getText().toString().split("\\r?\\n")) {
+                String step=line.trim();
+                if (step.isEmpty()) continue;
+                if (step.length()>240 || !seen.add(step)) {
+                    lines.setError("步骤不可重复，每步最多 240 字符");return;
+                }
+                steps.add(step);
+            }
+            if (steps.isEmpty() || steps.size()>12) {lines.setError("请填写 1 至 12 个步骤");return;}
+            ask.dismiss();
+            change("goal",() -> {
+                JSONArray list=new JSONArray();
+                for (String step : steps) list.put(new JSONObject().put("title",step).put("due_at",JSONObject.NULL));
+                return new JSONObject().put("title",name).put("steps",list).put("request_id",key());
+            });
+        });
+    }
+
+    private Instant expiry() {
+        return Instant.parse(snapshot.optJSONObject("phone").optString("expires_at"));
+    }
+
+    private int scheduledCount() {
+        if (snapshot==null) return 0;
+        int count=0;
+        JSONArray list=snapshot.optJSONArray("plans");
+        for (int i=0; i<list.length(); i++)
+            if ("scheduled".equals(list.optJSONObject(i).optString("status"))) count++;
+        return count;
+    }
+
+    private void plans() throws Exception {
+        JSONArray plans=snapshot.getJSONArray("plans");
+        text(panel,"预约发送  ·  "+scheduledCount()+" 项待执行",23,INK);
+        text(panel,"仅本次设备会话有效，截止 "+localTime(expiry())+"。请保持电脑和执行器在线。",14,MUTE);
+        if (snapshot.getJSONArray("workers").length()>0)
+            panel.addView(btn("＋ 新建预约",PINE,() -> compose("",true)));
+        else text(panel,"执行器上线后可新建预约。",15,MUTE);
+        if (plans.length()==0) text(panel,"新建预约，或在任意对话中选择定时发送。",15,MUTE);
+        for (int i=0; i<plans.length(); i++) {
+            JSONObject plan=plans.getJSONObject(i);
+            String state=plan.getString("status");
+            String title=plan.getString("title");
+            String time=localTime(Instant.parse(plan.getString("run_at")));
+            String agent=plan.getString("agent")+" · "+plan.getString("engine");
+            if (!plan.isNull("model")) agent+=" · "+plan.getString("model");
+            LinearLayout row=card(panel);
+            String label;
+            switch (state) {
+                case "scheduled": label="等待发送"; break;
+                case "cancelled": label="已取消"; break;
+                case "dispatched": label="已派单"; break;
+                case "needs_review": label="未发送 · 需要重新预览"; break;
+                default: label="未知状态";
+            }
+            text(row,label+"  ·  "+time,14,"needs_review".equals(state)?0xff9a4122:PINE);
+            text(row,title,17,INK);
+            text(row,agent,14,MUTE);
+            if ("scheduled".equals(state) || "needs_review".equals(state)) {
+                boolean waiting="scheduled".equals(state);
+                if (!waiting) text(row,"内容、执行器或时间条件有变化。请重新起草并预览。",14,MUTE);
+                String action=waiting?"取消预约":"忽略";
+                row.addView(btn(action,LIGHT,() -> {
+                    LinearLayout message=cardContainer();
+                    text(message,title,17,INK);
+                    text(message,time,15,MUTE);
+                    if (waiting) text(message,"已经派发的任务无法撤回。",14,MUTE);
+                    AlertDialog cancel=dialog(action+"？",message,"确认"+action);
+                    cancel.getButton(-1).setOnClickListener(v -> {
+                        cancel.dismiss();
+                        change("cancel",() -> new JSONObject().put("plan_id",plan.getString("id")));
+                    });
+                }));
+            } else if ("dispatched".equals(state)) {
+                long id=plan.getLong("thread_id");
+                row.addView(btn("查看对话",LIGHT,() -> {
+                    page=1; thread=id; scroll.scrollTo(0,0); draw();
+                }));
+            }
+        }
+    }
+
     private void chats() throws Exception {
         JSONArray all=snapshot.getJSONArray("threads");
         JSONArray workers=snapshot.getJSONArray("workers");
@@ -382,7 +768,7 @@ public final class MainActivity extends Activity {
             if (id==thread) current=item;
         }
         if (thread!=0 && current==null) {thread=0;draw();return;}
-        if (workers.length()>0) panel.addView(btn(thread==0?"＋ 新对话":"继续提问",PINE,this::compose));
+        if (workers.length()>0) panel.addView(btn(thread==0?"＋ 新对话":"继续提问",PINE,() -> compose("",false)));
         if (current!=null) {
             JSONArray turns=current.getJSONArray("turns");
             for(int i=0;i<turns.length();i++) {
@@ -393,7 +779,9 @@ public final class MainActivity extends Activity {
                 text(row,turn.getString("agent"),14,PINE);
                 String status=turn.getString("status");
                 String pending=status.equals("claimed")?"正在处理…":status.equals("open")?"等待接单…":"请求已停止或过期。";
-                text(row,turn.isNull("answer")?pending:turn.getString("answer"),17,INK);
+                String answer=turn.isNull("answer") ? null : turn.getString("answer");
+                text(row,answer==null?pending:answer,17,INK);
+                if (answer!=null) row.addView(btn("分享答复",LIGHT,() -> share(answer,null)));
             }
         } else {
             if (all.length()==0) text(panel,"还没有对话。",15,MUTE);
@@ -411,11 +799,16 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void compose(){
+    private void compose(String draft, boolean scheduled) {
+        compose(draft,scheduled,null);
+    }
+
+    private void compose(String draft, boolean scheduled, JSONObject step) {
         JSONArray workers=snapshot.optJSONArray("workers");
         JSONArray memories=snapshot.optJSONArray("memories");
         LinearLayout form=cardContainer();
         EditText text=field(form,"想让我帮你做什么？",2000);
+        text.setText(draft);
         ArrayList<String> names=new ArrayList<>();
         for(int i=0;i<workers.length();i++) {
             JSONObject w=workers.optJSONObject(i);
@@ -424,6 +817,23 @@ public final class MainActivity extends Activity {
         Spinner selector=new Spinner(this);
         selector.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,names));
         form.addView(selector);
+        CheckBox delayed=new CheckBox(this);
+        delayed.setText("定时发送");
+        delayed.setTextColor(INK);
+        delayed.setChecked(scheduled);
+        form.addView(delayed);
+        Instant[] runAt={null};
+        LinearLayout timing=box(false);
+        Button choose=btn("选择发送时间",LIGHT,() -> {});
+        choose.setOnClickListener(v -> pickTime(runAt[0],at -> {
+            runAt[0]=at;
+            choose.setText(localTime(at));
+        }));
+        timing.addView(choose);
+        text(timing,"最多提前 7 天，且须早于会话到期时间 "+localTime(expiry())+"。",14,MUTE);
+        timing.setVisibility(scheduled?View.VISIBLE:View.GONE);
+        form.addView(timing);
+        delayed.setOnCheckedChangeListener((box,on) -> timing.setVisibility(on?View.VISIBLE:View.GONE));
         ArrayList<CheckBox> boxes=new ArrayList<>();
         if(memories.length()>0) text(form,"仅本次附上已选记忆",14,MUTE);
         for(int i=0;i<memories.length();i++){
@@ -437,6 +847,10 @@ public final class MainActivity extends Activity {
         dialog.getButton(-1).setOnClickListener(v -> {
             String input=text.getText().toString().trim();
             if(input.isEmpty()){text.setError("请先输入问题");return;}
+            Instant at=delayed.isChecked()?runAt[0]:null;
+            if (delayed.isChecked() && (at==null || !Timing.allowed(at,Instant.now(),expiry()))) {
+                notice("请选择未来 7 天内且早于会话截止的时间。");return;
+            }
             JSONArray ids=new JSONArray();
             for(int i=0;i<boxes.size();i++) if(boxes.get(i).isChecked())
                 ids.put(memories.optJSONObject(i).optLong("id"));
@@ -446,23 +860,41 @@ public final class MainActivity extends Activity {
             long previous=thread;
             JSONObject body=new JSONObject();
             dialog.dismiss();
-            run(() -> client.post("preview",body.put("text",input).put("agent",agent)
+            run(() -> client.post("preview",body.put("text",input).put("agent",agent).put("step",step)
                 .put("thread_id",previous==0?JSONObject.NULL:previous)
                 .put("memory_ids",ids).put("lang","zh")),review -> {
                 draw();
                 LinearLayout confirm=cardContainer();
                 String model=review.isNull("model")?"":" · "+review.optString("model");
                 text(confirm,agent+" · "+review.getString("engine")+model,14,PINE);
+                text(confirm,at==null?"立即发送":"定时发送 · "+localTime(at),17,INK);
+                if (step!=null) text(confirm,"结果将关联至原目标步骤，完成状态由你确认。",14,MUTE);
                 text(confirm,review.getString("title"),18,INK);
                 text(confirm,review.getString("body"),15,INK);
                 text(confirm,"确认后才调用模型，可能计费。上述内容和答复将保存在电脑上，配对设备和相应项目的成员可见。",14,MUTE);
-                body.put("request_id",key()).put("digest",review.getString("digest"));
-                AlertDialog send=dialog("确认发送内容",confirm,"确认发送");
-                send.getButton(-1).setOnClickListener(click -> {
+                if (at!=null) text(confirm,"届时电脑将自动派单一次。断开配对或退出电脑服务会取消预约。关闭手机应用不会取消。内容变化或迟到超过 1 分钟时暂停。",14,MUTE);
+                AlertDialog send=dialog(at==null?"确认发送内容":"确认预约内容",confirm,at==null?"确认发送":"确认预约");
+                Button edit=send.getButton(-2);
+                edit.setText("返回修改");
+                edit.setOnClickListener(v2 -> {
                     send.dismiss();
-                    run(() -> client.post("send",body),reply -> {
-                        thread=reply.getLong("thread_id");
-                        page=1;refresh();
+                    popup=dialog;
+                    dialog.show();
+                });
+                send.getButton(-1).setOnClickListener(click -> {
+                    if (at!=null && !Timing.allowed(at,Instant.now(),expiry())) {
+                        notice("发送时间已失效，请重新选择并预览。");return;
+                    }
+                    send.dismiss();
+                    run(() -> client.approve(body,review,key(),at),reply -> {
+                        if (at==null) {
+                            thread=reply.getLong("thread_id");
+                            page=1;
+                        } else {
+                            page=2;thread=0;scroll.scrollTo(0,0);
+                            notice("已预约 "+localTime(at));
+                        }
+                        refresh();
                     });
                 });
             });
@@ -492,7 +924,7 @@ public final class MainActivity extends Activity {
         Client client=active;
         text(form,client.endpoint.origin,14,PINE);
         if(snapshot!=null) text(form,"会话到期  "+when(snapshot.optJSONObject("phone").optString("expires_at")),14,MUTE);
-        text(form,"开启后每 30 秒通过私网检查一次对话完成和待办到期，系统会显示持续通知。会消耗流量和电量。移除任务、系统限制或服务关闭会停止提醒。",15,MUTE);
+        text(form,"开启后每 30 秒通过私网检查一次对话完成、待办到期和预约异常，系统会显示持续通知。会消耗流量和电量。移除任务、系统限制或服务关闭会停止提醒。",15,MUTE);
         form.addView(btn(AlertService.running?"停止提醒":"开启系统提醒",LIGHT,() -> {
             popup.dismiss();
             if(AlertService.running) {
@@ -503,19 +935,26 @@ public final class MainActivity extends Activity {
             } else startAlerts();
             ui.postDelayed(() -> {if(!isDestroyed()&&active!=null)draw();},600);
         }));
-        text(form,"断开会撤销这台手机的会话。重新连接需要新的配对码。",14,MUTE);
+        text(form,"断开会撤销这台手机的会话并取消待发送的预约。重新连接需要新的配对码。",14,MUTE);
         form.addView(btn("断开此设备",PINE,() -> {
             popup.dismiss();
-            login();
-            run(() -> {
-                try { client.disconnect(); return new JSONObject(); }
-                catch (Exception offline) { return null; }
-            },reply -> {
-                login();
-                notice(reply != null ? "已断开" : "本机已退出，但电脑未确认。重启电脑上的服务可撤销会话。");
-            });
+            LinearLayout msg=cardContainer();
+            text(msg,"将撤销本机配对，并取消本次会话的 "+scheduledCount()+" 项待执行预约。若电脑离线，请检查预约状态。",15,INK);
+            AlertDialog confirm=dialog("断开此设备？",msg,"确认断开");
+            confirm.getButton(-1).setOnClickListener(v -> disconnect(client));
         }));
         dialog("连接与通知",form,null);
+    }
+
+    private void disconnect(Client client) {
+        login();
+        run(() -> {
+            try { client.disconnect(); return new JSONObject(); }
+            catch (Exception offline) { return null; }
+        },reply -> {
+            login();
+            notice(reply != null ? "已断开" : "本机已退出，电脑未确认。预约可能仍会发送，请重启电脑服务撤销。");
+        });
     }
 
     private void startAlerts(){

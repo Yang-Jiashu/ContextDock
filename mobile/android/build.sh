@@ -10,7 +10,7 @@ tools="${ANDROID_BUILD_TOOLS:-$sdk/build-tools/35.0.0}"
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 mkdir -p build "$work"/{classes,gen,dex}
-out="$PWD/build/ContextDock-0.7.0-android-test.apk"
+out="$PWD/build/ContextDock-1.0.0-android-test.apk"
 "$tools/aapt2" compile --dir res -o "$work/res.zip"
 "$tools/aapt2" link -I "$jar" --manifest AndroidManifest.xml --java "$work/gen" \
   -o "$work/app.apk" "$work/res.zip"

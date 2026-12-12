@@ -4,11 +4,17 @@
 
 You can ask a model running on your own Windows, macOS or Linux computer for a text reply, including from a paired phone. The computer needs to be awake with both Ollama and ContextDock running. You can try local chat without a cloud AI account.
 
-## Start a conversation
+## Choose a model in the desktop app
 
-1. Install and start [Ollama](https://ollama.com/download) on the computer. Choose an already installed local chat model with `ollama list`. If you have none, install a suitable model in Ollama first. ContextDock never downloads models.
-2. In the same terminal where you will run ContextDock, set the model name. Replace `gemma3:4b` with its exact name from the list. Use a current Ollama version that supports the `:local` source suffix. ContextDock appends this suffix for you.
-3. Start personal mode. Choose `ollama`, ask a short question, check the model name and text in the preview and confirm once. The result appears in the conversation.
+1. Install and start [Ollama](https://ollama.com/download) on your computer. Use a current version that supports the `:local` source suffix. Install a local chat model in Ollama if you have none. ContextDock never downloads models.
+2. Open the desktop app or run `contextdock desktop`. Select **This computer** and check **Ollama**. Choose an installed model under **Local model** or enter the exact name from `ollama list`, such as `gemma3:4b`. ContextDock adds `:local` for you.
+3. Click **Start and open assistant**. In the conversation, choose `ollama`, ask a short question and check the model name and text before confirming.
+
+**Refresh** reads the local model list with `GET /api/tags`. It sends no prompt. The app checks chat support again when you start the worker. If you have set `CONTEXTDOCK_OLLAMA_MODEL`, you can replace that selection for this session without changing the environment. Stop the session before choosing a different model.
+
+## Start from a terminal
+
+Set the model in the terminal where you run ContextDock. Replace `gemma3:4b` with the exact installed name.
 
 **Windows PowerShell**
 
@@ -26,7 +32,9 @@ contextdock personal --open --worker ollama
 
 ## From your phone
 
-Stop the local session with Ctrl+C and use one command below in the same terminal. Follow the [phone pairing and notification steps](personal.md#pair-a-phone-and-enable-alerts). Only the computer needs Ollama. Keep port 11434 private.
+In the desktop app, stop the local session, choose **Computer and phones** and click **Start phone access**. Follow the [phone pairing and notification steps](personal.md#pair-a-phone-and-enable-alerts). Only the computer needs Ollama. Keep port 11434 private.
+
+If you use the terminal, stop the local session with Ctrl+C and use one command below in the same terminal.
 
 | Goal | Command |
 | --- | --- |

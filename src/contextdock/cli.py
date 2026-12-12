@@ -68,6 +68,11 @@ def parser() -> argparse.ArgumentParser:
     brief.add_argument("--max-chars", type=int, default=4000, help="Character budget (500..32000)")
     board = commands.add_parser("board", help="Serve a read-only local dashboard")
     board.add_argument("--port", type=int, default=8765, help="Use 0 for an available port")
+    for action, help_text in (
+        ("backup", "Save a personal snapshot to a new file"),
+        ("restore", "Restore a trusted personal snapshot into an empty home"),
+    ):
+        commands.add_parser(action, help=help_text).add_argument("path", type=Path)
     commands.add_parser("desktop", help="Start the desktop control window")
     personal = commands.add_parser(
         "personal", help="Personal assistant with private memory, reminders and optional AI chat"
@@ -242,6 +247,13 @@ def run(args) -> dict | None:
             home=args.home,
         )
         return {**result, **resolved}
+    if args.command in ("backup", "restore"):
+        from . import backup
+
+        if getattr(args, "explicit_project", False):
+            raise ValueError("Personal backup and restore do not accept --project")
+        operation = backup.create if args.command == "backup" else backup.restore
+        return operation(args.home, args.path)
     if args.command == "desktop":
         from .desktop import run_desktop
 

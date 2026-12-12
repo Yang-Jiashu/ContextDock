@@ -1,0 +1,202 @@
+"""One local, unencrypted personal snapshot. Restore only your own trusted files."""
+
+import os
+import sqlite3
+import time
+from contextlib import closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from . import assistant, conversations, goals, personal, reminders
+
+# Keep backups distinct from ordinary project and personal databases.
+_APPLICATION = int.from_bytes(b"CDPB", "big")
+_FORMAT = 10001
+_SIDECARS = ("-wal", "-shm", "-journal")
+# Foreign keys require this order. Only local schema definitions reach the new file.
+_DATA = {
+    "notes": (),
+    "tasks": (),
+    "personal_memories": (personal._MEMORY,),
+    "personal_memory_requests": (personal._RETRIES,),
+    "personal_todos": (
+        reminders._SCHEMA,
+        "CREATE INDEX personal_todos_due ON personal_todos(done,due_at)",
+    ),
+    "personal_goals": (goals._GOALS,),
+    "personal_goal_steps": (goals._STEPS, goals._TRACK),
+    "conversation_turns": (
+        conversations._SCHEMA,
+        "CREATE INDEX turns_by_thread ON conversation_turns(thread_id,task_id)",
+    ),
+    "personal_step_runs": (
+        conversations._RUN_SCHEMA,
+        "CREATE INDEX step_tasks ON personal_step_runs(item_id,task_id)",
+    ),
+}
+_CORE = {"notes", "tasks", "dispatches", "sqlite_sequence"}
+_LEASES = {"worker_leases", "worker_ollama", "personal_tool_grants"}
+
+
+def _personal(home):
+    root = Path(home or os.getenv("CONTEXTDOCK_HOME") or Path.home() / ".contextdock")
+    folder = root.expanduser().resolve() / "personal"
+    if folder.is_symlink() or folder.resolve() != folder:
+        raise ValueError("The personal folder must not be a link.")
+    return folder / "assistant.sqlite3"
+
+
+def _sidecars(path):
+    return any(os.path.lexists(str(path) + suffix) for suffix in _SIDECARS)
+
+
+def _identity(db, restoring):
+    expected = (_APPLICATION, _FORMAT) if restoring else (0, 1)
+    if (
+        db.execute("PRAGMA application_id").fetchone()[0],
+        db.execute("PRAGMA user_version").fetchone()[0],
+    ) != expected:
+        raise ValueError(
+            "Expected a ContextDock personal backup."
+            if restoring
+            else "Unsupported personal database."
+        )
+    tables = set()
+    for kind, name, sql in db.execute("SELECT type,name,sql FROM sqlite_master"):
+        if kind == "index" or (kind == "trigger" and name == "personal_goal_step_changed"):
+            continue
+        if kind != "table" or not sql or not sql.upper().startswith("CREATE TABLE "):
+            raise ValueError("Unexpected object in personal database.")
+        tables.add(name)
+    allowed = _CORE.union(_DATA)
+    if not restoring:
+        allowed.update(_LEASES)
+    if not _CORE <= tables <= allowed:
+        raise ValueError("Unexpected or missing personal tables.")
+    for required in (
+        {"personal_memories", "personal_memory_requests"},
+        {"personal_goals", "personal_goal_steps"},
+    ):
+        if tables & required and not required <= tables:
+            raise ValueError("Incomplete personal data.")
+    if restoring and db.execute("SELECT 1 FROM dispatches LIMIT 1").fetchone():
+        raise ValueError("Unexpected active dispatches in backup.")
+    if (
+        db.execute("PRAGMA integrity_check").fetchone() != ("ok",)
+        or db.execute("PRAGMA foreign_key_check").fetchone()
+    ):
+        raise ValueError("Personal database failed integrity checks.")
+    return tables
+
+
+def _copy_rows(db, tables, target, restoring):
+    with target._transaction(write=True) as out:
+        for table, definitions in _DATA.items():
+            if table not in tables:
+                continue
+            for sql in definitions:
+                out.execute(sql)
+            # All table names come from the fixed list above. Never import DDL,
+            # deleted pages, worker tokens, model leases or device authorizations.
+            query = f"PRAGMA table_xinfo({table})"
+            columns = list(db.execute(query))
+            if columns != [tuple(row) for row in out.execute(query)]:
+                raise ValueError("Incompatible personal data layout.")
+            placeholders = ",".join("?" for _ in columns)
+            out.executemany(
+                f"INSERT INTO {table} VALUES ({placeholders})", db.execute(f"SELECT * FROM {table}")
+            )
+        # Preserve high water marks after forgotten memories and other deletions.
+        out.execute("DELETE FROM sqlite_sequence")
+        out.executemany(
+            "INSERT INTO sqlite_sequence(name,seq) VALUES (?,?)",
+            db.execute(
+                "SELECT name,seq FROM sqlite_sequence WHERE name IN ('notes','tasks','personal_memories')"
+            ),
+        )
+        # No worker on the destination owns an in-flight task. Without a dispatch
+        # these turn into expired chat turns and cannot run automatically.
+        out.execute("UPDATE tasks SET status='open',owner=NULL WHERE status='claimed'")
+        if not restoring:
+            out.execute(f"PRAGMA application_id={_APPLICATION}")
+            out.execute(f"PRAGMA user_version={_FORMAT}")
+        return {
+            "notes": out.execute("SELECT count(*) FROM notes").fetchone()[0],
+            "tasks": out.execute("SELECT count(*) FROM tasks").fetchone()[0],
+            "todos": out.execute(
+                "SELECT count(*) FROM personal_todos WHERE title IS NOT NULL"
+            ).fetchone()[0]
+            if "personal_todos" in tables
+            else 0,
+            "memories": out.execute("SELECT count(*) FROM personal_memories").fetchone()[0]
+            if "personal_memories" in tables
+            else 0,
+        }
+
+
+def _snapshot(source, db, restoring):
+    # A private temporary SQLite file takes an online, consistent snapshot, including
+    # committed WAL records. Stop retrying an indefinitely locked source.
+    deadline = time.monotonic() + 10
+
+    def progress(status, remaining, total):
+        if status in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) and time.monotonic() >= deadline:
+            raise ValueError("Database is busy. Stop the service and try again.")
+
+    uri = source.as_uri() + "?mode=ro" + ("&immutable=1" if restoring else "")
+    with closing(sqlite3.connect(uri, uri=True)) as live:
+        live.execute("PRAGMA trusted_schema=OFF")
+        live.backup(db, progress=progress, sleep=0.1)
+
+
+def _transfer(home, path, *, restoring):
+    private = _personal(home)
+    path = Path(path).expanduser().absolute()
+    if not path.name or path.name in (".", "..") or path.is_symlink():
+        raise ValueError("Use a regular backup file, not a link.")
+    path = path.parent.resolve() / path.name
+    if path == private or path in (Path(str(private) + suffix) for suffix in _SIDECARS):
+        raise ValueError("Choose a backup file separate from the personal database.")
+    source, dest = (path, private) if restoring else (private, path)
+    if source.is_symlink() or not source.is_file():
+        raise ValueError(
+            "No regular backup file found." if restoring else "No personal database found."
+        )
+    if restoring and _sidecars(source):
+        raise ValueError("Use a closed, single-file backup.")
+    if os.path.lexists(dest) or _sidecars(dest):
+        raise ValueError("Destination already exists. Choose a new file or a fresh data directory.")
+    try:
+        with closing(sqlite3.connect("")) as db:
+            db.execute("PRAGMA trusted_schema=OFF")
+            _snapshot(source, db, restoring)
+            tables = _identity(db, restoring)
+            if restoring:
+                dest.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+            with TemporaryDirectory(dir=dest.parent) as temp:
+                target = assistant.workspace(None, Path(temp))
+                counts = _copy_rows(db, tables, target, restoring)
+                # Atomic publication without replacing a concurrently created file.
+                # Do not fall back to rename on filesystems without hard links.
+                if _sidecars(dest):
+                    raise ValueError("Destination is in use.")
+                os.link(target.path, dest)
+    except FileExistsError:
+        raise ValueError("Destination already exists.") from None
+    except sqlite3.Error:
+        raise ValueError("Cannot read or verify the personal database or backup.") from None
+    except OSError:
+        raise ValueError(
+            "Cannot create file. Check permissions, free space and hard link support."
+        ) from None
+    return {"path": str(dest), **counts}
+
+
+def create(home, path) -> dict:
+    """Write a new personal backup file without touching the live workspace."""
+    return _transfer(home, path, restoring=False)
+
+
+def restore(home, path) -> dict:
+    """Install a trusted backup only where there is no personal database."""
+    return _transfer(home, path, restoring=True)

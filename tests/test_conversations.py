@@ -309,7 +309,7 @@ def test_isolated_assistant_reaches_running_worker(tmp_path, monkeypatch):
 import json, sys
 from pathlib import Path
 job = json.loads(sys.stdin.buffer.read().decode().split("\\n", 1)[1])
-Path("answer.txt").write_text(job["handoff"], encoding="utf-8")
+Path("answer.txt").write_bytes(job["handoff"].encode("utf-8"))
 """
     monkeypatch.setattr(worker, "_command", lambda *_: [sys.executable, "-I", "-c", script])
     monkeypatch.setattr(worker, "_GROUP_INTERVAL", 0.05)

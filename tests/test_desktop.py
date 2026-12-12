@@ -80,7 +80,12 @@ def test_phone_qr_and_link_omit_access_codes(monkeypatch):
 def test_phone_uses_the_same_session_and_selected_workers(tmp_path, monkeypatch):
     monkeypatch.setenv("CONTEXTDOCK_HOME", str(tmp_path))
     session = desktop._Session(
-        local=False, engines=["codex", "claude", "ollama"], lang="en", home=tmp_path / "custom"
+        local=False,
+        engines=["codex", "claude", "ollama"],
+        lang="en",
+        home=tmp_path / "custom",
+        devices=5,
+        hours=168,
     )
     serve = Mock(side_effect=ValueError("Tailscale private details"))
     monkeypatch.setattr(desktop.remote, "serve_remote", serve)
@@ -88,7 +93,7 @@ def test_phone_uses_the_same_session_and_selected_workers(tmp_path, monkeypatch)
     session.thread.join(5)
     assert serve.call_args.args[0].root == (tmp_path / "custom" / "personal").resolve()
     options = serve.call_args.kwargs
-    assert not options["local"] and options["devices"] == 3
+    assert not options["local"] and options["devices"] == 5 and options["hours"] == 168
     assert options["workers"] == ["codex", "claude", "ollama"]
     assert options["stop_event"] is session.stop
     event, error = session.events.get(timeout=1)
@@ -118,3 +123,71 @@ def test_missing_tk_offers_command_line(monkeypatch):
     monkeypatch.setitem(sys.modules, "tkinter", None)
     with pytest.raises(ValueError, match="contextdock personal"):
         desktop.run_desktop()
+
+
+def test_custom_phone_limits_ignore_hidden_controls_in_local_mode():
+    assert desktop._limits(False, "1", "1") == (1, 1)
+    assert desktop._limits(False, "5", "168") == (5, 168)
+    assert desktop._limits(True, "5", "168") == (1, 24)
+    assert desktop._limits(True, "", "0") == (1, 24)
+    for count, hours in [
+        ("0", "1"),
+        ("6", "24"),
+        ("3", ""),
+        ("3", "0"),
+        ("1", "169"),
+        ("1", "2.5"),
+    ]:
+        with pytest.raises(ValueError):
+            desktop._limits(False, count, hours)
+
+
+def test_diagnostics_only_report_local_availability(tmp_path, monkeypatch):
+    command = Mock(side_effect=[["/private/codex"], ValueError("private path")])
+    monkeypatch.setattr(desktop.worker, "_command", command)
+    monkeypatch.setattr(desktop.tailnet, "_executable", Mock(return_value="/private/tailscale"))
+    monkeypatch.setattr(desktop.extract, "_tesseract", Mock(side_effect=OSError("private path")))
+    monkeypatch.setattr(desktop.ollama, "available_models", Mock(return_value=["example:8b"]))
+    results = desktop.SimpleQueue()
+    desktop._diagnose(tmp_path, results)
+    assert results.get_nowait() == ({"codex", "tailscale"}, ["example:8b"])
+    assert not list(tmp_path.iterdir())
+
+
+def test_ollama_picker_handles_unavailable_and_invalid_models(tmp_path, monkeypatch):
+    monkeypatch.setenv("CONTEXTDOCK_OLLAMA_MODEL", "https://example.invalid")
+    assert desktop._default_model() == ""
+    monkeypatch.setenv("CONTEXTDOCK_OLLAMA_MODEL", "example")
+    assert desktop._default_model() == "example:latest"
+    monkeypatch.setattr(desktop.ollama, "available_models", Mock(side_effect=ValueError("private")))
+    monkeypatch.setattr(desktop.worker, "_command", Mock(side_effect=ValueError("private")))
+    monkeypatch.setattr(desktop.tailnet, "_executable", Mock(side_effect=ValueError("private")))
+    monkeypatch.setattr(desktop.extract, "_tesseract", Mock(side_effect=OSError("private")))
+    results = desktop.SimpleQueue()
+    desktop._diagnose(tmp_path, results)
+    assert results.get_nowait() == (set(), None)
+
+
+def test_desktop_passes_explicit_ollama_model_to_worker_without_environment_changes(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("CONTEXTDOCK_OLLAMA_MODEL", "different:7b")
+    connect = Mock(return_value=desktop.ollama.Model("example:8b", "a" * 64))
+    monkeypatch.setattr(desktop.ollama, "connect", connect)
+    session = desktop._Session(
+        local=True, engines=["ollama"], lang="en", home=tmp_path, ollama_model="example:8b"
+    )
+    session.thread.start()
+    try:
+        event, server = session.events.get(timeout=10)
+        assert event == "ready"
+        connect.assert_called_once_with("example:8b")
+        assert desktop._default_model() == "different:7b"
+        with server.store._transaction() as db:
+            assert desktop.worker.active_workers(db) == {"ollama"}
+    finally:
+        session.stop.set()
+        session.thread.join(10)
+    assert not session.thread.is_alive()
+    with server.store._transaction() as db:
+        assert not desktop.worker.active_workers(db)

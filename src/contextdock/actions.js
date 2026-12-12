@@ -76,7 +76,7 @@ function renderPlans(){
   list.replaceChildren(el("h3","",tr("本设备的预约","Scheduled on this device")));
   for(const plan of plans){
     const row=el("div","row plan"), main=el("div","grow");
-    const detail=[statuses[plan.status],when(plan.run_at),plan.agent,plan.model].filter(Boolean).join(" · ");
+    const detail=[statuses[plan.status],when(plan.run_at),plan.agent,plan.model,plan.use_tools?tr("含工具","Tools"):""].filter(Boolean).join(" · ");
     main.append(el("div","",plan.title),el("small",plan.status==="needs_review"?"late":"",detail));
     row.append(main);
     if(plan.status==="scheduled"||plan.status==="needs_review"){
@@ -159,4 +159,39 @@ function clearActions(){
   for(const name of ["plans","plan-summary","share-time","share-actions","brief-actions"])$(name).replaceChildren();
   $("share-text").value=$("run-at").value="";
   $("schedule-run").checked=false;$("timing-note").textContent="";
+}
+
+// Re-sign the entire outgoing preview on opt-in. The model never sees an
+// approval control, and its own output cannot turn this permission on.
+function prepareTools(op){
+  const box=$("allow-tools"), session=pending;
+  box.checked=false;box.disabled=false;$("confirm").disabled=false;
+  $("tool-approval").hidden=op!=="send";
+  box.onchange=null;
+  if(op!=="send")return;
+  $("tool-label").textContent=tr("允许本次使用本地工具","Allow local tools for this request");
+  $("tool-scope").textContent=tr(
+    "仅计算、日期推算和空档查找。最多调用同一模型 3 次，可能增加费用。只使用预览中的信息。",
+    "Arithmetic, date shifts and free slots using only this preview. Up to 3 calls to the same model. Extra charges may apply.");
+  box.onchange=async()=>{
+    if(!state||pending!==session||busy)return;
+    const {digest,request_id,...fields}=session.args;
+    fields.use_tools=box.checked;
+    box.disabled=$("confirm").disabled=true;
+    $("review-error").textContent="";
+    try{
+      const data=await mutate("preview",fields);
+      if(!state||pending!==session)return;
+      if(!!data.use_tools!==fields.use_tools)throw Error("Preview changed");
+      session.args={...fields,digest:data.digest,request_id};
+      $("preview-title").textContent=data.title;
+      $("preview-body").textContent=data.body;
+      $("review-title").textContent=tr("发送给 ","Send to ")+[data.agent,data.engine,data.model].filter(Boolean).join(" · ");
+      $("confirm").disabled=false;
+    }catch(e){
+      if(pending===session)$("review-error").textContent=errorText(e);
+    }finally{
+      if(pending===session)box.disabled=false;
+    }
+  };
 }

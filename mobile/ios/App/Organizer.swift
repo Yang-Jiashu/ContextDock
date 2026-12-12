@@ -1,8 +1,16 @@
 import SwiftUI
 
+private enum PersonalPanel: String, Identifiable {
+    case goals, search
+    var id: String { rawValue }
+}
+
 struct Today: View {
     @EnvironmentObject private var dock: Companion
     let state: Snapshot
+    @Binding var area: Area
+    @Binding var threadID: Int?
+    @State private var panel: PersonalPanel?
     @State private var draft = ""
     @State private var schedule = false
     @State private var due = Date.now.addingTimeInterval(3600)
@@ -33,6 +41,19 @@ struct Today: View {
                     .foregroundStyle(.white).padding(.vertical, 12)
                     .listRowBackground(Color.pine)
                 }
+                if let goals = state.goals {
+                    Section {
+                        Button {
+                            panel = .goals
+                        } label: {
+                            LabeledContent {
+                                Text("\(goals.filter { !$0.completed && $0.total > 0 }.count) 个进行中")
+                            } label: {
+                                Label("个人目标", systemImage: "target")
+                            }
+                        }
+                    }
+                }
                 if state.phone.edit {
                     Section {
                         TextField("添加待办", text: $draft, axis: .vertical)
@@ -42,7 +63,7 @@ struct Today: View {
                         if schedule {
                             DatePicker("时间", selection: $due, in: Date.now..., displayedComponents: [.date, .hourAndMinute])
                                 .onChange(of: due) { _, _ in request = UUID() }
-                            Text("锁屏提醒需要另外订阅主屏幕网页通知。")
+                            Text("保存后点待办旁的铃铛，可单独开启 iPhone 本机到期提醒。")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                         Button("保存待办", systemImage: "plus.circle") {
@@ -70,6 +91,20 @@ struct Today: View {
                 todoSection("已完成", state.todos.filter(\.done))
             }
             .navigationTitle("今天")
+            .toolbar {
+                if state.goals != nil && state.phone.edit {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("搜索", systemImage: "magnifyingglass") { panel = .search }
+                    }
+                }
+            }
+            .sheet(item: $panel) { selected in
+                PersonalBrowser(searching: selected == .search) { id in
+                    threadID = id
+                    panel = nil
+                    area = .chats
+                }
+            }
             .scrollDismissesKeyboard(.interactively)
             .refreshable { await dock.refresh() }
         }
@@ -79,28 +114,57 @@ struct Today: View {
         if !items.isEmpty {
             Section(name) {
                 ForEach(items) { item in
-                    Button {
-                        Task { await dock.perform { try await $0.toggle(item) } }
-                    } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(Color.accent)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(verbatim: item.title).strikethrough(item.done)
-                                if let date = item.date {
-                                    Text(date.formatted(date: .abbreviated, time: .shortened))
-                                        .font(.caption)
-                                        .foregroundColor(!item.done && date < .now ? .red : .secondary)
-                                }
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(item.done ? "重新打开" : "标为完成")
-                    .disabled(dock.busy || !state.phone.edit)
+                    TodoRow(item: item, editable: state.phone.edit)
                 }
+            }
+        }
+    }
+}
+
+struct TodoRow: View {
+    @EnvironmentObject private var dock: Companion
+    let item: ToDo
+    let editable: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button {
+                Task { await dock.toggleDone(item) }
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(Color.accent).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: item.title).strikethrough(item.done)
+                        if let date = item.date {
+                            Text(date.formatted(date: .abbreviated, time: .shortened))
+                                .font(.caption)
+                                .foregroundColor(!item.done && date < .now ? .red : .secondary)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(item.done ? "已完成" : "未完成")
+            .accessibilityHint(item.done ? "重新打开" : "标为完成")
+            .disabled(dock.busy || !editable)
+
+            if item.reminderDate() != nil {
+                let active = dock.reminders.contains(item.id)
+                Button {
+                    Task { await dock.toggleReminder(item) }
+                } label: {
+                    Image(systemName: active ? "bell.fill" : "bell")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("本机到期提醒，\(item.title)")
+                .accessibilityValue(active ? "已开启" : "未开启")
+                .accessibilityHint(active ? "取消这条提醒" : "授权后在到期时提醒，不显示待办内容")
+                .disabled(dock.busy)
             }
         }
     }

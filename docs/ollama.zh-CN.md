@@ -4,11 +4,17 @@
 
 模型运行在你的 Windows、macOS 或 Linux 电脑上。可以直接在电脑上试聊，也可以在外面用手机发任务。使用期间电脑需要保持唤醒，Ollama 和 ContextDock 都要运行。本机对话无需云端 AI 账号。
 
-## 在电脑上试聊
+## 在桌面应用里选择模型
 
-1. 安装并打开 [Ollama](https://ollama.com/download)。在终端运行 `ollama list`，找一个已安装的本地对话模型。列表为空时，请先在 Ollama 里安装适合电脑配置的模型。ContextDock 不会自动下载。
-2. 在启动 ContextDock 的终端，按下面的示例设置模型名。把 `gemma3:4b` 换成列表中的完整名称。请使用支持 `:local` 来源标记的新版 Ollama。ContextDock 会自动追加这个标记。
-3. 启动个人助手后，选择 `ollama`，输入简短问题。核对预览中的模型名和正文后确认发送，回答会出现在对话中。
+1. 在电脑上安装并打开 [Ollama](https://ollama.com/download)。请使用支持 `:local` 来源标记的新版 Ollama。还没有本地对话模型时，请先在 Ollama 里安装。ContextDock 不会自动下载。
+2. 打开桌面应用或运行 `contextdock desktop`。选择**只在本机**，勾选 **Ollama**。在**本地模型**下拉菜单中选择已安装的模型，或输入 `ollama list` 里显示的完整名称，例如 `gemma3:4b`。ContextDock 会自动追加 `:local`。
+3. 点击**启动并打开助理**。在对话中选择 `ollama`，输入简短问题。核对预览中的模型名和正文后确认发送。
+
+点击**刷新**只会通过 `GET /api/tags` 读取本机列表，不会发送提问。启动时会再次验证模型是否支持对话。如果已设置 `CONTEXTDOCK_OLLAMA_MODEL`，可以在桌面窗口临时改选其他模型，不影响环境变量。更换模型前先停止当前会话。
+
+## 在终端启动
+
+在启动 ContextDock 的终端设置模型名。把示例中的 `gemma3:4b` 换成本机已安装模型的完整名称。
 
 **Windows PowerShell**
 
@@ -26,7 +32,9 @@ contextdock personal --open --worker ollama
 
 ## 出门后用手机发任务
 
-先按 Ctrl+C 停止刚才的服务。在同一个终端按用途选择下面一条命令，再按[手机配对和通知指南](personal.zh-CN.md)操作。手机无需安装 Ollama。请勿把 11434 端口开放到公网。
+在桌面应用中先停止本机会话，改选**电脑与手机**，点击**启动手机访问**，再按[手机配对和通知指南](personal.zh-CN.md)操作。手机无需安装 Ollama。请勿把 11434 端口开放到公网。
+
+如果用的是终端，先按 Ctrl+C 停止本地服务。在同一个终端按用途选择下面一条命令。
 
 | 想做什么 | 在电脑上运行 |
 | --- | --- |

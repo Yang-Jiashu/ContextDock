@@ -5,12 +5,15 @@ import json
 import subprocess
 import sys
 import tempfile
+import time
+from datetime import datetime
 from http.client import HTTPConnection
 from pathlib import Path
 from threading import Thread
 from types import SimpleNamespace
+from unittest.mock import patch
 
-from contextdock import assistant, remote
+from contextdock import assistant, planner, remote
 from contextdock.store import Store
 from contextdock.worker import _lease
 
@@ -26,7 +29,10 @@ def relay(server, packet):
             packet["method"], packet["path"], base64.b64decode(packet.get("body", "")), headers
         )
         result = conn.getresponse()
-        assert result.status in (200, 304), (packet["path"], result.status)
+        if result.status == 409:
+            assert packet["path"] == "/api/personal/cancel"
+        else:
+            assert result.status in (200, 304), (packet["path"], result.status)
         return {
             "status": result.status,
             "body": base64.b64encode(result.read()).decode(),
@@ -61,13 +67,28 @@ def run(root):
         thread.start()
         try:
             print(server.codes[0], file=swift.stdin, flush=True)
-            sent = 0
+            sent = scheduled = 0
             for line in swift.stdout:
                 packet = json.loads(line)
                 result = relay(server, packet)
                 if packet["path"].endswith("/preview"):
                     assert reviewer.claim_dispatch(token=token) is None
                     assert writer.claim_dispatch(token=second_token) is None
+                if packet["path"].endswith("/schedule"):
+                    scheduled += 1
+                    assert reviewer.claim_dispatch(token=token) is None
+                    if scheduled == 3:
+                        plan = json.loads(base64.b64decode(result["body"]))
+                        instant = datetime.fromisoformat(plan["run_at"]).timestamp()
+                        clock = SimpleNamespace(
+                            time=lambda at=instant: at + 1, monotonic=time.monotonic
+                        )
+                        with server.lock, patch.object(planner, "time", clock):
+                            server.planner.tick()
+                            server.planner.tick()
+                        job = reviewer.claim_dispatch(token=token)
+                        assert job["task"]["title"] == "整理周报"
+                        assert reviewer.claim_dispatch(token=token) is None
                 if packet["path"].endswith("/send"):
                     sent += 1
                     if sent == 1:
@@ -76,7 +97,7 @@ def run(root):
                     if sent == 3:
                         assert writer.claim_dispatch(token=second_token) is not None
                 print(json.dumps(result), file=swift.stdin, flush=True)
-            assert swift.wait(timeout=5) == 0 and sent == 3
+            assert swift.wait(timeout=5) == 0 and sent == 3 and scheduled == 3
         finally:
             swift.stdin.close()
             server.shutdown()
