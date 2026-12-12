@@ -1,0 +1,81 @@
+name: Prepare release downloads
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - packaging/release.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prepare-release
+  cancel-in-progress: false
+
+jobs:
+  assemble:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tag: ${{ steps.build.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install Markdown==3.10.2
+      - name: Verify the builds and collect their downloads
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python packaging/release_assets.py assets
+          echo "tag=$(jq -er .tag packaging/release.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-files
+          path: assets/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  attach:
+    needs: assemble
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: release-files
+          path: assets
+      - name: Attach verified downloads to a pre-existing draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.assemble.outputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          cd assets
+          sha256sum -c SHA256SUMS
+          for file in *; do
+            expected="sha256:$(sha256sum "$file" | cut -d ' ' -f1)"
+            current=$(gh release view "$TAG" --json assets --jq ".assets[] | select(.name == \"$file\") | .digest")
+            if [[ -z "$current" ]]; then
+              gh release upload "$TAG" "$file"
+            else
+              test "$current" = "$expected"
+            fi
+          done
+          gh release view "$TAG" --json assets --jq '.assets[] | [.name, .digest] | @tsv'
