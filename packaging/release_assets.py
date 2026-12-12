@@ -93,6 +93,30 @@ def native(folder, out, stem, platform):
                     archive.addfile(item, source)
 
 
+def brand_kit(out, stem):
+    """Bundle editable artwork, launcher icons and share cards for this release."""
+    sources = {
+        "LICENSE": "LICENSE",
+        "NOTICE": "NOTICE",
+        "dori.svg": "docs/brand/dori.svg",
+        "dori-transparent.svg": "docs/brand/dori-transparent.svg",
+        "dori.ico": "packaging/dori.ico",
+        "dori-square.png": "mobile/ios/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+        "cover-zh.png": "docs/showcase/cover-zh.png",
+        "cover-zh-mobile.png": "docs/showcase/cover-zh-mobile.png",
+        "cover-en.png": "docs/showcase/cover-en.png",
+        "cover-en-mobile.png": "docs/showcase/cover-en-mobile.png",
+    }
+    for item in ("dori", "dori-transparent", "social-zh", "social-en"):
+        sources[item + ".png"] = f"packaging/release-{item}.png"
+    name = stem + "-Dori"
+    with zipfile.ZipFile(out / (name + ".zip"), "w") as archive:
+        for filename, path in sources.items():
+            entry = zipfile.ZipInfo(f"{name}/{filename}")
+            entry.external_attr = 0o100644 << 16
+            archive.writestr(entry, (ROOT / path).read_bytes(), zipfile.ZIP_DEFLATED)
+
+
 def prepare(out):
     manifest = json.loads((ROOT / "packaging/release.json").read_text())
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
@@ -127,6 +151,7 @@ def prepare(out):
     with zipfile.ZipFile(out / quick) as archive:
         (out / wheel).write_bytes(archive.read(f"{stem}-Quickstart/{wheel}"))
     command(sys.executable, ROOT / "packaging/release_starter.py", out)
+    brand_kit(out, stem)
     expected = {
         f"{stem}-{platform}" + (".zip" if platform.startswith("windows") else ".tar.gz")
         for platform in PLATFORMS
@@ -137,6 +162,7 @@ def prepare(out):
             quick,
             stem + ".zip",
             stem + "-Starter.zip",
+            stem + "-Dori.zip",
             stem + "-android-test.apk",
             "Personal-Guide.zh-CN.html",
             "Personal-Agent.zh-CN.html",
