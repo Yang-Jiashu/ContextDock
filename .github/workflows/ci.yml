@@ -78,7 +78,7 @@ jobs:
           python packaging/check_launcher.py
       - name: Test personal data, backup safeguards, import, search and scheduling
         run: >-
-          python -m pytest -q
+          python -m pytest -q --durations=5 -o faulthandler_timeout=8
           tests/test_desktop.py tests/test_assistant.py tests/test_personal.py
           tests/test_backup.py tests/test_transfer.py tests/test_release.py tests/test_v03_cli.py
           tests/test_goals.py tests/test_goal_api.py tests/test_recall.py tests/test_bridges.py

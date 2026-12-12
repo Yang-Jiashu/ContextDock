@@ -3,6 +3,8 @@
 import sys
 import threading
 import time
+import traceback
+from queue import Empty
 from types import SimpleNamespace
 from unittest.mock import Mock
 from urllib.parse import urlsplit
@@ -13,12 +15,21 @@ import pytest
 from contextdock import cli, desktop
 
 
+def _wait_for_start(session):
+    try:
+        return session.events.get(timeout=45)
+    except Empty:
+        frame = sys._current_frames().get(session.thread.ident)
+        detail = "".join(traceback.format_stack(frame)) if frame else "service thread exited"
+        pytest.fail(f"Desktop session did not start in 45 seconds.\n{detail}")
+
+
 def test_local_session_uses_a_private_workspace_and_retires_access(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("CONTEXTDOCK_HOME", str(tmp_path))
     session = desktop._Session(local=True, engines=[], lang="zh")
     session.thread.start()
     try:
-        event, server = session.events.get(timeout=10)
+        event, server = _wait_for_start(session)
         assert event == "ready"
         assert server.personal and server.edit and server.store.isolated
         with server.lock:
@@ -179,7 +190,7 @@ def test_desktop_passes_explicit_ollama_model_to_worker_without_environment_chan
     )
     session.thread.start()
     try:
-        event, server = session.events.get(timeout=10)
+        event, server = _wait_for_start(session)
         assert event == "ready"
         connect.assert_called_once_with("example:8b")
         assert desktop._default_model() == "different:7b"

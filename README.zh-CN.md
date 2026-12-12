@@ -4,6 +4,10 @@
 
 [English](README.md) · [个人版指南](docs/personal.zh-CN.md) · [项目看板](#手机远程管理) · [1.0.0 更新记录](CHANGELOG.md) · [Apache 2.0](LICENSE)
 
+[**下载 1.0.0**](https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.0.0) · [手机配对和锁屏通知](docs/remote.zh-CN.md) · [目标和跨模型复核](docs/goals.zh-CN.md)
+
+第一次用，请在发布页选择你的电脑系统。也可以使用含中文图文指南的 [Starter.zip](https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.0.0/ContextDock-1.0.0-Starter.zip)，需要 Python 3.11 或以上版本。iPhone 和安卓可从浏览器配对。
+
 ![个人助理的桌面端，使用示例任务和模拟对话](docs/personal-desktop-zh.png)
 
 ## 用一分钟试试 1.0

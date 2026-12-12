@@ -4,6 +4,10 @@
 
 [中文说明](README.zh-CN.md) · [Personal guide](docs/personal.md) · [Project dashboard](#use-your-phone) · [What's new in 1.0.0](CHANGELOG.md) · [Apache 2.0](LICENSE)
 
+[**Download 1.0.0**](https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.0.0) · [Pair a phone and test alerts](docs/remote.md) · [Goals and second opinions](docs/goals.md)
+
+Choose your computer in the release downloads or use the [Quickstart ZIP](https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.0.0/ContextDock-1.0.0-Quickstart.zip) with Python 3.11+. Pair your iPhone or Android browser from the computer.
+
 ## Try 1.0 in a minute
 
 Open **Goals → New goal → Prepare a trip**. Review the steps before saving. A connected phone sees the same list. With a worker online, select **Ask agent** on a step. Inspect the response and ask another worker for a second review before marking the step complete.
