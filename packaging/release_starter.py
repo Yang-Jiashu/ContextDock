@@ -108,10 +108,10 @@ NOTES = f"""ContextDock {VERSION}  |  私人助理  |  Apache-2.0
 
 3　手机外出管理
 　　让手机和电脑接入同一个 Tailscale 私网。启用 MagicDNS 和 HTTPS，允许电脑使用 Serve。
-　　选择 2 手机模式，或在桌面窗口选择手机只读或手机可操作，点连接自检后启动。电脑保持唤醒，服务及私网保持运行。
+　　推荐选 3 桌面窗口，选择手机只读或手机可操作，点连接自检后启动。电脑保持唤醒，服务及私网保持运行。
 　　iPhone 用 iOS 16.4 或以上版本，Safari 打开电脑给出的地址，先添加到主屏幕，
 　　从主屏幕图标打开后再配对。安卓推荐用 Chrome。每台手机用单独的一次性码配对。
-　　仅配对自己的设备，配对后能读写数据。在网页设置中开启通知并发送测试。
+　　仅配对自己的设备。手机只读可看近期对话。手机可操作能读写整个空间。在网页设置中开启通知并发送测试。
 　　出门前关闭手机 Wi-Fi，刷新页面，测试蜂窝数据和锁屏通知。默认会话 24 小时，
 　　到期或停止服务后重新启动并配对。手机系统设置和网络可能影响提醒送达。
 　　Android 目录含可选测试 APK，签名为临时密钥。与旧版签名不同时需要先卸载旧测试版，
@@ -131,6 +131,7 @@ English
 Extract the full folder. See Computer/README.md for Windows, macOS and Linux launchers.
 Python 3.11+, pip, venv and an internet connection are required for first setup. Choose mode 1
 for a local browser or 3 for the desktop window. Leave models off for local tasks.
+Choose View on phone for progress and alerts. Full access lets paired devices read and edit the entire space.
 Keep the computer awake and the service running for remote access. Use Tailscale and HTTPS.
 On iPhone add the site to your Home Screen before pairing. On Android we recommend Chrome.
 Pair only your devices, enable notifications and send a test over cellular before leaving home.
@@ -148,7 +149,7 @@ INSTALL = """
 
 首次试用，**模式选 1 本机，模型选 0 无模型**。在浏览器中输入“明天下午3点提醒我取快递”，检查时间并保存。若 macOS 或 Linux 丢失启动权限，可在解压目录运行 `python3 -I -X utf8 launch.py`。
 
-如要出门用手机，先看下方的手机配对说明。重启后**模式选 2 手机**，模型选 0 无模型、1 Codex、2 Claude、3 两者或 4 本机 Ollama。先安装并登录所需的 CLI。请保持电脑唤醒和服务运行。
+如要出门用手机，先看下方的手机配对说明。推荐选 **3 桌面窗口 → 手机只读** 接收进度和完成通知，或选 **手机可操作** 派发任务。命令行启动包选 **2 手机** 会授予完整读写权限，模型选 0 无模型、1 Codex、2 Claude、3 两者或 4 本机 Ollama。先安装并登录所需的 CLI。请保持电脑唤醒和服务运行。
 
 ### 独立程序
 
