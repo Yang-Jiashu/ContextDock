@@ -2,7 +2,7 @@
 
 [简体中文](bridges.zh-CN.md) · [Set up the assistant](personal.md)
 
-On your phone or computer, open the paired **web app** and choose **Goals → Import a list**. Paste text or choose a UTF-8 file up to 120 KiB. Try this short list first.
+On your computer or a phone with full access, open the **web app** and choose **Goals → Import a list**. Paste text or choose a UTF-8 file up to 120 KiB. Try this short list first.
 
 ```markdown
 # Prepare for Friday
@@ -11,7 +11,7 @@ On your phone or computer, open the paired **web app** and choose **Goals → Im
 - [ ] Send the slides
 ```
 
-Choose **Preview list**. You should see two steps. Check the titles, edit reminders and remove anything you do not want to save. Choose **Save goal** to create personal to-dos visible on your paired devices. A step such as “Send the slides” remains a to-do until you take action.
+Choose **Preview list**. You should see two steps. Check the titles, edit reminders and remove anything you do not want to save. Choose **Save goal** to create personal to-dos visible on devices with full access. The development build’s [read-only phone mode](desktop.md) hides goals and to-dos. This mode is unavailable in v1.4.1. A step such as “Send the slides” remains a to-do until you take action.
 
 **Before importing**, remove personal details, credentials and unrelated records. The submitted text goes to the paired computer for parsing. Previewing a list writes no records, calls no model and never follows links or runs commands. Review suggestions from other people and models before using them.
 

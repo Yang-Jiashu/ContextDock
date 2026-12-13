@@ -7,7 +7,7 @@ You can ask a model running on your own Windows, macOS or Linux computer for a t
 ## Choose a model in the desktop app
 
 1. Install and start [Ollama](https://ollama.com/download) on your computer. Use a current version that supports the `:local` source suffix. Install a local chat model in Ollama if you have none. ContextDock never downloads models.
-2. Open the desktop app or run `contextdock desktop`. Select **This computer** and check **Ollama**. Choose an installed model under **Local model** or enter the exact name from `ollama list`, such as `gemma3:4b`. ContextDock adds `:local` for you.
+2. Open the desktop app or run `contextdock desktop`. Select **Local only** (**This computer** in v1.4.1), open **Choose models** and check **Ollama**. Choose an installed model under **Local model** or enter the exact name from `ollama list`, such as `gemma3:4b`. ContextDock adds `:local` for you.
 3. Click **Start and open assistant**. In the conversation, choose `ollama`, ask a short question and check the model name and text before confirming.
 
 **Refresh** reads the local model list with `GET /api/tags`. It sends no prompt. The app checks chat support again when you start the worker. If you have set `CONTEXTDOCK_OLLAMA_MODEL`, you can replace that selection for this session without changing the environment. Stop the session before choosing a different model.
@@ -32,9 +32,12 @@ contextdock personal --open --worker ollama
 
 ## From your phone
 
-In the desktop app, stop the local session, choose **Computer and phones** and click **Start phone access**. Follow the [phone pairing and notification steps](personal.md#pair-a-phone-and-enable-alerts). Only the computer needs Ollama. Keep port 11434 private.
+Only the computer needs Ollama. Keep port 11434 private. Follow the [phone pairing steps](personal.md#pair-a-phone-and-enable-alerts) for your chosen mode.
 
-If you use the terminal, stop the local session with Ctrl+C and use one command below in the same terminal.
+- **To check progress and receive alerts**, use **View on phone** in the [desktop window](desktop.md). If you started the local worker in a terminal, leave it running and open another terminal for `contextdock personal --remote --read-only`. This mode requires the development build and is unavailable in v1.4.1.
+- **To send requests from your phone**, stop the local session when your tasks finish. Choose **Full access** (**Computer and phones** in v1.4.1) and **Start phone access**. All paired devices can edit the entire space.
+
+For full access from a terminal, stop the local session with Ctrl+C and choose a command below.
 
 | Goal | Command |
 | --- | --- |
@@ -49,7 +52,7 @@ For a project task, assign it to `writer`, open the run preview and confirm disp
 
 - ContextDock contacts only `http://127.0.0.1:11434` for this worker. It ignores `OLLAMA_HOST` and proxy variables, refuses redirects and cloud aliases, and never falls back to another provider. Use a trusted local Ollama service. For additional protection, disable cloud features in Ollama itself.
 - At startup and before each reply, ContextDock checks the installed model in `/api/tags` and its text capability via `/api/show`. It checks the model digest against the worker's startup value before sending the reviewed text to `/api/chat`. Avoid replacing files or tags while a job is running.
-- The worker gets text only, including any file names you see in the task. ContextDock supplies no tools or file contents. Separate reasoning fields are discarded. The journal still records confirmed handoffs, tasks and results. Anyone with access to that space can read them. If you switch to a cloud worker, check the preview for prior exchanges and selected memories before sharing.
+- The worker gets text only, including any file names you see in the task. The preview may include approved excerpts. [Local calculations](agent-tools.md) require permission for each personal request. Separate reasoning fields are discarded. The journal still records confirmed handoffs, tasks and results. Devices with full access can read the journal. Read-only phones can still see details quoted in recent chats. If you switch to a cloud worker, check the preview for prior exchanges and selected memories before sharing.
 - Phone access and system notifications use the usual private connection and push services. These require connectivity even when inference is local.
 
 ## If you get no reply

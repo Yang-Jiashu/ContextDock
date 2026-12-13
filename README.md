@@ -5,7 +5,7 @@
 <h1 align="center"><img src="src/contextdock/icon-192.png" width="36" alt=""> ContextDock</h1>
 <p align="center"><strong>One workspace for the agents you already use.</strong></p>
 
-Start a task on your computer, follow it from your phone, then bring another agent into the same conversation. Review the memories, replies and file excerpts that go with it before you send.
+One agent diagnosed a search bug. Want a second agent to draft regression tests? Switch assistants in the same chat, review the messages and excerpts that will travel with the task, then send. Follow progress from your phone.
 
 <picture>
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/showcase/moonrise-mobile-en.png">
@@ -23,6 +23,19 @@ Start a task on your computer, follow it from your phone, then bring another age
 - **Work is underway.** Filter by Active to check queue and run times. Choose Replied to open a result and continue the conversation.
 - **Another agent should take over.** Tap or slide between the agent names in the composer. Dori follows your selection. Your draft and selected memories stay in place. Choose Connect agent for setup instructions when none is online.
 - **Bring your tools.** CLI, JSON Lines, Python and MCP clients can read and write the same project journal. Your personal space and project records are separate by default.
+
+### Try a search regression with two clients
+
+**Development preview** · The v1.4.1 downloads below do not include these changes. With [uv](https://docs.astral.sh/uv/) installed, run this from the development checkout. Installing dependencies for the first time requires a connection.
+
+```sh
+uv run --locked contextdock --lang en demo --regression
+```
+
+`editor` reports an empty search returning all three notes. From its own queue, `qa` claims the task and checks the empty query, a match and a miss. The first client reads the result back from the original handoff. **Passing tests go from 2/3 to 3/3.** Two scripted clients use the real MCP transport in a temporary project. Both search implementations are included. No model account is required.
+
+- [Read-only phone view](docs/showcase/view-phone-en.png) · [Send from the computer and follow recent chats and completion alerts on your phone](docs/desktop.md). Disconnect the phone while the local session keeps running.
+- [Encrypted backup](docs/backup.md) · Choose **Check setup → Encrypted backup** on the desktop. You can also check GitHub for updates there. Installation remains manual.
 
 ## Bring your own agents
 
@@ -93,7 +106,7 @@ In the web app on your computer or paired phone, open **Graph**, select a record
 
 **Your phone can be on cellular while your computer stays at home.** Connect both devices to the same [Tailscale network](https://tailscale.com/download). Enable MagicDNS and HTTPS certificates and allow Tailscale Serve on the computer. Keep the computer awake, online and running ContextDock.
 
-1. Choose **Computer and phones → Start phone access** and scan the QR code. On **iPhone** with iOS 16.4+, use Safari to add the page to your Home Screen, then open the icon **before pairing**. On **Android**, use Chrome.
+1. In v1.4.1, choose **Computer and phones → Start phone access** and scan the QR code. On **iPhone** with iOS 16.4+, use Safari to add the page to your Home Screen, then open the icon **before pairing**. On **Android**, use Chrome.
 2. Select **Show codes** on the computer. Enter a different ten-digit code on each device within ten minutes. Pair only devices you trust. Each can read and edit the whole personal space.
 3. In the web app settings, enable alerts. Turn off Wi-Fi and send a test over cellular. Check the lock screen. Sessions default to 24 hours. Pair again and re-enable alerts after a restart or expiry.
 
@@ -122,7 +135,7 @@ Restart each client and review the project trust prompts. VS Code, Gemini CLI an
 
 </details>
 
-**You choose what to share.** Your personal space is separate from coding projects by default. Agents share what they write to the journal. ContextDock never reads their private chats. Assigning work alone makes no model call. Remote workers return text and cannot control an IDE. Records and backups are unencrypted. Keep secrets out of them.
+**You choose what to share.** Your personal space is separate from coding projects by default. Agents share what they write to the journal. ContextDock never reads their private chats. Assigning work alone makes no model call. Remote workers return text and cannot control an IDE. The live database and default CLI backups are plaintext. Keep secrets out of them. The development build supports encrypted personal backups.
 
 [Personal guide](docs/personal.md) · [Project guide](docs/projects.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 

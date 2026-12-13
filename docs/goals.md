@@ -2,7 +2,7 @@
 
 [中文说明](goals.zh-CN.md) · [Set up the personal assistant](personal.md) · [Schedule one message](planner.md)
 
-Open **Goals** in the personal web app on your computer or paired phone. You can save a plan and track progress without a model account. For example, start with a short checklist for a weekend trip.
+Open **Goals** in the personal web app on your computer or a phone with full access. You can save a plan and track progress without a model account. For example, start with a short checklist for a weekend trip.
 
 ## Start with your own list
 
@@ -36,4 +36,4 @@ If you complete a step and reopen it, earlier approvals become invalid. Deleting
 
 - Steps and their entries in **To-dos** are the same records. For a three-step goal, checking one item gives 1/3. Deleting another gives 1/2. Deleting all steps leaves an empty goal.
 - Archiving hides the goal. Its to-dos and alerts stay active. Complete or delete individual to-dos to stop their reminders.
-- Goals survive restarts in the same workspace. All devices paired to that workspace can access them. Saving a checklist leaves the shared agent journal untouched. Confirmed model messages and replies enter the journal. Keep private details out of messages sent in a shared project.
+- Goals survive restarts in the same workspace. Devices with full access can view and edit them. The development build’s [read-only phone mode](desktop.md) hides goal lists, but details quoted in recent chats are still visible. This mode is unavailable in v1.4.1. Saving a checklist leaves the shared agent journal untouched. Confirmed model messages and replies enter the journal. Keep private details out of messages sent in a shared project.

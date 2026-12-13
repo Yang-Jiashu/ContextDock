@@ -12,8 +12,11 @@ uv run pytest -q
 uv run ruff check .
 uv run ruff format --check .
 uv run contextdock demo
+uv run contextdock demo --regression
 uv build
 ```
+
+On a Linux machine with Tk, Xvfb and xauth, run `xvfb-run -a uv run --with pytest-cov pytest -q --cov=contextdock --cov-report=term --cov-report=html` for Python coverage including desktop pairing. The report covers Python code executed by the test process. Browser scripts and native mobile apps have separate checks.
 
 With a compatible Codex CLI and Git installed, `uv run python examples/check_codex.py` starts a temporary signed-out Codex app-server. It checks project configuration, tool discovery, a two-way exchange and MCP resource reads. It does not start a model turn.
 
