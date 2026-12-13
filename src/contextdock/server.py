@@ -7,6 +7,7 @@ from typing import Any, Literal
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
+from . import __version__
 from .store import Kind, Store
 
 INSTRUCTIONS = (
@@ -22,6 +23,9 @@ WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint
 
 def build_server(store: Store) -> FastMCP:
     server = FastMCP("ContextDock", instructions=INSTRUCTIONS, log_level="WARNING")
+    # FastMCP 1.x has no version parameter. Its underlying Server otherwise
+    # advertises the SDK's package version in initialize.serverInfo.
+    server._mcp_server.version = __version__
 
     @server.tool(annotations=READ_ONLY)
     def context_brief(max_chars: int = 4000) -> str:
