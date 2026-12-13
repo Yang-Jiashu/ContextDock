@@ -1,13 +1,13 @@
-"""One local, unencrypted personal snapshot. Restore only your own trusted files."""
+"""Personal snapshots with optional authenticated encryption. Restore only your own trusted files."""
 
 import os
 import sqlite3
 import time
-from contextlib import closing
+from contextlib import ExitStack, closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import assistant, conversations, goals, personal, reminders, store
+from . import assistant, backup_crypto, conversations, goals, personal, reminders, store
 
 # Keep backups distinct from ordinary project and personal databases.
 _APPLICATION = int.from_bytes(b"CDPB", "big")
@@ -169,9 +169,16 @@ def _snapshot(source, db, restoring):
         live.backup(db, progress=progress, sleep=0.1)
 
 
-def _transfer(home, path, *, restoring):
+def _transfer(home, path, *, restoring, passphrase):
+    if passphrase is not None:
+        if not isinstance(passphrase, str) or not passphrase.strip():
+            raise ValueError("A backup passphrase is required.")
+        if not restoring and len(passphrase.strip()) < 12:
+            raise ValueError("Use a backup passphrase of at least 12 characters.")
     private = _personal(home)
     path = Path(path).expanduser().absolute()
+    if not restoring and passphrase is None and path.suffix.lower() == ".cdenc":
+        raise ValueError("Use backup --encrypt to create a .cdenc file.")
     if not path.name or path.name in (".", "..") or path.is_symlink():
         raise ValueError("Use a regular backup file, not a link.")
     path = path.parent.resolve() / path.name
@@ -187,20 +194,41 @@ def _transfer(home, path, *, restoring):
     if os.path.lexists(dest) or _sidecars(dest):
         raise ValueError("Destination already exists. Choose a new file or a fresh data directory.")
     try:
-        with closing(sqlite3.connect("")) as db:
+        with ExitStack() as files, closing(sqlite3.connect("")) as db:
             db.execute("PRAGMA trusted_schema=OFF")
+            if restoring and passphrase is None and backup_crypto.encrypted(source):
+                raise ValueError(
+                    "Encrypted backup. Use restore --encrypt and enter its passphrase."
+                )
+            if restoring and passphrase is not None:
+                private.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+                folder = files.enter_context(TemporaryDirectory(dir=private.parent))
+                payload = Path(folder) / "snapshot"
+                backup_crypto.unseal(source, payload, passphrase)
+                source = payload
             _snapshot(source, db, restoring)
             tables = _identity(db, restoring)
-            if restoring:
+            if restoring and passphrase is None:
                 dest.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-            with TemporaryDirectory(dir=dest.parent) as temp:
-                target = assistant.workspace(None, Path(temp))
-                counts = _copy_rows(db, tables, target, restoring)
-                # Atomic publication without replacing a concurrently created file.
-                # Do not fall back to rename on filesystems without hard links.
-                if _sidecars(dest):
-                    raise ValueError("Destination is in use.")
-                os.link(target.path, dest)
+            staging = Path(files.enter_context(TemporaryDirectory(dir=dest.parent)))
+            # Keep plaintext out of the export folder, even during encryption.
+            sealing = not restoring and passphrase is not None
+            scratch = (
+                Path(files.enter_context(TemporaryDirectory(dir=private.parent)))
+                if sealing
+                else staging
+            )
+            target = assistant.workspace(None, scratch)
+            counts = _copy_rows(db, tables, target, restoring)
+            ready = target.path
+            if sealing:
+                ready = staging / "sealed"
+                backup_crypto.seal(target.path, ready, passphrase)
+            # Atomic publication without replacing a concurrently created file.
+            # Do not fall back to rename on filesystems without hard links.
+            if _sidecars(dest):
+                raise ValueError("Destination is in use.")
+            os.link(ready, dest)
     except FileExistsError:
         raise ValueError("Destination already exists.") from None
     except sqlite3.Error:
@@ -212,11 +240,11 @@ def _transfer(home, path, *, restoring):
     return {"path": str(dest), **counts}
 
 
-def create(home, path) -> dict:
+def create(home, path, *, passphrase: str | None = None) -> dict:
     """Write a new personal backup file without touching the live workspace."""
-    return _transfer(home, path, restoring=False)
+    return _transfer(home, path, restoring=False, passphrase=passphrase)
 
 
-def restore(home, path) -> dict:
+def restore(home, path, *, passphrase: str | None = None) -> dict:
     """Install a trusted backup only where there is no personal database."""
-    return _transfer(home, path, restoring=True)
+    return _transfer(home, path, restoring=True, passphrase=passphrase)
