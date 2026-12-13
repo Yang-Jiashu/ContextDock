@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0
+
+- Keep personal preferences, decisions, experiences and findings across sessions. Review sources, add graph links, correct a record, set an expiry, archive or restore a revision. Personal backups retain the new metadata.
+- Find relevant local memories and completed conversations while drafting. A paired phone can opt in for that session. Attach reviewed records to one worker or both relay participants. Changed dependencies invalidate previews and retire affected answers from automatic reuse.
+- Publish and recall versioned project decisions through CLI, MCP, Python and Context v1. A separate DocThinker integration reads selected long-horizon memories or research exports into a personal space. DocThinker can query explicitly shared project memory through the Python adapter.
+- Upgrade from 1.x on the same computer after [backing up](docs/backup.md). Keep a pre-upgrade copy for rollback. Version 1 clients do not understand retirement rules. Old handoff copies, deliveries and backups can still contain previously shared text.
+
 ## 1.5.0
 
 - Ask one agent to draft and a second to review in the same chat. Preview both recipients and approve automatic forwarding. A ten-second grace period follows the first reply. Disconnecting the originating device cancels pending review permission.

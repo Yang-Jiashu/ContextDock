@@ -1,0 +1,59 @@
+# Let the next agent pick up a decision
+
+[简体中文](project-memory.zh-CN.md) · [Client protocol](context.md) · [Personal Agent](personal-agent.md)
+
+An engineer confirms the payment provider's retry limit. A test agent starting next week can recall that decision even after hundreds of other handoffs. Run these commands in the same test project with the same ContextDock home.
+
+```sh
+contextdock --agent backend memory publish "Payment retries stop after three attempts" --kind decision --request-id payments-01
+contextdock --agent qa brief
+contextdock --agent qa memory recall "Payment retries"
+```
+
+Look at `result.memories`. Each match carries the current text, revision, author, editor and timestamps. Local ranking adds a reason and a relevance score. Verify the decision against the source before acting. The brief includes up to three active memory references. Its journal entries record changes without copying the memory text.
+
+## Keep the handoff current
+
+Use the returned `id` and memory `revision` in place of the sample numbers. If another agent has changed the record, inspect the new revision first. Journal event numbers and memory revisions are separate.
+
+```sh
+contextdock --agent backend memory correct 1 "Payment retries stop after two attempts" --revision 1
+contextdock --agent qa memory get 1
+contextdock --agent qa memory history 1
+contextdock --agent backend memory archive 1 --revision 2
+contextdock --agent backend memory restore 1 --revision 3 --from-revision 2
+```
+
+- Publish 1–1,000 characters with kind `note`, `decision`, `preference`, `experience` or `finding`. Pass `-` to read text from stdin. Add `--source-note 7` to reference an existing project journal entry. Reuse a request ID only for an identical publication retry by the same agent.
+- Memory lasts until changed or removed by default. To set an expiry, add `--until 2030-07-01T00:00:00Z`. Restore keeps the current expiry, even for an older revision. For expired records, provide a future timestamp or `--until never`.
+- Recall searches active versions. List and get hide archived or expired text. History exposes past text to all project readers, including read-only clients. Use `--before` with `next_before` to continue list or history. Limit each page to 1–20 results.
+- With explicit approval, `memory forget ID --revision N` deletes all versions from project memory. Journal pointers, retry key hashes, independent notes, backups and previously shared copies can remain.
+
+## Connect a different client
+
+MCP and [Context v1](context.md) expose `memory_publish`, `memory_recall`, `memory_get`, `memory_history`, `memory_list`, `memory_correct`, `memory_archive`, `memory_restore` and `memory_forget`. Try these lines through `contextdock --agent reviewer context stdio --read-only`.
+
+```jsonl
+{"v":1,"op":"memory_recall","query":"Payment retries","limit":3}
+{"v":1,"op":"memory_get","memory_id":1}
+```
+
+**Share only reviewed project information.** All writable clients in that local project can change or delete shared memories. Agent names identify authors by convention. Use trusted clients, review writes and keep credentials and private conversations out. The project API has no access to private memories or private DocThinker imports. The Personal Agent can suggest shared project matches when explicitly opened on that project. The default private workspace remains separate. Git pushes and personal backups do not transfer the project database.
+
+## Use live project memory in DocThinker
+
+With ContextDock and a trusted DocThinker installation exposing `docthinker.memory_core` in the same Python environment, try this in the project above.
+
+```python
+import asyncio
+from contextdock.docthinker_backend import project_memory_core
+
+core = project_memory_core(".")
+bundle = asyncio.run(core.recall(session_id="qa", query="Payment retries"))
+for match in bundle.long_horizon_matches:
+    print(match["id"], match["version"], match["summary"])
+```
+
+The factory creates DocThinker's own `AgentMemoryCore` with only the project long-horizon layer enabled and writes disabled. To keep your own core, pass `ProjectMemoryBackend(".")` from the same module as the `long_horizon` argument of `AgentMemoryBackends`. Pass `home` to use a custom data directory. Include `project` in the retrieval scopes.
+
+Each recall looks up current project versions. All sessions using that instance share the same project. Results are limited to 20 with an unrated confidence of 0.5 and a separate relevance score. This backend never saves raw turns or edits memories. Review and publish changes explicitly through ContextDock. DocThinker is an optional dependency. Review retrieved text before forwarding it to any model.

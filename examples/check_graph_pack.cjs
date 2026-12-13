@@ -200,3 +200,23 @@ test("empty, duplicate, stale and over-limit selections are explicit", () => {
   const all = pack.build(data,["goal:1"],false);
   assert.deepEqual(pack.build(data,["goal:1"],false,all.text.length),all);
 });
+
+test("authored links keep direction in a draft and can be followed either way", () => {
+  const data = graph();
+  data.edges.push(edge("memory:5", "memory:6", "related"));
+  const ids = ["memory:6", "memory:5"];
+  assert.deepEqual(pack.path(data, ...ids), ids);
+  assert.ok(pack.suggest(data, "memory:6").some(x => x.id === "memory:5"));
+  assert.match(pack.build(data, ids, false).text, /\[Memory #5\] ↔ \[Memory #6\] · linked by user/);
+  data.edges.at(-1).kind = "supports";
+  assert.match(pack.build(data, ids, true).text, /\[记忆 #5\] → \[记忆 #6\] · 支持/);
+});
+
+test("outdated replies stay browsable but cannot enter packs or bridge suggestions", () => {
+  const data = graph();
+  data.nodes.find(n => n.id === "turn:8").stale = true;
+  assert.deepEqual(pack.path(data, "memory:6", "memory:5"), ["memory:6","turn:8","memory:5"]);
+  assert.deepEqual(pack.suggest(data, "turn:8"), []);
+  assert.deepEqual(pack.suggest(data, "memory:6").map(x => x.id), ["memory:6"]);
+  assert.equal(pack.build(data, ["turn:8"], false).text, "");
+});

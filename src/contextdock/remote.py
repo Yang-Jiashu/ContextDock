@@ -174,6 +174,8 @@ class RemoteServer(AddressHTTPServer):
                 "graph.js",
                 "continuity.js",
                 "memory-source.js",
+                "memory-library.js",
+                "memory-library.css",
                 "goals.css",
                 "actions.js",
                 "actions.css",

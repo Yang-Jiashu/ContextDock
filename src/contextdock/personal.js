@@ -28,7 +28,7 @@ const copy={
   send:["预览","Review"],yourDay:["今日安排","Your day"],all:["全部待办","All to-dos"],
   addTodo:["添加待办","Add to-do"],addMemory:["添加记忆","Add memory"],
   todoNote:["时间以当前设备为准。开启通知后，到点会提醒你。","Times are local to this device. Enable alerts for scheduled reminders."],
-  memoryNote:["这里的偏好由你保存。发送消息前，可选择本次要附上的记忆。","Save preferences here. You choose which memories to include with each message."],
+  memoryNote:["记忆保存在电脑上，配对设备可见。每次发送前，由你选择分享哪几条。","Saved on your computer and visible on paired devices. You choose what to include with each message."],
   due:["提醒时间（选填）","Remind me at (optional)"],cancel:["取消","Cancel"],confirm:["确认发送","Confirm and send"],
   save:["保存","Save"],language:["语言","Language"],notifications:["到期和任务完成提醒","Reminders and task alerts"],
   disconnect:["断开这台设备","Disconnect this device"],offline:["连接中断，正在重试。请检查电脑上的服务。","Offline. Retrying. Check the service on your computer."],
@@ -107,7 +107,7 @@ function restoreComposer(key){
 }
 const pages=["today","chat","goals","todos","memory"];
 function translate(){
-  Appearance.setup(tr);Relay.setup();setupCapture();setupGoals();DockGraph.setup();ConnectGuide.setup();
+  Appearance.setup(tr);MemoryLibrary.setup();Relay.setup();setupCapture();setupGoals();DockGraph.setup();ConnectGuide.setup();
   $("retry-load").textContent=tr("重试","Retry");
   $("nav").setAttribute("aria-label",tr("主要功能","Navigation"));
   document.documentElement.lang=zh()?"zh-CN":"en";
@@ -174,7 +174,7 @@ async function post(path,data){
 const mutate=(name,data)=>post("/api/personal/"+name,data);
 function lock(message=""){
   clearTimeout(expireTimer); fresh++; generation++;
-  closeCapture();Relay.clear();clearActions();resetGoals();DockGraph.close();Dock.clear();Activity.clear();ConnectGuide.clear();
+  closeCapture();MemoryLibrary.reset();Relay.clear();clearActions();resetGoals();DockGraph.close();Dock.clear();Activity.clear();ConnectGuide.clear();
   $("retry-load").hidden=true;
   state=null; tag=bearer=""; current=null; view="today";newChat=false;
   delete $("worker").dataset.list;
@@ -247,6 +247,7 @@ async function refresh(){
         const left=Date.parse(data.phone.expires_at)-(Date.parse(r.headers.get("Date"))||Date.now());
         expireTimer=setTimeout(()=>lock(tr("会话已过期。","Session expired.")),Math.max(0,left));
       }
+      MemoryLibrary.changed(state,data);
       state=data;tag=r.headers.get("ETag");
       $("gate").hidden=true;$("retry-load").hidden=true;$("app").hidden=false;
       render();
@@ -302,7 +303,7 @@ function brief(){
   review("brief",{},summary()+"\n\n"+items.map(i=>"• "+(i.due_at?when(i.due_at):t("unscheduled"))+"   "+i.title).join("\n"));
 }
 function lists(){
-  const list=$("todos-list"), home=$("today-list"), memory=$("memory-list");
+  const list=$("todos-list"), home=$("today-list");
   const goal=state.goals.find(g=>!g.completed&&g.total>0);
   const next=goal?.items.find(id=>state.todos.some(x=>id===x.id&&!x.done));
   home.replaceChildren(...scheduled().filter(x=>x.id!==next||x.due_at).slice(0,4).map(x=>todoRow(x,false)));
@@ -320,12 +321,7 @@ function lists(){
     if(items.length)list.append(el("h3","",t(group)+" · "+items.length),...items.map(x=>todoRow(x,true)));
   }
   if(!list.children.length)list.append(empty(t("empty"),"todos"));
-  memory.replaceChildren(...state.memories.map(m=>{
-    const box=el("div","memo row");
-    box.append(icon("memory"),memoryWithSource(m),DockGraph.shortcut("memory",m.id),deleteButton("forget",{memory_id:m.id},m.body));
-    return box;
-  }));
-  if(!memory.children.length)memory.append(empty(t("nomem"),"memory"));
+  MemoryLibrary.render();
 }
 function chats(){
   const recent=$("recent"),turns=$("turns"), select=$("thread-select");
@@ -367,7 +363,9 @@ function chats(){
         },"resume");
         a.append(retry);
       }
-      if(turn.answer&&!readOnly){
+      if(turn.answer&&!readOnly&&turn.stale){
+        a.append(el("p","memory-stale",tr("关联的记忆已变化或失效，此回复仅供回看。","This reply is for reference only. A memory it used changed or expired.")));
+      }else if(turn.answer&&!readOnly){
         const todo=button("text",t("addTodo"),()=>draft("todo",turn.answer.slice(0,240)),"plus");
         const save=button("text",t("remember"),()=>rememberReply(turn),"memory");
         const row=el("div","row");row.append(todo,save,shareButton(turn.answer),planFromReply(turn));a.append(row);
@@ -417,6 +415,7 @@ function setupComposer(){
   }));
   if(!choices.children.length)choices.append(button("text",t("addMemory"),()=>draft("memory",""),"plus"));
   memoryCount();
+  MemoryLibrary.consider();
 }
 function render(){
   if(!state)return;
@@ -535,6 +534,7 @@ function review(op,args,body,info="",title=""){
     op==="add"?t("addTodo"):tr("发送给 ","Send to ")+args.agent+" · "+info;
   $("review-error").textContent="";
   $("editor").hidden=!edit;
+  MemoryLibrary.prepare(op);
   $("schedule").hidden=op!=="add";
   $("preview").hidden=edit;
   $("preview-title").textContent=title;
@@ -552,7 +552,7 @@ function review(op,args,body,info="",title=""){
   if(op==="local")$("review-title").textContent=tr("当前未连接模型","No model connected");
   $("review-info").textContent=op==="local"?t("setup"):op==="send"?
     tr("本次会调用模型，可能收费。上方内容和答复将保存在"+(state.isolated?"个人空间":"项目共享记录")+"，其他配对设备可见。","Model fees may apply. The content above and the answer will be saved in "+(state.isolated?"your personal space":"the shared project journal")+" and visible to paired devices."):
-    op==="remember"?t("memoryNote"):op==="forget"?tr("删除后，历史对话和项目记录中已分享的副本仍会保留。","Previously shared copies remain in conversations and project history."):
+    op==="remember"?t("memoryNote"):op==="forget"?tr("将永久删除此记忆及其所有版本。历史对话和项目记录中已分享的副本仍会保留。","Permanently deletes this memory and all its versions. Shared copies remain in conversations and project history."):
     op==="remove"?tr("删除后不再提醒。","This also cancels the reminder."):"";
   if(op==="send"&&state.workers.some(w=>w.name===args.agent&&w.engine==="stdio")){
     $("review-info").textContent+=tr(" 此执行器是电脑上注册的外部程序，拥有本机用户权限，可按其配置访问文件和联网。"," This external adapter runs with your desktop user’s permissions, including file and network access.");
@@ -630,7 +630,7 @@ async function confirmAction(){
     if(op==="remember"||op==="add"){
       const value=$("draft-text").value.trim();
       if(!value)throw Error(tr("请填写内容。","Enter some text."));
-      if(op==="remember"){data.body=value;delete data.due_at;}
+      if(op==="remember"){data.body=value;delete data.due_at;Object.assign(data,MemoryLibrary.fields("memory"));}
       else{
         const due=$("draft-due").value;
         if(!$("draft-due").validity.valid)throw Error(tr("请核对时间。","Check the time."));
@@ -646,6 +646,7 @@ async function confirmAction(){
     const result=await mutate(delayed?"schedule":op,data);
     if(!state)return;
     $("review").close();pending=null;
+    MemoryLibrary.saved(op);
     if(fromInput||op==="send")$("composer").value="";
     if(op==="send"){
       detachStep();selected.clear();$("choices").hidden=true;

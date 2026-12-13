@@ -433,7 +433,10 @@ def check(browser, server, app, lang, data, shots):
             return
         if request.url.endswith("/api/personal/graph_sources"):
             batches.append(request.post_data_json["ids"])
-        elif not request.url.endswith(("/api/personal/graph", "/api/disconnect")):
+        # On loopback, editing a draft may trigger a local read-only memory lookup.
+        elif not request.url.endswith(
+            ("/api/personal/graph", "/api/personal/memory_suggest", "/api/disconnect")
+        ):
             writes.append(request.url)
 
     pages = []
@@ -489,6 +492,58 @@ def check_language(browser, lang, shots):
                 check(browser, server, app, lang, data, shots)
 
 
+def check_memory_links(browser, lang):
+    """Edit a typed link in a fresh journal and check the direction in a preview."""
+    mobile = lang == "zh"
+    with TemporaryDirectory() as work:
+        app = assistant.workspace(None, Path(work))
+        samples = ["Bicycle", "Skating 「安全」 " + "甲" * 440, *(f"item {i}" for i in range(7))]
+        for i, body in enumerate(samples):
+            personal.remember(app, body=body, request_id=str(i))
+        with (
+            make_remote_server(app, local=True, personal=True, edit=True, lang=lang) as server,
+            running(server),
+            browser.new_page(
+                viewport={"width": 375 if mobile else 1280, "height": 812},
+                has_touch=mobile,
+                is_mobile=mobile,
+                locale="zh-CN" if mobile else "en-US",
+            ) as page,
+        ):
+            page.set_default_timeout(6000)
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(server.origin + "/#pair=" + server.codes[0])
+            find = page.locator
+            find("#graph-open").click()
+            expect(find("#map-detail")).to_be_visible()
+            search(page, "Bicycle")
+            expect(find("#map-detail")).to_contain_text("Bicycle")
+            edit = find(".map-memory-edit")
+            edit.locator("summary").click()
+            edit.locator("select").first.select_option("supports")
+            edit.locator("input").fill("skating")
+            edit.locator("select").last.select_option("2")
+            expect(edit.locator("p")).to_contain_text("「安全」")
+            check_width(page)
+            assert find("#map-inspector").evaluate("e => e.scrollWidth <= e.clientWidth+1")
+            edit.locator("button").click()
+            expect(node(page, "memory:2")).to_be_visible()
+            expect(find("#map-links .map-linked")).to_contain_text("→")
+            find("#map-links .map-link").click()
+            expect(find("#map-detail")).to_contain_text("Skating")
+            expect(find("#map-links .map-linked")).to_contain_text("←")
+            find("#map-suggest").click()
+            find("#map-review").click()
+            expect(find("#map-preview")).to_be_visible()
+            assert "→" in find("#map-preview").input_value()
+            find("#map-back").click()
+            find("#map-links .map-linked .round").click()
+            expect(find("#map-links .map-linked")).to_have_count(0)
+            expect(find("#map-error")).to_be_empty()
+            assert not errors, errors
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--browser", choices=("chromium", "webkit"), default="chromium")
@@ -500,6 +555,7 @@ def main():
     with sync_playwright() as pw, getattr(pw, args.browser).launch(**opts) as browser:
         for lang in ("zh", "en"):
             check_language(browser, lang, args.shots)
+            check_memory_links(browser, lang)
         print("Passed context map checks on", args.browser, browser.version)
 
 

@@ -8,7 +8,8 @@ const DockGraph=(()=>{
   };
   const names={
     step:["目标步骤","Goal step"],run:["执行记录","Step run"],turn:["对话轮次","Chat turn"],
-    source:["记忆来源","Memory source"],used:["附在请求中","In request"]
+    source:["记忆来源","Memory source"],used:["附在请求中","In request"],
+    related:["相关","Related"],supports:["支持","Supports"]
   };
   const captions={
     open:["等待接单","Queued"],expired:["已过期","Expired"],claimed:["进行中","Running"],
@@ -236,12 +237,14 @@ const DockGraph=(()=>{
       const a=s.path[i-1],b=s.path[i];
       const e=s.data.edges.find(e=>(e.source===a&&e.target===b)||(e.source===b&&e.target===a));
       const step=el("div","");
-      step.append(el("span","",describe(s.nodes.get(a))+(a===e.source?" → ":" ← ")+describe(s.nodes.get(b))),
+      step.append(el("span","",describe(s.nodes.get(a))+(e.kind==="related"?" ↔ ":a===e.source?" → ":" ← ")+describe(s.nodes.get(b))),
         el("small","",tr(...names[e.kind])));
       pane.append(step);
     }
     const ids=new Set([...s.picks.keys(),...s.path]);
-    if(ids.size>6){
+    if(s.path.some(id=>s.nodes.get(id).stale)){
+      pane.append(el("p","",tr("路径中有仅供回看的记录，请单独选入其他记录。","This path includes historical replies. Pick other records individually.")));
+    }else if(ids.size>6){
       pane.append(el("p","",tr("一次最多选 6 条，可逐条加入。","Select up to six records individually.")));
     }else if(ids.size===s.picks.size){
       pane.firstElementChild.append(el("span","",tr("已全部选入","All selected")));
@@ -250,6 +253,66 @@ const DockGraph=(()=>{
       for(const id of ids)if(!s.picks.has(id))s.picks.set(id,s.nodes.get(id));
       selection();draw();
     },"plus"));
+  }
+  function linkData(a,b,kind){
+    return {source:Number(a.id.slice(7)),target:Number(b.id.slice(7)),kind,
+      source_revision:a.memory_revision,target_revision:b.memory_revision};
+  }
+  async function changeLink(s,remove,data){
+    if(session!==s||s.pending||readOnly)return;
+    loading(s,true);message("");
+    try{
+      await mutate(remove?"memory_unlink":"memory_link",data);
+    }catch(e){
+      if(session===s)message(/changed|unavailable|existing link/i.test(e.message)?
+        tr("记忆或关联已变更，请重新加载图谱。","A memory or link changed. Reload the graph."):errorText(e));
+      return;
+    }finally{if(session===s)loading(s,false);}
+    if(session===s)await load(s.query,s.id,true);
+  }
+  function linkEditor(s,n,connected){
+    const box=el("details","map-memory-edit");
+    box.append(el("summary","",tr("关联另一条记忆","Link another memory")));
+    box.ontoggle=()=>{
+      if(!box.open||session!==s||!box.isConnected)return;
+      box.ontoggle=null;
+      populateLinks(box,s,n,connected);
+    };
+    return box;
+  }
+  function populateLinks(box,s,n,connected){
+    const options=state.memories.filter(m=>!connected.has("memory:"+m.id));
+    if(!options.length){
+      box.append(el("p","fine",tr("没有其他可关联的有效记忆。","No more active memories to link.")));
+      return;
+    }
+    const kind=el("select"),target=el("select"),filter=el("input"),preview=el("p","fine");
+    label(kind,tr("关系","Relation"));label(target,tr("目标记忆","Target memory"));
+    kind.append(new Option(tr("↔ 与这条记忆相关","↔ Related to"),"related"),
+      new Option(tr("→ 当前记忆支持","→ This memory supports"),"supports"));
+    const save=button("solid",tr("保存关联","Save link"),()=>{
+      const m=options.find(item=>String(item.id)===target.value);
+      if(m)changeLink(s,false,linkData(n,{id:"memory:"+m.id,memory_revision:m.revision||1},kind.value));
+    },"plus");
+    target.onchange=()=>{
+      const m=options.find(item=>String(item.id)===target.value);
+      save.disabled=!m;preview.textContent=m?.body||"";
+    };
+    filter.type="search";
+    filter.placeholder=tr("按内容或编号筛选","Filter by text or ID");label(filter,filter.placeholder);
+    filter.oninput=()=>{
+      const q=filter.value.trim().toLowerCase();
+      const found=options.filter(m=>("#"+m.id+" "+m.body).toLowerCase().includes(q));
+      target.replaceChildren(new Option(found.length?tr("选择记忆","Choose a memory"):tr("没有匹配","No matches"),""));
+      const fragment=document.createDocumentFragment();
+      for(const m of found)fragment.append(new Option("#"+m.id+" · "+m.body.slice(0,80),m.id));
+      target.append(fragment);
+      target.onchange();
+    };
+    filter.oninput();
+    box.append(kind);
+    if(options.length>6)box.append(filter);
+    box.append(target,preview,save);
   }
   function render(){
     const s=session,n=s.nodes.get(s.id);
@@ -261,18 +324,31 @@ const DockGraph=(()=>{
     const pane=$("map-detail"),info=el("div","line");
     info.append(el("strong","map-"+n.kind,describe(n)));
     const status=n.kind==="todo"?n.done?tr(...captions.done):tr("未完成","Open"):n.status?tr(...captions[n.status]):"";
-    info.append(el("small","",[n.agent,status].filter(Boolean).join(" · ")));
+    const revision=n.memory_revision?tr("版本 ","Revision ")+n.memory_revision:"";
+    const category=n.memory_kind?MemoryLibrary.kindName({kind:n.memory_kind}):"";
+    info.append(el("small","",[n.agent,status,category,revision].filter(Boolean).join(" · ")));
     pane.replaceChildren(info,el("p","map-text",n.text));
     if(n.due_at)pane.append(el("small","",when(n.due_at)));
+    if(n.stale)pane.append(el("p","map-stale",tr("引用的记忆已变更或失效，此记录仅供回看。","This turn relied on outdated memory. For review only.")));
     if(n.answer)pane.append(el("p","map-answer",n.answer));
     $("map-path").replaceChildren(icon(s.start?"close":"route"),el("span","",s.start?tr("退出路径","End path"):tr("找路径","Find path")));
-    const rows=[];
+    const rows=[],connected=new Set([n.id]);
     for(const e of s.data.edges){
       if(e.source!==s.id&&e.target!==s.id)continue;
       const out=e.source===s.id;
       const other=s.nodes.get(out?e.target:e.source);
-      rows.push(link(other,(out?"→ ":"← ")+tr(...names[e.kind])+" · "+describe(other)));
+      const arrow=e.kind==="related"?"↔ ":out?"→ ":"← ";
+      const jump=link(other,arrow+tr(...names[e.kind])+" · "+describe(other));
+      if(readOnly||!["related","supports"].includes(e.kind)){rows.push(jump);continue;}
+      connected.add(other.id);
+      const row=el("div","map-linked");
+      const remove=button("round","",()=>{
+        changeLink(s,true,linkData(s.nodes.get(e.source),s.nodes.get(e.target),e.kind));
+      },"close");
+      label(remove,tr("解除关联 · ","Unlink · ")+describe(other));
+      row.append(jump,remove);rows.push(row);
     }
+    if(!readOnly&&n.kind==="memory")pane.append(linkEditor(s,n,connected));
     $("map-links").replaceChildren(el("h3","",tr("直接关联","Direct links")+" · "+rows.length),...rows);
     if(!rows.length)$("map-links").append(el("p","fine",tr("当前图谱没有显示与它直接关联的记录。","No direct links in this view.")));
   }
@@ -288,9 +364,10 @@ const DockGraph=(()=>{
     $("map-pick").replaceChildren(icon(chosen?"send":"plus"),el("span","",chosen?tr("已选入","Selected"):tr("选入上下文","Select record")));
     $("map-pick").setAttribute("aria-pressed",String(chosen));
     label($("map-pick"),chosen?tr("已选入，点击移除","Selected, press to remove"):tr("选入上下文，预览后可加入草稿","Select record to review for the draft"));
-    $("map-pick").disabled=!chosen&&count>=6;
+    const stale=s.nodes.get(s.id)?.stale;
+    $("map-pick").disabled=!chosen&&(count>=6||!!stale);
     $("map-selected").replaceChildren(el("span","",tr("已选上下文","Selected context")),el("small","",count+" / 6"));
-    $("map-suggest").disabled=!s.id||count>=6;
+    $("map-suggest").disabled=!s.id||count>=6||!!stale;
     const chips=[...s.picks.values()].map((n,index)=>{
       const b=button("map-chip map-"+n.kind,describe(n),()=>toggle(n));
       b.prepend(el("small","",index+1));b.append(icon("close"));

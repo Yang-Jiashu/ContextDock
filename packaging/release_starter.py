@@ -169,7 +169,8 @@ INSTALL = """
 
 
 def image(path: Path) -> str:
-    return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
+    mime = "webp" if path.suffix == ".webp" else "png"
+    return f"data:image/{mime};base64," + base64.b64encode(path.read_bytes()).decode("ascii")
 
 
 def article(guide: bool) -> str:
@@ -200,6 +201,10 @@ def article(guide: bool) -> str:
         )
     else:
         raw = re.sub(r"^\[开始使用\].*$", "", raw, flags=re.MULTILINE)
+        # Include the full memory walkthrough and a real screenshot offline.
+        memory = (DOCS / "memory.zh-CN.md").read_text(encoding="utf-8")
+        raw += '\n\n## 长期记忆与项目协作\n\n<img alt="记忆库示例" src="brand/memory-v2.zh-CN.webp">\n\n'
+        raw += memory[memory.index("## 试一次跨会话召回") :]
     # Standalone copies cannot rely on the Markdown source tree. Leave the text
     # of local links readable, and keep explicit HTTPS references for later use.
     raw = re.sub(r"\[([^\]]+)\]\((?!https://)[^)]+\)", r"\1", raw)
@@ -208,11 +213,11 @@ def article(guide: bool) -> str:
     body = markdown.markdown(raw, extensions=["tables", "fenced_code"])
     body = body.replace("<p>\n  <img", '<p class="shots">\n  <img')
     body = re.sub(
-        r'src="([\w-]+\.png)"',
+        r'src="([\w-]+\.png|brand/memory-v2\.zh-CN\.webp)"',
         lambda match: f'src="{image(DOCS / match[1])}"',
         body,
     )
-    if re.search(r'\b(?:src="(?!data:image/png;base64,)|href="(?!https://))', body):
+    if re.search(r'\b(?:src="(?!data:image/(?:png|webp);base64,)|href="(?!https://))', body):
         raise ValueError(f"Unresolved link or image in {source}")
     return body
 

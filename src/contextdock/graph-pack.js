@@ -10,7 +10,8 @@ const GraphPack = (() => {
   const links = {
     step: ["目标步骤", "goal step"], run: ["步骤执行", "step run"],
     turn: ["对话轮次", "chat turn"], source: ["记忆出处", "memory source"],
-    used: ["随请求附上", "included in request"]
+    used: ["随请求附上", "included in request"],
+    related: ["手动关联", "linked by user"], supports: ["支持（手动标记）", "supports (user marked)"]
   };
 
   function index(data) {
@@ -32,7 +33,7 @@ const GraphPack = (() => {
 
   function walk(graph, root, related) {
     const previous = new Map();
-    if (!graph.nodes.has(root)) return previous;
+    if (!graph.nodes.has(root) || (related && graph.nodes.get(root).stale)) return previous;
     previous.set(root, {depth: 0});
     const queue = [root];
     for (let i = 0; i < queue.length; i++) {
@@ -44,6 +45,7 @@ const GraphPack = (() => {
       for (const {edge, to} of graph.neighbors.get(from)) {
         if (previous.has(to)) continue;
         if (related) {
+          if (graph.nodes.get(to).stale) continue;
           // A common chat or a reused preference can join many unrelated topics.
           // Only a user focusing on such a hub may fan out through it.
           if (edge.kind === "turn" && (from !== root || graph.nodes.get(from).kind !== "thread")) continue;
@@ -95,6 +97,7 @@ const GraphPack = (() => {
         turn: answered(n) ? 92 : 24, memory: entry.edge.kind === "source" ? 96 : 56
       };
       let score = scores[n.kind] - entry.depth * 12;
+      if (entry.edge.kind === "related" || entry.edge.kind === "supports") score += 40;
       if (entry.edge.kind === "step" && next.get(entry.edge.source) === id) score += 24;
       if (n.kind === "turn" && entry.edge.kind === "source") score += 30;
       if (n.kind === "turn" && entry.edge.kind === "used") score -= 24;
@@ -127,7 +130,7 @@ const GraphPack = (() => {
     if (!ids.length) return {text: "", truncated: false, overflow: false};
     const budget = Number.isFinite(limit) ? Math.min(2000, Math.floor(limit)) : 0;
     const {nodes, edges} = index(data), chosen = new Set(ids);
-    if (budget <= 0 || ids.some(id => !nodes.has(id))) return failure();
+    if (budget <= 0 || ids.some(id => !nodes.has(id) || nodes.get(id).stale)) return failure();
 
     const t = (cn, en) => zh ? cn : en;
     const label = id => "[" + t(...types[nodes.get(id).kind]) + " #" + number(id) + "]";
@@ -169,7 +172,7 @@ const GraphPack = (() => {
     const relations = new Set();
     for (const {source, target, kind} of edges) {
       if (chosen.has(source) && chosen.has(target)) {
-        relations.add(label(source) + " → " + label(target) + " · " + t(...links[kind]));
+        relations.add(label(source) + (kind === "related" ? " ↔ " : " → ") + label(target) + " · " + t(...links[kind]));
       }
     }
     if (relations.size) parts.push("\n\n" + t("已记录的关系", "Recorded links") + "\n" + [...relations].join("\n"));

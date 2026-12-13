@@ -24,7 +24,7 @@ _SOURCES = {
     """,
     "personal_memories": """
         SELECT 'memory', id, body, created_at, NULL, NULL, NULL
-        FROM personal_memories WHERE instr(lower(body), lower(:query))
+        FROM personal_memories WHERE active_memory(id) AND instr(lower(body), lower(:query))
     """,
 }
 
@@ -38,6 +38,11 @@ def search(store: Store, *, query: str) -> dict:
         sources = [sql for table, sql in _SOURCES.items() if _exists(db, table)]
         if not sources:
             return {"matches": []}
+        from .memory_lifecycle import active, stale_turns
+
+        eligible = {entry["id"] for entry in active(db)}
+        stale = stale_turns(db)
+        db.create_function("active_memory", 1, eligible.__contains__)
         # Only the constant statements above enter the SQL. A bound instr()
         # needle treats wildcard characters and SQL punctuation literally.
         sql = (
@@ -51,5 +56,7 @@ def search(store: Store, *, query: str) -> dict:
             item = {"kind": kind, "id": ident, "text": text}
             if kind == "conversation":
                 item.update(thread_id=thread, agent=agent, answer=answer)
+                if ident in stale:
+                    item["stale"] = True
             matches.append(item)
         return {"matches": matches}

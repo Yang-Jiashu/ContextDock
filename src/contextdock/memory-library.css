@@ -1,0 +1,85 @@
+/* One compact invitation stays in the composer. Opening it reveals the
+   matching records and their provenance without obscuring the draft. */
+#memory-suggestions { min-width:0; margin:4px 0 10px }
+body[data-view=today] #memory-suggestions { margin:10px 0 0 }
+.turn.reply .memory-stale { margin-top:12px; font-size:14px; color:var(--attention) }
+.memory-matches {
+  width:100%; min-width:0; padding:7px 10px; min-height:44px;
+  color:var(--action); background:var(--warm); font-size:13px;
+}
+.memory-matches strong { font-weight:620; white-space:nowrap }
+.memory-matches .grow {
+  color:var(--body); font-weight:450; text-align:left; margin-left:3px;
+  text-overflow:ellipsis; overflow:hidden; white-space:nowrap;
+}
+.memory-matches svg { width:17px; height:17px }
+.memory-match,.memory-episode,.memory-revision {
+  padding:15px 0; border-top:1px solid var(--line); font-size:15px;
+}
+.memory-match>small,.memory-episode strong { display:block }
+.memory-match .light { min-height:40px; padding:7px 16px; border-radius:12px }
+.memory-match .light[aria-pressed=true] { background:var(--warm); color:var(--ink) }
+.memory-episode summary { cursor:pointer }
+.memory-episode .memory-body { border-radius:4px 14px 14px; padding:12px; background:var(--tint) }
+.memory-body { margin:8px 0 12px; white-space:pre-wrap; line-height:1.55 }
+.memory-revision:first-child { border-top:0 }
+.memory-revision .memory-meta { margin-top:6px }
+.memory-fields { display:grid; grid-template-columns:1fr minmax(0,2fr); gap:12px; margin:16px 0 0 }
+.memory-fields label { min-width:0; font-size:14px; font-weight:550 }
+.memory-fields input,.memory-fields select { width:100%; margin-top:7px; height:48px; font-weight:450 }
+#memory-options {
+  display:flex; gap:18px; align-items:center; justify-content:space-between;
+  padding:14px 18px; background:var(--tint); border-radius:16px; cursor:pointer;
+}
+#memory-option-name { font-size:15px; font-weight:600 }
+#memory-option-note { display:block; margin-top:3px }
+@media (forced-colors:none) {
+  #memory-automatic {
+    width:42px; height:25px; padding:0; border-radius:25px; border:none;
+    background:var(--box); cursor:pointer;
+  }
+  #memory-automatic:checked { background:var(--action) }
+  #memory-automatic::before {
+    content:""; position:absolute; inset:3px auto auto 3px; width:19px; height:19px;
+    transform:none; border:none; border-radius:50%; background:var(--surface);
+  }
+  #memory-automatic:checked::before { transform:translateX(17px) }
+}
+#memory-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin:22px 0 15px }
+#memory-tabs { display:flex; gap:2px; padding:3px; border-radius:13px; background:var(--tint) }
+#memory-tabs button { padding:0 16px; color:var(--muted); min-height:38px; flex:auto }
+#memory-tabs button[aria-pressed=true] {
+  background:var(--surface); color:var(--ink); font-weight:620; box-shadow:0 1px 5px #0d16221f;
+}
+#memory-toolbar #memory-search { flex:auto; width:195px; max-width:320px; margin-left:auto; padding-block:9px }
+#memory-list { grid-template-columns:minmax(0,1fr) }
+#memory-list .memo { display:block; padding:12px 19px 6px }
+.memory-meta,.memory-tools,.memory-actions { display:flex; align-items:center; flex-wrap:wrap; gap:7px 12px }
+.memory-tools { margin-left:auto; gap:0 }
+#memory-list .memory-tools .round { margin:0 }
+.memory-kind,.memory-status {
+  font-size:12px; font-weight:600; padding:3px 9px; border-radius:7px;
+  color:var(--action); background:var(--warm);
+}
+.memory-status { background:var(--tint); color:var(--body) }
+#memory-list .grow { margin:7px 0 8px; line-height:1.6 }
+#memory-list .memory-source { display:flex; min-height:36px }
+#memory-list .memory-actions { border-top:1px solid var(--line); gap:0 20px; margin-top:13px }
+.memory-actions .text { font-size:13px }
+.memory-archive { margin-left:auto }
+@media (max-width:520px) {
+  #memory-tabs,#memory-toolbar #memory-search { width:100%; max-width:none }
+  #memory-list .memo { padding-inline:14px }
+  #memory-list .memory-actions { gap:0 14px }
+  .memory-fields { grid-template-columns:minmax(0,1fr) }
+}
+@media (max-width:385px) {
+  #memory-list .memory-actions { justify-content:space-between; gap:0 7px }
+  .memory-actions svg { display:none }
+  .memory-archive { margin:0 }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #memory-automatic::before { transition:transform .16s }
+  .memory-matches { animation:match-in .18s ease-out }
+  @keyframes match-in { from { opacity:0; transform:translateY(-3px) } }
+}

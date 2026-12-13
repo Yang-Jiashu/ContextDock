@@ -1,6 +1,8 @@
-# How the ContextDock 1.5.0 personal assistant works
+# How the ContextDock 2.0.0 personal assistant works
 
 [中文说明](personal-agent.zh-CN.md) · [Desktop setup](desktop.md) · [Agent relay](relay.md) · [Encrypted space](vault.md)
+
+**New in 2.0** · [Keep and correct long-term memories](memory.md) · [Review DocThinker imports](docthinker.md) · [Share project decisions with agents](project-memory.md)
 
 ## Plan a Saturday museum trip
 
@@ -18,9 +20,13 @@ These Chinese-language examples use sample data and simulated workers. No ticket
 
 ## Decide when to share the first answer
 
-For an automatic second opinion, open [Relay](relay.md) in Today. Ask one agent to suggest a route and another to check the connections and the trip home. Review the recipients, question and review instruction. Once approved, the first agent receives your question. The service waits ten seconds after detecting its reply before forwarding both to the reviewer. You can cancel review before dispatch. The two answers appear in a new conversation. No saved memories or local tool permissions are attached.
+For an automatic second opinion, open [Relay](relay.md) in Today. Ask one agent to suggest a route and another to check the connections and the trip home. Review the recipients, question and review instruction. Once approved, the first agent receives your question. The service waits ten seconds after detecting its reply before forwarding both to the reviewer. You can cancel review before dispatch. The two answers appear in a new conversation. A relay shares only memories selected in its own preview with both recipients. It grants no local tool permissions.
 
 To inspect the answer first or link it to a goal step, choose **Ask agent** on that step. Read the result, then select **Get a second review**. Remove private details such as your home address before choosing the recipient and confirming the next message.
+
+## Use DocThinker memories in Dori
+
+Review and import selected records from [DocThinker long-horizon storage or a research export](docthinker.md). The imported records remain available for local recall when DocThinker is closed. To read shared decisions in DocThinker, use the [project memory adapter](project-memory.md).
 
 ## What we borrowed from DocThinker
 

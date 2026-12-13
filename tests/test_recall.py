@@ -1,8 +1,18 @@
 """Only personal records from the selected SQLite journal can match."""
 
+import json
+
 import pytest
 
-from contextdock import assistant, conversations, goals, personal, recall, reminders
+from contextdock import (
+    assistant,
+    conversations,
+    goals,
+    memory_lifecycle,
+    personal,
+    recall,
+    reminders,
+)
 from contextdock.store import Store
 from contextdock.worker import _lease
 
@@ -83,13 +93,14 @@ def test_deleted_todos_forgotten_memories_and_archived_goals_drop_out(phone):
     }
 
 
-def _turn(phone, worker, rid, text, *, thread=None, answer=None):
+def _turn(phone, worker, rid, text, *, thread=None, answer=None, memory_ids=(), step=None):
     fields = {
         "text": text,
         "thread_id": thread,
         "agent": worker.agent,
         "lang": "en",
-        "memory_ids": [],
+        "memory_ids": list(memory_ids),
+        "step": step,
     }
     shown = conversations.preview(phone, **fields)
     result = conversations.send(
@@ -170,3 +181,37 @@ def test_personal_route_accepts_only_the_search_text(phone):
         with pytest.raises(ValueError):
             assistant.mutate(phone, path, {**data, **extra}, "device")
     assert phone.path.read_bytes() == before
+
+
+def test_withdrawn_reply_history_is_flagged_for_editors_but_invisible_to_observers(
+    phone, monkeypatch
+):
+    writer = Store(phone.root, "writer", home=phone.path.parent, isolated=True)
+    memory = personal.remember(phone, body="Sensitive context", request_id="save")
+    goal = goals.create(
+        phone, title="Plan", steps=[{"title": "Draft", "due_at": None}], request_id="plan"
+    )
+    step = {"goal_id": goal["id"], "item_id": goal["items"][0]}
+    with _lease(writer, "codex"):
+        first = _turn(
+            phone, writer, "a", "initial", memory_ids=[memory["id"]], answer="First reply"
+        )
+        _turn(
+            phone, writer, "b", "next", thread=first["thread_id"], step=step, answer="Derived reply"
+        )
+        _turn(phone, writer, "c", "separate", answer="Independent reply")
+    before = assistant.snapshot(phone, {}, tasks_only=True)
+    assert b'"stale"' not in before[0]
+    assert not any(hit.get("stale") for hit in recall.search(phone, query="reply")["matches"])
+    personal.forget(phone, memory_id=memory["id"])
+    hits = recall.search(phone, query="reply")["matches"]
+    assert {hit["answer"] for hit in hits if hit.get("stale")} == {"First reply", "Derived reply"}
+    (run,) = conversations.step_runs(phone, **step)["runs"]
+    assert run["stale"] and run["answer"] == "Derived reply"
+    editor = json.loads(assistant.snapshot(phone, {})[0])
+    turns = [t for thread in editor["threads"] for t in thread["turns"]]
+    assert {t["answer"] for t in turns if t.get("stale")} == {"First reply", "Derived reply"}
+    monkeypatch.setattr(
+        memory_lifecycle, "stale_turns", lambda db: pytest.fail("observer read dependencies")
+    )
+    assert assistant.snapshot(phone, {}, tasks_only=True) == before

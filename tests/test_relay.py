@@ -3,7 +3,7 @@
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -318,3 +318,134 @@ def test_review_authorization_bounded_by_deadline_and_limit(rig, monkeypatch):
     with r.store._transaction() as db:
         expires = db.execute("SELECT expires FROM dispatches WHERE task_id=2").fetchone()[0]
         assert 0 < expires - time.time() <= 20
+
+
+@pytest.mark.parametrize("lang", ["zh", "en"])
+def test_share_only_approved_memories_with_both_agents(rig, lang):
+    r = rig
+    for i, body in enumerate(("Do not share", "Use metric units", "Two pages")):
+        personal.remember(r.store, body=body, request_id=f"save-{i}")
+    request = {**GOAL, "lang": lang, "memory_ids": [3, 2]}
+    preview = r.call("relay_preview", request)
+    assert r.store.revision() == 0
+    for key in ("body", "review_text"):
+        assert preview[key].index("Two pages") < preview[key].index("Use metric units")
+        assert "Do not share" not in preview[key]
+    approved = {**request, "digest": preview["digest"], "request_id": "confirm"}
+    for selection in ([2], [2, 1], [2, 3], []):
+        with pytest.raises(ValueError):
+            r.call("relay", {**approved, "memory_ids": selection})
+    r.call("relay", approved)
+    # Mutating a list held by a direct caller cannot alter the pending relay.
+    approved["memory_ids"][0] = 1
+    assert finish(r.first, r.token, "Answer") == preview["body"]
+    r.plans.tick()
+    personal.forget(r.store, memory_id=1)
+    r.clock.elapsed = 10
+    r.plans.tick()
+    body = finish(r.second, r.peer, "Reviewed")
+    assert body.startswith(preview["review_text"])
+    assert GOAL["text"] in body and "Answer" in body and "Do not share" not in body
+    with r.store._transaction() as db:
+        links = db.execute("SELECT task_id,memory_id FROM personal_memory_uses ORDER BY 1,2")
+        assert [tuple(row) for row in links] == [(1, 2), (1, 3), (2, 2), (2, 3)]
+    r.plans.tick()
+    (done,) = r.plans.list_relays("my-phone")
+    assert done["status"] == "done" and "Two pages" not in str(done)
+    # Withdrawing an input after delivery leaves the audit trail intact but
+    # excludes both replies from a later, unselected conversation turn.
+    personal.forget(r.store, memory_id=2)
+    request = {
+        "agent": "draft",
+        "text": "Next question",
+        "memory_ids": [],
+        "lang": lang,
+        "thread_id": done["thread_id"],
+    }
+    preview = r.call("preview", request)
+    assert "Answer" not in preview["body"] and "Reviewed" not in preview["body"]
+    r.call("send", {**request, "digest": preview["digest"], "request_id": "next"})
+    assert finish(r.first, r.token, "Answer two") == preview["body"]
+    assert len(chat.history(r.store)[0]["turns"]) == 3
+
+
+@pytest.mark.parametrize("bad", [None, "1", [True], [1, 1], [0], [1, "2"]])
+def test_bad_relay_memory_selection_fails_closed(rig, bad):
+    personal.remember(rig.store, body="Private", request_id="save")
+    with pytest.raises(ValueError):
+        rig.call("relay_preview", {**GOAL, "memory_ids": bad})
+    assert not rig.first.claim_dispatch(token=rig.token)
+
+
+def test_relay_reserves_complete_question_and_longest_possible_reply(rig):
+    r = rig
+    for i in ("a", "b"):
+        personal.remember(r.store, body=i * 500, request_id=i)
+    # A perfectly legal draft would crowd out the entire pair on review.
+    with pytest.raises(ValueError):
+        r.approve(text="X" * 2000, memory_ids=[1, 2])
+    approved = r.approve(text="X" * 2000, memory_ids=[1])
+    r.call("relay", approved)
+    finish(r.first, r.token, "Y" * 1000)
+    r.plans.tick()
+    r.clock.elapsed = 10
+    r.plans.tick()
+    review = finish(r.second, r.peer, "Revision")
+    assert "X" * 2000 in review and "Y" * 1000 in review and "a" * 500 in review
+
+
+@pytest.mark.parametrize(
+    "change", ["before_start", "during_grace", "before_send", "reverted", "archived", "expired"]
+)
+def test_selected_memory_change_invalidates_pending_relay(rig, change, monkeypatch):
+    from contextdock import memory_lifecycle
+
+    r = rig
+    until = datetime.now(UTC) + timedelta(days=1)
+    personal.remember(
+        r.store,
+        body="No dairy",
+        request_id="save",
+        valid_until=until.isoformat() if change == "expired" else None,
+    )
+    approved = r.approve(memory_ids=[1])
+    if change == "before_start":
+        personal.forget(r.store, memory_id=1)
+        with pytest.raises(ValueError):
+            r.call("relay", approved)
+        assert not chat.history(r.store)
+        return
+    r.call("relay", approved)
+    finish(r.first, r.token, "First response")
+    r.plans.tick()
+    if change == "during_grace":
+        personal.forget(r.store, memory_id=1)
+    elif change == "archived":
+        memory_lifecycle.archive(r.store, memory_id=1, expected_revision=1, archived=True)
+    elif change == "expired":
+
+        class DayLater(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return until.astimezone(tz)
+
+        monkeypatch.setattr(memory_lifecycle, "datetime", DayLater)
+    elif change == "before_send":
+        send = chat.send
+
+        def race(*args, **kwargs):
+            personal.forget(r.store, memory_id=1)
+            return send(*args, **kwargs)
+
+        monkeypatch.setattr(chat, "send", race)
+    else:
+        for i, body in enumerate(("No nuts", "No dairy"), 1):
+            memory_lifecycle.revise(
+                r.store, memory_id=1, expected_revision=i, body=body, kind="note", valid_until=None
+            )
+    r.clock.elapsed = 10
+    r.plans.tick()
+    (item,) = r.plans.list_relays("my-phone")
+    assert item["status"] == "needs_review"
+    assert len(chat.history(r.store)[0]["turns"]) == 1
+    assert not r.second.claim_dispatch(token=r.peer)

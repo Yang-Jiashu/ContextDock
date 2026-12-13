@@ -22,6 +22,8 @@ def check(browser, server, app, agent, token):
     page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
     page.set_default_timeout(6000)
     page.on("pageerror", lambda e: errors.append(str(e)))
+    # Isolate the no-POST continuity workflow from optional draft recommendations.
+    page.add_init_script("localStorage.setItem('contextdock.localMemorySuggestions','off')")
     page.goto(server.origin + "/#pair=" + server.codes[0])
     find = page.locator
     draft = find("#composer")
@@ -56,15 +58,15 @@ def check(browser, server, app, agent, token):
     other = goals.create(
         app, title="出差", steps=[{"title": "订票", "due_at": None}], request_id="travel"
     )
-    personal.remember(app, body="使用简短句子", request_id="tone")
+    tone = personal.remember(app, body="使用简短句子", request_id="tone")
 
-    def reply(text, body, step=None):
+    def reply(text, body, step=None, memory_ids=()):
         question = {
             "text": text,
             "lang": "zh",
             "agent": "codex",
             "thread_id": None,
-            "memory_ids": [],
+            "memory_ids": list(memory_ids),
             "step": step,
         }
         digest = conversations.preview(app, **question)["digest"]
@@ -80,6 +82,7 @@ def check(browser, server, app, agent, token):
         "准备讨论提纲",
         "先确认议程" + "🌿" * 620 + "尾部",
         {"goal_id": goal["id"], "item_id": goal["items"][0]},
+        memory_ids=[tone["id"]],
     )
     reminders.set_done(app, item_id=goal["items"][0], done=True)
     page.evaluate("refresh()")
@@ -168,7 +171,25 @@ def check(browser, server, app, agent, token):
     find("#new").tap()
     expect(find("#linked-step")).to_contain_text("发送邀请")
     expect(draft).to_have_value(linked_text)
+    # Retiring an input while the continuity sheet is open must block quoting
+    # the dependent reply, yet let the user find it for historical review.
+    open_work.tap()
+    answer.check()
+    personal.forget(app, memory_id=tone["id"])
+    append.tap()
+    expect(find("#sheet-error")).to_contain_text("变化")
+    expect(draft).to_have_value(linked_text)
+    find("#sheet-close").tap()
+    open_work.tap()
+    expect(answer).to_be_hidden()
+    find("#sheet-close").tap()
     assert not mutations, mutations
+    find("#find").tap()
+    find("#query-records").fill("准备讨论提纲")
+    find("#search-records").tap()
+    expect(find("#matches")).to_contain_text("仅供回看")
+    expect(find("#matches")).not_to_contain_text("引用到新草稿")
+    find("#sheet-close").tap()
     find("#settings").tap()
     find("#disconnect").tap()
     expect(find("#pair-code")).to_be_visible()

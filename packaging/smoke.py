@@ -43,6 +43,8 @@ def check(binary: Path) -> None:
         "graph.js",
         "continuity.js",
         "memory-source.js",
+        "memory-library.js",
+        "memory-library.css",
         "actions.css",
         "actions.js",
         "capture.css",

@@ -112,6 +112,16 @@ html[data-theme=dark] .map-memory { --spot:#efb49c; --wash:#412f2b }
 #map-detail small { color:var(--muted); text-align:right; font-size:13px }
 #map-detail p { white-space:pre-wrap; overflow:auto; max-height:22vh; scrollbar-width:thin }
 .map-text { font-size:21px; line-height:1.38; letter-spacing:-.02em; font-weight:660; margin:12px 0 8px; text-wrap:pretty }
+.map-stale { padding:9px 12px; border-radius:11px; background:var(--map-honey); color:var(--map-amber); font-size:14px; margin-bottom:9px }
+.map-linked { display:flex; align-items:center; gap:5px }
+.map-linked .map-link { flex:1; min-width:0 }
+.map-memory-edit { margin-top:5px; font-size:14px; color:var(--map-sage) }
+.map-memory-edit summary { padding:10px 0; cursor:pointer; font-weight:600 }
+.map-memory-edit[open] { background:var(--map-mint); padding:3px 12px 12px; border-radius:12px }
+.map-memory-edit input,.map-memory-edit select { display:block; min-width:0; width:100%; min-height:43px; padding:8px; margin-bottom:8px; border:1px solid var(--line); border-radius:9px; background-color:var(--surface); color:var(--ink); font-size:16px; text-overflow:ellipsis }
+.map-memory-edit p:empty { display:none }
+.map-memory-edit p { margin-bottom:9px; overflow-wrap:anywhere; color:var(--body) }
+.map-memory-edit .solid { width:100% }
 .map-answer { font-size:15px; line-height:1.65; color:var(--body) }
 #map-actions { margin:20px 0 24px; gap:7px }
 #map-actions .light { flex:auto; padding:9px 6px; font-size:13px; font-weight:580; background:transparent; border:1px solid var(--line); white-space:nowrap }

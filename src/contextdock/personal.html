@@ -13,6 +13,7 @@
 <script defer src="/capture.js"></script><script defer src="/actions.js"></script>
 <link rel="stylesheet" href="/goals.css"><script defer src="/goals.js"></script>
 <script defer src="/continuity.js"></script><script defer src="/memory-source.js"></script>
+<link rel="stylesheet" href="/memory-library.css"><script defer src="/memory-library.js"></script>
 <link rel="stylesheet" href="/graph.css">
 <script defer src="/graph-pack.js"></script><script defer src="/graph-view.js"></script><script defer src="/graph.js"></script>
 <link rel="stylesheet" href="/connect-guide.css"><script defer src="/connect-guide.js"></script>
@@ -113,6 +114,7 @@
       </section>
       <section id="compose">
         <div id="linked-step" hidden></div><textarea id="composer" maxlength="2000" rows="3"></textarea>
+        <div id="memory-suggestions" hidden></div>
         <div id="choices" hidden></div>
         <div class="line" id="toolbar">
           <div id="landing">
@@ -164,6 +166,14 @@
       <section id="memory" hidden>
         <div class="line"><h1 data-t="memory"></h1><button id="add-memory" class="solid"><svg><use href="#i-plus"/></svg><span data-t="addMemory"></span></button></div>
         <p data-t="memoryNote" class="sub"></p>
+        <label id="memory-options">
+          <span><strong id="memory-option-name"></strong><small id="memory-option-note"></small></span>
+          <input type="checkbox" role="switch" id="memory-automatic" aria-labelledby="memory-option-name" aria-describedby="memory-option-note">
+        </label>
+        <div id="memory-toolbar">
+          <div id="memory-tabs"><button id="memory-active"></button><button id="memory-inactive"></button></div>
+          <input id="memory-search" type="search" autocomplete="off" maxlength="500">
+        </div>
         <div id="memory-list"></div>
       </section>
     </div>
@@ -196,6 +206,7 @@
 <dialog id="review" aria-labelledby="review-title">
   <h2 id="review-title"></h2>
   <div id="editor"><textarea id="draft-text" rows="3"></textarea>
+    <div id="memory-fields" hidden></div>
     <div id="schedule"><label data-t="due" for="draft-due"></label><input type="datetime-local" id="draft-due"><p id="due-hint" class="fine"></p></div>
   </div>
   <div id="preview"><strong id="preview-title"></strong><pre id="preview-body"></pre></div>

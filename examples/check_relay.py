@@ -9,7 +9,7 @@ from unittest.mock import patch
 from loopback_https import running
 from playwright.sync_api import expect, sync_playwright
 
-from contextdock import assistant, relay
+from contextdock import assistant, personal, relay
 from contextdock.remote import make_remote_server
 from contextdock.store import Store
 from contextdock.worker import _lease
@@ -134,6 +134,42 @@ def exercise(browser, width, lang, shots):
             expect(f("#relay-watch [data-relay=done]")).to_be_visible()
             expect(f("#turns")).to_contain_text(result)
             check("done")
+
+            # A single-worker attachment cannot authorize sharing with the reviewer.
+            shared = "仅支持公制单位" if chinese else "Use metric units"
+            private = "不要分享" if chinese else "Keep this private"
+            for i in range(5):
+                personal.remember(app, body=f"Project {i}", request_id=f"extra-{i}")
+            memory = personal.remember(app, body=shared, request_id="units")
+            personal.remember(app, body=private, request_id="private")
+            page.evaluate("refresh()")
+            f("#nav-today").click()
+            f("#include-memory").click()
+            f("#choices label").filter(has_text=private).locator("input").check()
+            f("#relay-open").click()
+            f("#relay-memories summary").click()
+            expect(f("#relay-memories input:checked")).to_have_count(0)
+            f("#relay-memories input[type=search]").fill(shared)
+            expect(f("#relay-memories label:visible")).to_have_count(1)
+            f("#relay-memories label").filter(has_text=shared).locator("input").check()
+            personal.forget(app, memory_id=1)
+            page.evaluate("refresh()")
+            expect(f("#relay-memories input:checked")).to_have_count(1)
+            check("memories")
+            f("#relay-next").click()
+            for field in ("#relay-body", "#relay-instruction"):
+                expect(f(field)).to_contain_text(shared)
+                expect(f(field)).not_to_contain_text(private)
+            expect(f("#relay-next")).to_be_disabled()
+            check("memory-consent")
+            f("#relay-allow").check()
+            personal.forget(app, memory_id=memory["id"])
+            page.evaluate("refresh()")
+            expect(f("#relay-setup")).to_be_visible()
+            expect(f("#relay-error")).not_to_be_empty()
+            expect(f("#relay-allow")).not_to_be_checked()
+            expect(f("#relay-dialog")).not_to_contain_text(shared)
+            assert not first.claim_dispatch(token=token)
             assert not errors, errors
 
 

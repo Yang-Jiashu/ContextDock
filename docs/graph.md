@@ -25,11 +25,21 @@ Drag the background to pan or a record to reposition it. Use the mouse wheel, pi
 | To-do → Turn | Someone sent a request linked to this step. Read the status to check whether it finished. |
 | Chat → Turn | This question belongs to this chat. |
 | Turn → Memory | Someone saved a memory from a completed reply and kept the source link. The saved wording may have been edited. |
-| Memory → Turn (dashed) | This memory was explicitly attached when the request was dispatched. This does not show how the model used it. |
+| Memory → Turn (dashed) | This exact memory revision was attached when the request was dispatched. The model may or may not have used it. |
+| Memory ↔ Memory (dotted) | You marked two memories as **Related**. |
+| Memory → Memory | You marked the first memory as evidence that **Supports** the second. |
 
 The screenshots use sample records and simulated replies. Start at **Memory #1**. Follow the source arrow backwards to the Codex reply in **Turn #1**. Follow the dashed arrow forwards to the request sent to Claude in **Turn #2**.
 
 To create these links yourself, choose **Remember** on a reply, keep **Link original conversation** checked, then explicitly select the memory when sending a follow-up. Earlier requests without recorded attachments cannot be reconstructed from matching words.
+
+## Link two saved memories
+
+Select “The rack holds 5 kg.” Choose **Link another memory** → **This memory supports**. Select “Pack only one lens” and choose **Save link**. Open the other end from **Direct links** to see where the arrow comes from. Use **Related to** for a connection without a direction. To change it, choose **Unlink** (×) beside the connection and save a new one. Removing a link keeps both memories.
+
+A link records your judgment. When a question matches a memory, its direct neighbors may also appear in local suggestions. Review what to share before sending. Each link belongs to the two revisions you checked. After editing or restoring either memory, review both and link them again if the relationship still holds.
+
+Archived, expired and outdated memories stay out of the graph. Replies that depended on an outdated revision remain available for historical review. The graph excludes these replies from suggestions and draft excerpts, and the revised memory has no attachment arrow to those old requests.
 
 ## Bring selected context into a draft
 

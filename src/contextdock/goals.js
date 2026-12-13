@@ -231,6 +231,20 @@ function editGoal(seed=null){
   });
 }
 
+function outdatedReply(){
+  return el("small","late",tr("关联记忆已变更，此答复仅供回看。","A linked memory changed. This reply is for history only."));
+}
+// The dialog can stay open while another device retires a memory. Recheck
+// before copying a quotation into plain draft text, where it loses its links.
+async function currentRecord(dlg,op,params,entry){
+  try{
+    const data=await mutate(op,params);
+    if(!dlg.live())return false;
+    if((data.matches||data.runs).some(item=>!item.stale&&JSON.stringify(item)===JSON.stringify(entry)))return true;
+    dlg.error(tr("记录已变更，请关闭后重新选择。","The record changed. Close and choose again."));
+  }catch(e){dlg.error(e);}
+  return false;
+}
 function searchRecords(){
   const dlg=sheet(tr("搜索个人记录","Search your records"),tr("在电脑上查找对话、目标、待办和记忆，显示最近 30 条匹配。","Find conversations, goals, to-dos and memories on your computer. Up to 30 matches."));
   const input=field("query-records","search",tr("输入关键词","Enter keywords"),200);
@@ -251,7 +265,9 @@ function searchRecords(){
       if(entry.kind==="goal")card.append(button("text",t("goals"),()=>{closeSheet();focusGoal(entry.id);},"next"));
       if(entry.kind==="todo")card.append(button("text",t("todos"),()=>{closeSheet();target={todo:entry.id};openTarget();},"next"));
       if(entry.kind==="conversation"&&state.threads.some(x=>x.id===entry.thread_id))card.append(button("text",t("chat"),()=>{closeSheet();show("chat",entry.thread_id);},"chat"));
-      card.append(button("text",tr("引用到新草稿","Quote in new draft"),()=>{
+      if(entry.stale)card.append(outdatedReply());
+      else card.append(button("text",tr("引用到新草稿","Quote in new draft"),async()=>{
+        if(!await currentRecord(dlg,"recall",{query},entry)||query!==input.value.trim())return;
         const value=entry.answer||entry.text;
         if(value.length>1900){toast(tr("请选取较短的片段再复制。","Select and copy a shorter excerpt."));return;}
         replaceDraft(tr("参考资料","Reference")+" · "+names[entry.kind]+" #"+entry.id+"\n"+value+"\n\n");
@@ -304,8 +320,11 @@ async function inspectStep(goal,item){
       const article=el("article","hit");
       const heading=el("details");heading.append(el("summary","",run.agent+" · #"+run.task_id+" · "+tr("原始请求","Request")),el("p","",run.text));
       article.append(heading,el("p","answer",run.answer||statusName(run)));
-      if(run.answer){
-        if(!item.done&&state.workers.length)article.append(button("text",tr("交叉复核","Get a second review"),()=>startStep(goal,item,run),"chat"));
+      if(run.stale)article.append(outdatedReply());
+      else if(run.answer){
+        if(!item.done&&state.workers.length)article.append(button("text",tr("交叉复核","Get a second review"),async()=>{
+          if(await currentRecord(dlg,"step_runs",{goal_id:goal.id,item_id:item.id},run))startStep(goal,item,run);
+        },"chat"));
         article.append(shareButton(run.answer));
       }
       info.append(article);

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from . import conversations as chat
 from .store import clean, name
 
+_UNSET = object()
 _GRACE = 10
 _TIMEOUT = 30 * 60
 _LIMIT = 32
@@ -32,15 +33,31 @@ class _Relay:
     item: dict
     lang: str
     text: str
+    memory_ids: tuple[int, ...]
     ready_at: float | None = None
 
     def stop(self, status):
         self.item["status"] = status
         self.text = ""
+        self.memory_ids = ()
 
 
-def _request(text, agent, lang, thread_id=None):
-    return {"text": text, "agent": agent, "lang": lang, "thread_id": thread_id, "memory_ids": []}
+def _request(text, agent, lang, ids, thread_id=None):
+    return {
+        "text": text,
+        "agent": agent,
+        "lang": lang,
+        "thread_id": thread_id,
+        "memory_ids": list(ids),
+    }
+
+
+def _selection(memory_ids):
+    if memory_ids is _UNSET:
+        return ()
+    if not isinstance(memory_ids, list) or not all(type(i) is int for i in memory_ids):
+        raise ValueError("Choose memory IDs as a list")
+    return tuple(memory_ids)
 
 
 class Reviews:
@@ -50,37 +67,66 @@ class Reviews:
         self._secret = secrets.token_bytes(32)
         self._entries: dict[str, _Relay] = {}
 
-    def _scope(self, db, nonce, device, text, agent, reviewer, lang):
+    def _scope(self, db, nonce, device, text, agent, reviewer, lang, ids, *, reserve=False):
         # Bind the same user-visible scope to two live leases, including model identities.
-        first = chat._fields(self.store, **_request(text, agent, lang))
+        first = chat._fields(self.store, **_request(text, agent, lang, ids))
         reviewer = name(reviewer)
         if first[1] == reviewer:
             raise ValueError("Choose two different workers")
-        second = chat._fields(self.store, **_request(_REVIEW[lang], reviewer, lang))
+        second = chat._fields(self.store, **_request(_REVIEW[lang], reviewer, lang, ids))
         draft = chat._review(self.store, db, first, nonce)
         review = chat._review(self.store, db, second, nonce)
+        if ids and reserve:
+            # Reserve enough space for the complete first turn, even for the
+            # longest allowed task summary. Never drop it to fit extra memories.
+            chat._compose(
+                _REVIEW[lang],
+                chat._memories(db, ids),
+                [{"agent": first[1], "text": first[0], "answer": "…" * 1000}],
+                lang,
+                require_all=True,
+            )
         binding = chat._encode([device, draft["digest"], review["digest"]])
         digest = nonce + hmac.new(self._secret, binding, hashlib.sha256).hexdigest()
         return draft, review, digest
 
-    def preview(self, *, device, text, agent, reviewer, lang):
+    def preview(self, *, device, text, agent, reviewer, lang, memory_ids=_UNSET):
+        ids = _selection(memory_ids)
         nonce = f"{int(time.time()):08x}" + secrets.token_hex(8)
         with self.store._transaction() as db:
-            draft, check, digest = self._scope(db, nonce, device, text, agent, reviewer, lang)
+            draft, check, digest = self._scope(
+                db, nonce, device, text, agent, reviewer, lang, ids, reserve=True
+            )
         return {
             **draft,
             "digest": digest,
             "reviewer": check["agent"],
             "reviewer_engine": check["engine"],
-            "review_text": _REVIEW[lang],
+            "review_text": check["body"] if ids else _REVIEW[lang],
             **({"reviewer_model": check["model"]} if "model" in check else {}),
         }
 
-    def start(self, *, device, text, agent, reviewer, lang, digest, request_id, key, reserved):
+    def start(
+        self,
+        *,
+        device,
+        text,
+        agent,
+        reviewer,
+        lang,
+        digest,
+        request_id,
+        key,
+        reserved,
+        memory_ids=_UNSET,
+    ):
+        ids = _selection(memory_ids)
         device = clean(device, "device", 128)
         if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{88}", digest):
             raise ValueError("Invalid review confirmation")
-        fingerprint = hashlib.sha256(chat._encode([text, agent, reviewer, lang, digest])).digest()
+        fingerprint = hashlib.sha256(
+            chat._encode([text, agent, reviewer, lang, digest, ids])
+        ).digest()
         owned = [r for r in self._entries.values() if r.device == device]
         for entry in owned:
             if entry.key == key and entry.fingerprint == fingerprint:
@@ -91,7 +137,7 @@ class Reviews:
             raise ValueError("Reached the limit of 32 reviews per device and session")
         with self.store._transaction() as db:
             draft, check, approved = self._scope(
-                db, digest[:24], device, text, agent, reviewer, lang
+                db, digest[:24], device, text, agent, reviewer, lang, ids
             )
         if not secrets.compare_digest(approved, digest):
             raise ValueError("Review changed. Preview again.")
@@ -112,10 +158,11 @@ class Reviews:
             item,
             lang,
             text,
+            ids,
         )
         first = chat.send(
             self.store,
-            **_request(text, agent, lang),
+            **_request(text, agent, lang, ids),
             digest=draft["digest"],
             request_id=request_id,
             device=device,
@@ -151,9 +198,10 @@ class Reviews:
             item["agent"],
             item["reviewer"],
             entry.lang,
+            entry.memory_ids,
         )
         if not secrets.compare_digest(current, entry.digest):
-            raise ValueError("A worker changed")
+            raise ValueError("A worker or selected memory changed")
 
     def _guard(self, db, entry):
         """Run again under the conversation write lock, including after SQLite waits."""
@@ -208,8 +256,11 @@ class Reviews:
             entry.ready_at = time.monotonic() + _GRACE
         if time.monotonic() < entry.ready_at:
             return
-        # Exactly one complete pair fits (2000 question + 1000 answer + fixed prompt).
-        request = _request(_REVIEW[entry.lang], item["reviewer"], entry.lang, item["thread_id"])
+        # Reattach only the explicitly approved memories. The signature is
+        # rechecked with both leases and memory revisions under the write lock.
+        request = _request(
+            _REVIEW[entry.lang], item["reviewer"], entry.lang, entry.memory_ids, item["thread_id"]
+        )
         fresh = chat.preview(self.store, **request)
         result = chat.send(
             self.store,

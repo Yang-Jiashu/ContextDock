@@ -1,13 +1,14 @@
 """ContextDock v1. A provider-independent, project-scoped request/reply interface.
 
 Contexts are bound at construction. An untrusted request cannot select a project, change
-the writer, open a file, dispatch a model or run a command. Only shared journal data
+the writer, open a file, dispatch a model or run a command. Only shared journal and project memory data
 is accessible. The stdio framing in context_cli uses this same interface.
 """
 
 import sqlite3
 from pathlib import Path
 
+from . import project_memory
 from .brief import brief
 from .store import KINDS, Store, clean
 
@@ -29,9 +30,30 @@ _OPERATIONS = {
     "claim": (("task_id", "revision"), ()),
     "release": (("task_id", "revision"), ()),
     "finish": (("task_id", "revision", "summary"), ()),
+    "memory_publish": (("body",), ("kind", "source_note", "valid_until", "request_id")),
+    "memory_recall": (("query",), ("limit",)),
+    "memory_list": ((), ("limit", "before")),
+    "memory_get": (("memory_id",), ()),
+    "memory_history": (("memory_id",), ("limit", "before")),
+    "memory_correct": (("memory_id", "revision", "body"), ("valid_until",)),
+    "memory_archive": (("memory_id", "revision"), ()),
+    "memory_restore": (("memory_id", "revision"), ("from_revision", "valid_until")),
+    "memory_forget": (("memory_id", "revision"), ()),
 }
-_WRITE = {"publish", "claim", "release", "finish"}
-_NUMBERS = {"record_id", "task_id", "revision", "limit", "before", "after", "max_chars"}
+_MEMORY_CHANGES = {"memory_correct", "memory_archive", "memory_restore", "memory_forget"}
+_WRITE = {"publish", "claim", "release", "finish", "memory_publish"} | _MEMORY_CHANGES
+_NUMBERS = {
+    "record_id",
+    "task_id",
+    "revision",
+    "limit",
+    "before",
+    "after",
+    "max_chars",
+    "source_note",
+    "memory_id",
+    "from_revision",
+}
 
 
 def error(code: str, message: str, request_id=None) -> dict:
@@ -126,6 +148,7 @@ class Context:
                 "read_only": self._read_only,
                 "max_line_bytes": MAX_LINE,
                 "kinds": list(KINDS),
+                "memory_kinds": list(project_memory.KINDS),
                 "operations": {
                     method: {
                         "required": list(req),
@@ -142,7 +165,20 @@ class Context:
             return store.read(after=data.get("after", 0), limit=data.get("limit", 20))
         if op == "brief":
             state = store.read(limit=data.pop("limit", 20))
-            return {"revision": state["revision"], "markdown": brief(state, **data)}
+            return {
+                "revision": state["revision"],
+                "markdown": brief(project_memory.indexed(store, state), **data),
+            }
+        if op == "memory_publish":
+            return project_memory.publish(store, **data)
+        if op == "memory_recall":
+            return project_memory.recall(store, **data)
+        if op == "memory_get":
+            return project_memory.get(store, **data)
+        if op in ("memory_list", "memory_history"):
+            return project_memory.page(store, **data)
+        if op in _MEMORY_CHANGES:
+            return project_memory.change(store, op.removeprefix("memory_"), **data)
         if op == "get":
             return store.get(**data)
         if op == "search":

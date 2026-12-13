@@ -4,7 +4,7 @@
 
 小渡（Dori）是 ContextDock 的个人助理。你的对话、目标、待办和已保存的记忆都保存在电脑上。只在电脑上管理待办和偏好时，不需要手机、Tailscale 或 AI 账号。需要模型回答时再接入 Codex、Claude 或本机 Ollama。
 
-**v1.5.0**　建议先在电脑试用，再为手机[连接自检](phone-check.zh-CN.md)。手机只读时可以看近期对话和接收完成通知。如需派发任务，请选择手机可操作。请通过桌面[设备管理](devices.zh-CN.md)撤销旧设备。
+**v2.0.0**　建议先在电脑试用，再为手机[连接自检](phone-check.zh-CN.md)。手机只读时可以看近期对话和接收完成通知。如需派发任务，请选择手机可操作。请通过桌面[设备管理](devices.zh-CN.md)撤销旧设备。
 
 要加密日常记录，在桌面勾选[加密空间](vault.zh-CN.md)。命令行首次运行 `contextdock personal --create-vault --open`，需要复制旧记录时同时加 `--import-existing`。原明文会保留。以后每次用 `personal --vault`，包括另开的只读服务。省略此参数将打开普通空间。
 
@@ -22,6 +22,8 @@
 
 上图用浏览器模拟手机，问答为测试示例。实际通知需要在自己的设备上验证。
 
+**2.0 新功能** · [保存与更正长期记忆](memory.zh-CN.md) · [核对 DocThinker 导入](docthinker.zh-CN.md) · [跨 Agent 共享项目决策](project-memory.zh-CN.md)
+
 ## 在「今天」跟进请求
 
 顶部提示会优先显示需要检查的对话或暂停的预约，再显示逾期待办、进行中的请求或当天待办。点提示可以直达相关记录。「任务动态」只展示个人助理最近的 20 段对话，按每段最后一次请求的状态分组。需要查看整个项目时使用协作面板。时间以电脑记录的任务状态变更为准。
@@ -38,10 +40,10 @@ Windows、macOS 和 Linux 都可以用 Python 3.11 或以上版本运行。升�
 | 你使用的安装方式 | 在电脑上操作 |
 | --- | --- |
 | [uv](https://docs.astral.sh/uv/) | 在解压的源码目录执行 `uv tool install .`。从旧版升级用 `uv tool install --force .`。 |
-| Python 虚拟环境 | 在已激活的环境里执行 `python -m pip install --upgrade ./contextdock-1.5.0-py3-none-any.whl`。从源码安装则在源码目录用 `python -m pip install --upgrade .`。 |
+| Python 虚拟环境 | 在已激活的环境里执行 `python -m pip install --upgrade ./contextdock-2.0.0-py3-none-any.whl`。从源码安装则在源码目录用 `python -m pip install --upgrade .`。 |
 | 独立程序 | [按系统和处理器选择构建](../packaging/README.md)。升级时保留原路径，或更新已有 MCP 客户端的启动路径。 |
 
-用 `contextdock --version` 核对已安装的版本，上表以 v1.5.0 的 wheel 文件为例。可执行 `contextdock check-update`，按需向 GitHub 查询最新正式版。独立版可开启[自动下载与校验](updates.zh-CN.md)，确认后启动新版。Windows PowerShell 找不到命令时，若用 uv 安装，可执行 `uv tool update-shell` 后重开终端。独立程序可按实际路径启动，例如 `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" --lang zh personal --open`。
+用 `contextdock --version` 核对已安装的版本，上表以 v2.0.0 的 wheel 文件为例。可执行 `contextdock check-update`，按需向 GitHub 查询最新正式版。独立版可开启[自动下载与校验](updates.zh-CN.md)，确认后启动新版。Windows PowerShell 找不到命令时，若用 uv 安装，可执行 `uv tool update-shell` 后重开终端。独立程序可按实际路径启动，例如 `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" --lang zh personal --open`。
 
 ## 先试三句话
 
@@ -63,7 +65,7 @@ Windows、macOS 和 Linux 都可以用 Python 3.11 或以上版本运行。升�
 2. 有可用的近期答复时，可以勾选引用，最多引用前 600 个字符。选了目标，引用来自该目标的步骤答复。没选目标时，可以引用当前对话的近期答复。
 3. 核对「将追加的内容」，点 **追加到草稿**。编辑合并后的文字。已连接模型时，点 **预览**（手机上为 ↑）查看发送内容，确认后才发送。若提示来源或草稿已变化，请重新打开「接着做」核对。
 
-**未发送的草稿只留在当前标签页。** 在「今天」和不同对话间切换时，各自的草稿、关联的目标步骤和勾选的记忆会分别保留。刷新网页、关闭标签页或断开配对会清空草稿。草稿不会同步到其他标签页或设备。要换设备继续，请先把重要内容保存为目标、待办或记忆。
+**每个标签页单独保留草稿。** 开启输入推荐时，草稿文字会传给运行小渡的电脑做本地匹配。配对手机需在本次会话主动开启。 在「今天」和不同对话间切换时，各自的草稿、关联的目标步骤和勾选的记忆会分别保留。刷新网页、关闭标签页或断开配对会清空草稿。草稿不会同步到其他标签页或设备。要换设备继续，请先把重要内容保存为目标、待办或记忆。
 
 ## 从记忆找回原始对话
 

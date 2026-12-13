@@ -3,14 +3,19 @@
 import json
 import sys
 
+from . import project_memory
 from .context import MAX_LINE, VERSION, Context, error
 from .store import KINDS
 
 
 def register(commands):
+    memory = commands.add_parser("memory", help="Manage explicitly shared project memory")
+    memory.add_argument("--scope", help="Require a previously verified project scope")
+    _register_memory(memory.add_subparsers(required=True))
     parser = commands.add_parser("context", help="Exchange project context with any local client")
     parser.add_argument("--scope", help="Require this project scope from a previous reply")
     actions = parser.add_subparsers(dest="op", required=True)
+    _register_memory(actions, "memory_")
     actions.add_parser("describe", help="Discover v1 operations and fields")
     snapshot = actions.add_parser("snapshot", help="Get recent notes and current tasks")
     pull = actions.add_parser("pull", help="Get journal entries in ascending order")
@@ -47,7 +52,43 @@ def register(commands):
         if action == "finish":
             change.add_argument("summary")
     stdio = actions.add_parser("stdio", help="Serve v1 JSON Lines on stdin/stdout until EOF")
-    stdio.add_argument("--read-only", action="store_true", help="Disable journal changes")
+    stdio.add_argument("--read-only", action="store_true", help="Disable journal and memory writes")
+
+
+def _register_memory(actions, prefix=""):
+    def op(name, help_text):
+        command = actions.add_parser(prefix + name, help=help_text)
+        command.set_defaults(op="memory_" + name)
+        return command
+
+    publish = op("publish", "Store reviewed text shared with every agent in this project")
+    publish.add_argument("body", help="Project memory text, or - for UTF-8 stdin")
+    publish.add_argument("--kind", choices=project_memory.KINDS)
+    publish.add_argument("--source-note", type=int, help="Link an existing shared note by ID")
+    publish.add_argument("--request-id", help="Unique publication key for safe retries")
+    recall = op("recall", "Rank active project memories relevant to a query")
+    recall.add_argument("query")
+    listing = op("list", "List active memories and metadata for inactive ones")
+    get = op("get", "Get project memory at the current revision")
+    history = op("history", "Read a memory's previous versions including retired text")
+    for command in (recall, listing, history):
+        command.add_argument("--limit", type=int, help="Maximum results (1..20)")
+    for command in (listing, history):
+        command.add_argument("--before", type=int, help="Resume at next_before")
+    correct = op("correct", "Replace text while retaining version history")
+    archive = op("archive", "Remove a project memory from recall")
+    restore = op("restore", "Reactivate or restore a previous version as a new revision")
+    forget = op("forget", "Delete this project memory and its previous versions")
+    for command in (get, history, correct, archive, restore, forget):
+        command.add_argument("memory_id", type=int)
+    correct.add_argument("body", help="New text, or - for UTF-8 stdin")
+    for command in (correct, archive, restore, forget):
+        command.add_argument("--revision", type=int, required=True, help="Current memory revision")
+    for command in (publish, correct, restore):
+        command.add_argument(
+            "--until", dest="valid_until", help="ISO timestamp with UTC offset, or never"
+        )
+    restore.add_argument("--from-revision", type=int, help="Restore text from this revision")
 
 
 def _unique(pairs):
@@ -106,7 +147,7 @@ def run(args) -> int:
     if args.op != "brief":
         excluded.add("lang")
     data = {k: v for k, v in vars(args).items() if k not in excluded and v is not None}
-    if args.op == "publish" and data["body"] == "-":
+    if args.op in ("publish", "memory_publish", "memory_correct") and data["body"] == "-":
         raw = source.read(MAX_LINE + 1)
         if len(raw) > MAX_LINE:
             _reply(error("too_large", "Body exceeds the input limit"))

@@ -43,8 +43,8 @@ const Relay=(()=>{
         "List 3 regression tests for a login crash fix, including steps and expected results.");
       field("text").focus();
     };
-    field("scope").textContent=tr("另开一段对话。只发送这里的文字，不附加记忆、目标或历史对话。",
-      "Starts a new chat with just this text. Memories, goals and earlier chats stay out.");
+    field("scope").textContent=tr("另开一段对话，不含之前的聊天、目标或工具权限。",
+      "Starts a new chat without earlier conversations, goals or tool access.");
     field("back").textContent=tr("修改","Edit");
     field("close").onclick=()=>field("dialog").close();
     field("dialog").oncancel=e=>{if(session?.working)e.preventDefault();};
@@ -58,9 +58,85 @@ const Relay=(()=>{
       Dock.animate(field("dialog").querySelector(".relay-path"),[{opacity:.65,transform:"translateY(3px)"},{}],220);
     };
   }
+  // The composer may target just one worker. Never carry consent over to a
+  // second worker, even when both were selected in the same browser tab.
+  function memoryPicker(){
+    const job=session;
+    const records=state.memories.slice().sort((a,b)=>Number(selected.has(b.id))-Number(selected.has(a.id)));
+    job.library=state.memories;
+    const previous=field("memories");
+    previous?.remove();
+    if(!records.length)return;
+    const panel=el("details"), summary=el("summary"), count=el("span");
+    panel.id="relay-memories";
+    panel.open=!!previous?.open;
+    const update=()=>{
+      const n=job.picks.size;
+      count.textContent=n?tr("已选 "+n+" 条",n+" selected"):tr("未附加","None");
+      panel.classList.toggle("attached",n>0);
+    };
+    summary.append(icon("memory"),el("span","grow",tr("给两位 Agent 附上记忆","Share memories with both agents")),count);
+    const list=el("div","relay-choices");
+    panel.append(summary,el("p","fine",tr("只发送在这里勾选的内容。","Only memories checked here will be sent.")));
+    if(records.length>5){
+      const search=el("input");
+      search.type="search";
+      search.placeholder=tr("查找要分享的记忆","Find a memory");
+      label(search,search.placeholder);
+      const empty=el("p","fine",tr("找不到匹配的记忆。","No matching memories."));
+      search.oninput=()=>{
+        const query=search.value.trim().toLowerCase();
+        for(const row of list.children)row.hidden=!row.textContent.toLowerCase().includes(query);
+        empty.hidden=!!list.querySelector("label:not([hidden])");
+      };
+      search.value=previous?.querySelector("input[type=search]")?.value||"";
+      panel.append(search,empty);
+    }
+    for(const entry of records){
+      const row=el("label"), box=el("input");
+      box.type="checkbox";
+      box.value=String(entry.id);
+      box.checked=job.picks.has(entry.id);
+      box.onchange=()=>{
+        field("error").textContent="";
+        if(box.checked&&job.picks.size>=20){
+          box.checked=false;
+          field("error").textContent=tr("最多附上 20 条记忆。","Choose up to 20 memories.");
+          return;
+        }
+        if(box.checked)job.picks.set(entry.id,entry);
+        else job.picks.delete(entry.id);
+        update();
+      };
+      row.append(box,el("span","",entry.body));
+      list.append(row);
+    }
+    panel.append(list);
+    panel.querySelector("input[type=search]")?.oninput();
+    field("scope").before(panel);
+    update();
+  }
+  function checkSelection(){
+    if(!session||session.working||state.memories===session.library)return;
+    const changed=(a,b)=>!b||a.id!==b.id||a.body!==b.body||a.revision!==b.revision;
+    const prior=session.library;
+    session.library=state.memories;
+    if(prior.length===state.memories.length&&!prior.some((entry,i)=>changed(entry,state.memories[i])))return;
+    if([...session.picks.values()].some(entry=>changed(entry,state.memories.find(m=>m.id===entry.id)))){
+      session.preview=session.request=null;
+      session.picks.clear();
+      field("memories")?.remove();
+      field("body").replaceChildren();
+      field("instruction").replaceChildren();
+      step();
+      field("error").textContent=tr("记忆有变动，已清空选择。请重新核对。","A memory changed. Select again before sharing.");
+    }
+    memoryPicker();
+  }
   function reset(){
     if(session?.working)working(false);
     session=null;
+    field("memories")?.remove();
     for(const id of ["body","instruction","send-to","pass-to","terms","error","agent","reviewer"])
       field(id).replaceChildren();
     field("consent").querySelector("span").textContent="";
@@ -75,7 +151,8 @@ const Relay=(()=>{
   }
   function start(){
     if(!state||readOnly||session||busy||sending||state.workers.length<2)return;
-    session={stamp:draftStamp()};
+    session={stamp:draftStamp(),picks:new Map()};
+    memoryPicker();
     const names=state.workers.map(w=>w.name);
     const first=names.includes($("worker").value)?$("worker").value:names[0];
     for(const id of ["agent","reviewer"])field(id).replaceChildren(...names.map(n=>new Option(n,n)));
@@ -108,12 +185,16 @@ const Relay=(()=>{
       "首次回复后等待 10 秒，发出前可取消复核。授权最多有效 30 分钟。两次调用都可能收费，内容和答复会存入"+(state.isolated?"个人空间":"项目共享记录")+"，配对设备可见。",
       "We wait 10 seconds after the first reply. Cancel before review starts. Authorization lasts up to 30 minutes. Both calls may incur fees. Content and replies are saved in "+(state.isolated?"your personal space":"the project journal")+" and visible on paired devices."
     )+(external?tr(" 外部程序拥有本机用户权限，可访问文件和网络。"," External adapters run with desktop user permissions, including file and network access."):"");
-    field("consent").querySelector("span").textContent=tr(
+    field("consent").querySelector("span").textContent=session.picks.size?tr(
+      "我同意把选中的 "+session.picks.size+" 条记忆发给两位 Agent，并将原问题和 "+preview.agent+" 的首次答复自动交给 "+preview.reviewer+" 复核。",
+      "I agree to share the selected memories ("+session.picks.size+") with both agents and forward my question and "+preview.agent+"'s first reply to "+preview.reviewer+" for review."
+    ):tr(
       "我同意将原问题和 "+preview.agent+" 即将生成的回复自动发给 "+preview.reviewer+" 复核。",
       "I authorize sharing my question and "+preview.agent+"'s upcoming reply with "+preview.reviewer+" for review.");
   }
   function working(value){
     session.working=value;
+    for(const input of field("setup").querySelectorAll("input"))input.disabled=value;
     for(const id of ["close","back","next","text","agent","reviewer","example","swap","allow"])field(id).disabled=value;
     field("next").setAttribute("aria-busy",String(value));
     field("next").disabled=value||!!session.preview&&!field("allow").checked;
@@ -133,6 +214,7 @@ const Relay=(()=>{
     try{
       if(!job.preview){
         job.request={text,agent,reviewer,lang:language};
+        if(job.picks.size)job.request.memory_ids=[...job.picks.keys()];
         const preview=await mutate("relay_preview",job.request);
         if(session!==job)return;
         job.preview=preview;
@@ -152,7 +234,7 @@ const Relay=(()=>{
       else toast(tr("接力已提交，请在任务动态中查看。","Relay submitted. Check Agent activity."));
     }catch(error){
       if(session===job)field("error").textContent=errorText(error);
-    }finally{if(session===job)working(false);}
+    }finally{if(session===job){working(false);checkSelection();}}
   }
   async function cancel(item){
     if(!state||readOnly||pending.has(item.id))return;
@@ -188,6 +270,7 @@ const Relay=(()=>{
   }
   function render(){
     if(!state||readOnly){clear();return;}
+    checkSelection();
     field("open").hidden=state.workers.length<2;
     const active=list().filter(item=>["waiting","reviewing"].includes(item.status));
     field("active").hidden=view!=="today"||!active.length;

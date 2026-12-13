@@ -78,6 +78,8 @@ jobs:
           python examples/check_activity.py
           python examples/check_appearance.py
           python examples/check_personal.py
+          python examples/check_memory_v2.py
+          python examples/check_continuity.py
           python examples/check_relay.py
           python examples/check_graph.py
           python examples/check_remote.py
@@ -141,6 +143,8 @@ jobs:
           tests/test_relay.py tests/test_devices.py tests/test_phone_setup.py tests/test_release_150.py tests/test_updates_staging.py
           tests/test_assistant.py tests/test_personal.py tests/test_personal_observer.py
           tests/test_memory_uses.py tests/test_context_graph.py
+          tests/test_memory_lifecycle.py tests/test_memory_links.py tests/test_memory_rank.py
+          tests/test_project_memory.py tests/test_docthinker_bridge.py tests/test_docthinker_backend.py
           tests/test_memory_source.py tests/test_backup.py tests/test_transfer.py tests/test_release.py tests/test_v03_cli.py
           tests/test_goals.py tests/test_goal_api.py tests/test_recall.py tests/test_bridges.py
           tests/test_agent_tools.py tests/test_tool_approval.py

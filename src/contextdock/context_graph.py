@@ -5,8 +5,9 @@ import json
 import re
 import time
 from collections import defaultdict, deque
-from itertools import zip_longest
+from itertools import islice, zip_longest
 
+from . import memory_lifecycle, memory_links
 from .store import Store, clean
 
 _MAX_NODES = 80
@@ -161,7 +162,7 @@ def _trim_edges(nodes, edges):
 
 
 class _Projection:
-    def __init__(self, db):
+    def __init__(self, db, *, selected=None):
         self.db = db
         self.now = time.time()
         tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -171,6 +172,31 @@ class _Projection:
             for k, (src, dst, table, sql) in _LINKS.items()
             if table in tables and src in self.sources and dst in self.sources
         }
+        # A graph snapshot and its draft preview must see the same eligibility
+        # rules as recall, even on a v1 journal without revision tables.
+        ids = None if selected is None else [i for kind, i in selected if kind == "memory"]
+        active = memory_lifecycle.active(db, ids) if "memory" in self.sources else []
+        self.memories = {m["id"]: m["revision"] for m in active}
+        self.memory_kinds = {m["id"]: m["kind"] for m in active}
+        self.linked = "personal_memory_links" in tables
+        self.stale = memory_lifecycle.stale_turns(db)
+        if "used" in self.links and "personal_memory_versions" in tables:
+            # Uses recorded before the upgrade refer only to revision 1.
+            revision = "1"
+            if "personal_memory_seen" in tables:
+                revision = (
+                    "COALESCE((SELECT s.revision FROM personal_memory_seen s "
+                    "WHERE s.memory_id=u.memory_id AND s.task_id=u.task_id),1)"
+                )
+            self.links["used"] = (
+                "memory",
+                "turn",
+                (
+                    "SELECT u.memory_id AS a,u.task_id AS b FROM personal_memory_uses u "
+                    "WHERE COALESCE((SELECT MAX(v.revision) FROM personal_memory_versions v "
+                    f"WHERE v.memory_id=u.memory_id),1)={revision}"
+                ),
+            )
         self.nodes = {}
         self.remaining = _NODE_BYTES
         self.limited = False
@@ -189,11 +215,17 @@ class _Projection:
                 f"SELECT * FROM ({sql}) WHERE id=:id", {"id": ident, "now": self.now}
             ).fetchone()
         )
-        if not row:
+        if not row or (kind == "memory" and ident not in self.memories):
             if required:
                 raise ValueError("Graph record unavailable")
             return False
         fields = dict(row)
+        if kind == "memory":
+            fields.update(
+                memory_revision=self.memories[ident], memory_kind=self.memory_kinds[ident]
+            )
+        if kind == "turn" and ident in self.stale:
+            fields["stale"] = True
         # Bind the original data and status, including task revisions, without
         # exposing a dispatch token, request hash, or any unrelated metadata.
         revision = hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()[:24]
@@ -223,11 +255,24 @@ class _Projection:
             parts.append(f"SELECT '{kind}' AS kind,id,stamp FROM ({sql}) WHERE {term}")
         sql = " UNION ALL ".join(parts)
         rows = self.db.execute(
-            f"SELECT kind,id FROM ({sql}) ORDER BY julianday(stamp) DESC,id DESC,kind LIMIT :n",
-            {"q": query, "now": self.now, "n": _MAX_MATCHES + 1},
-        ).fetchall()
-        self.limited = len(rows) > _MAX_MATCHES
-        return [tuple(row) for row in rows[:_MAX_MATCHES]]
+            f"SELECT kind,id FROM ({sql}) ORDER BY julianday(stamp) DESC,id DESC,kind",
+            {"q": query, "now": self.now},
+        )
+        hits = []
+        for kind, ident in rows:
+            if kind == "memory" and ident not in self.memories:
+                continue
+            if len(hits) == _MAX_MATCHES:
+                self.limited = True
+                break
+            hits.append((kind, ident))
+        return hits
+
+    def eligible(self, target, rows):
+        # Apply the neighborhood cap after filtering inactive attachments.
+        for (ident,) in rows:
+            if target != "memory" or ident in self.memories:
+                yield target, ident
 
     def recent(self):
         # Give linked goals and memories a place even after a burst of new,
@@ -239,11 +284,25 @@ class _Projection:
                 column = "b" if kind == "source" else "a"
                 target = dst if column == "b" else src
                 rows = self.db.execute(
-                    f"SELECT DISTINCT {column} FROM ({sql}) ORDER BY {column} DESC LIMIT 2"
+                    f"SELECT DISTINCT {column} FROM ({sql}) ORDER BY {column} DESC"
                 )
-                roots.extend((target, row[0]) for row in rows)
+                roots.extend(islice(self.eligible(target, rows), 2))
+        if self.linked:
+            # Display linked memories even if newer, unconnected notes fill
+            # the recent list. Ignore links pinned to inactive versions.
+            for a, b, va, vb in self.db.execute(
+                "SELECT source,target,source_revision,target_revision FROM personal_memory_links "
+                "ORDER BY rowid DESC"
+            ):
+                if self.memories.get(a) == va and self.memories.get(b) == vb:
+                    roots.extend([("memory", a), ("memory", b)])
+                    break
         buckets = []
         for kind, sql in self.sources.items():
+            if kind == "memory":
+                keys = sorted(self.memories, reverse=True)[: _MAX_NODES + 1]
+                buckets.append([("memory", i) for i in keys])
+                continue
             # Resume old threads that are active again. Fetch their turns via
             # the same bounded neighborhood used when focusing a thread.
             field = "thread_id" if kind == "turn" else "id"
@@ -258,6 +317,13 @@ class _Projection:
 
     def neighbors(self, key):
         node, ident = key
+        if node == "memory" and self.linked:
+            direct = memory_links.edges_for(self.db, [ident], self.memories)
+            for offset, (a, b, _) in enumerate(direct):
+                if offset == _MAX_NEIGHBORS:
+                    self.limited = True
+                    break
+                yield "memory", b if a == ident else a
         for kind, (src, dst, sql) in self.links.items():
             if node not in (src, dst):
                 continue
@@ -267,14 +333,14 @@ class _Projection:
                 here, other, target = "b", "a", src
             order = "position" if kind == "step" else f"{other} DESC"
             rows = self.db.execute(
-                f"SELECT {other} FROM ({sql}) WHERE {here}=? ORDER BY {order} LIMIT ?",
-                (ident, _MAX_NEIGHBORS + 1),
+                f"SELECT {other} FROM ({sql}) WHERE {here}=? ORDER BY {order}",
+                (ident,),
             )
-            for offset, row in enumerate(rows):
+            for offset, neighbor in enumerate(self.eligible(target, rows)):
                 if offset == _MAX_NEIGHBORS:
                     self.limited = True
                     break
-                yield target, row[0]
+                yield neighbor
 
     def expand(self, roots, center=None):
         queue = deque()
@@ -311,6 +377,10 @@ class _Projection:
                 edges.append(
                     {"source": f"{src}:{source}", "target": f"{dst}:{target}", "kind": kind}
                 )
+        if self.linked:
+            ids = [i for k, i in self.nodes if k == "memory"]
+            for a, b, kind in memory_links.edges_for(self.db, ids, self.memories, induced=True):
+                edges.append({"source": f"memory:{a}", "target": f"memory:{b}", "kind": kind})
         nodes = list(self.nodes.values())
         if len(edges) > _MAX_EDGES:
             self.limited = True
@@ -352,7 +422,9 @@ def graph_sources(store: Store, *, ids: list[str]) -> dict:
     if len(set(keys)) != len(keys):
         raise ValueError("Select distinct graph records")
     with store._transaction() as db:
-        view = _Projection(db)
+        view = _Projection(db, selected=keys)
         for key in keys:
             view.add(key, required=True)
+            if view.nodes[key].get("stale"):
+                raise ValueError("This answer references outdated memory. Reload the graph.")
         return view.result()

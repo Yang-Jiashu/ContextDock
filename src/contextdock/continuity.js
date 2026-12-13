@@ -5,7 +5,7 @@
 function continuitySource(data,goalId,threadId){
   if(!goalId){
     const thread=data.threads.find(x=>x.id===threadId);
-    const reply=thread?.turns.slice().reverse().find(x=>x.status==="done"&&x.answer);
+    const reply=thread?.turns.slice().reverse().find(x=>!x.stale&&x.status==="done"&&x.answer);
     return {reply};
   }
   const goal=data.goals.find(x=>x.id===goalId&&!x.completed&&x.total);
@@ -16,7 +16,7 @@ function continuitySource(data,goalId,threadId){
   for(const run of data.runs){
     if(run.status!=="done"||!goal.items.includes(run.item_id))continue;
     const thread=data.threads.find(x=>x.id===run.thread_id);
-    const reply=thread?.turns.find(x=>x.task_id===run.task_id&&x.status==="done"&&x.answer);
+    const reply=thread?.turns.find(x=>x.task_id===run.task_id&&!x.stale&&x.status==="done"&&x.answer);
     if(reply)return {goal,next,reply};
   }
   return {goal,next};

@@ -1,11 +1,30 @@
 <p align="center">
-  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v1.5.0</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
+  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v2.0.0</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
 </p>
 
 <h1 align="center"><img src="src/contextdock/icon-192.png" width="36" alt=""> ContextDock</h1>
-<p align="center"><strong>让不同 Agent 接着彼此的工作。</strong></p>
+<p align="center"><strong>换个 Agent，接着做。上周定下的规则，今天依然记得。</strong></p>
 
-出门前让一个 Agent 为登录页写测试方案，再让另一个检查漏掉的场景。确认一次，两份回答会留在同一个对话里。电脑继续运行，手机用流量也能收到完成通知。
+上周你和开发 Agent 定了「支付失败最多重试三次」。今天，测试 Agent 在新会话里也能查到这个决定。后来上限改成两次，下一位 Agent 查到的是新版。项目历史里保留了原文、修改者和修改时间。
+
+ContextDock 把**个人长期记忆、项目决策和多 Agent 协作**放在你自己的电脑上。小渡在本地找出相关记录，由你决定给谁看。电脑保持在线并配置好私网后，手机用流量也能接着做。
+
+[下载 2.0.0][release] · [长期记忆入门](docs/memory.zh-CN.md) · [连接 DocThinker](docs/docthinker.zh-CN.md) · [项目记忆与 MCP](docs/project-memory.zh-CN.md) · [升级前备份](docs/backup.zh-CN.md)
+
+[![小渡的记忆工作区，使用示例数据](docs/brand/memory-v2.zh-CN.webp)](docs/memory.zh-CN.md)
+
+### 用两个 Agent 试一次跨会话记忆
+
+安装后在同一个测试项目中执行。下面用两个本地身份走一遍真实的写入和召回，不需要模型密钥。
+
+```sh
+contextdock --project . --agent backend memory publish "支付失败最多重试三次" --kind decision
+contextdock --project . --agent qa memory recall "支付失败"
+```
+
+这条决策对项目成员可见。个人偏好可以单独保存在小渡的「记忆」里，需要时选中、预览，再交给一位或两位 Agent。通过 MCP、CLI 或 JSON Lines 接入的工具也能共用同一个项目。
+
+### 在电脑和手机上接着做
 
 <picture>
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/showcase/moonrise-mobile-zh.png">
@@ -150,11 +169,11 @@ contextdock doctor
 
 [个人助理指南](docs/personal.zh-CN.md) · [设计依据与已有项目接入](docs/personal-agent.zh-CN.md) · [更新记录](CHANGELOG.md) · [参与开发](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.5.0
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.5.0/ContextDock-1.5.0-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.5.0/ContextDock-1.5.0-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.5.0/ContextDock-1.5.0-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.5.0/ContextDock-1.5.0-linux-x86_64.tar.gz
-[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.5.0/ContextDock-1.5.0-Starter.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.5.0/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.5.0/ContextDock-1.5.0.zip
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v2.0.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.0.0/ContextDock-2.0.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.0.0/ContextDock-2.0.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.0.0/ContextDock-2.0.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.0.0/ContextDock-2.0.0-linux-x86_64.tar.gz
+[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.0.0/ContextDock-2.0.0-Starter.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.0.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.0.0/ContextDock-2.0.0.zip

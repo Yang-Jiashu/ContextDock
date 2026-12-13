@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "contextdock"
-version = "1.5.0"
-description = "A private personal assistant and shared workspace for Codex, Claude, Ollama and MCP agents."
+version = "2.0.0"
+description = "Local personal memory, shared project recall and explicit handoffs for CLI and MCP agents."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]

@@ -7,6 +7,7 @@ import re
 import secrets
 import time
 
+from . import memory_lifecycle
 from .personal import _checked
 from .store import Store, clean, name
 
@@ -101,13 +102,15 @@ def _fields(store, text, agent, thread_id, memory_ids, lang, step=None, use_tool
 def _memories(db, ids):
     if not ids:
         return []
-    if not _exists(db, "personal_memories"):
-        raise ValueError("Selected memory is unavailable. Preview again.")
-    placeholders = ",".join("?" for _ in ids)
-    rows = db.execute(
-        f"SELECT id,body,created_at FROM personal_memories WHERE id IN ({placeholders})", ids
-    )
-    selected = {i: (i, _checked(text, "memory", _MAX_BODY), created) for i, text, created in rows}
+    # Bind the revision even for an edit that restores the same visible text.
+    selected = {
+        row["id"]: (
+            row["id"],
+            _checked(row["body"], "memory", _MAX_BODY),
+            (row["created_at"], row["revision"]),
+        )
+        for row in memory_lifecycle.active(db, ids)
+    }
     if len(selected) != len(ids):
         raise ValueError("Selected memory is unavailable. Preview again.")
     return [selected[i] for i in ids]
@@ -133,10 +136,12 @@ def _prior(db, thread_id, now):
         _TURNS + " AND t.status='done' ORDER BY c.task_id DESC LIMIT ?",
         (now, thread_id, _CONTEXT_PAIRS),
     )
-    return revision, [dict(row) for row in rows]
+    # Retain old answers for audit, but never silently reuse withdrawn context.
+    stale = memory_lifecycle.stale_turns(db)
+    return revision, [dict(row) for row in rows if row["task_id"] not in stale]
 
 
-def _compose(text, memories, prior, lang):
+def _compose(text, memories, prior, lang, *, require_all=False, included=None):
     zh = lang == "zh"
     title = " ".join(text.split())
     if len(title) > 80:
@@ -166,7 +171,11 @@ def _compose(text, memories, prior, lang):
         )
         candidate = entry + ("\n\n" + history if history else "")
         if len(body) + len(heading) + len(candidate) > _MAX_BODY:
+            if require_all:
+                raise ValueError("The reply and selected memories exceed the context budget")
             break
+        if included is not None:
+            included.append(turn["task_id"])
         history = candidate
     if history:
         body += heading + history
@@ -177,7 +186,7 @@ def _encode(data):
     return json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
-def _review(store, db, fields, nonce):
+def _review(store, db, fields, nonce, *, included=None):
     text, agent, thread_id, memory_ids, lang, link, use_tools = fields
     now = time.time()
     engine = store._engine(db, agent)
@@ -188,7 +197,7 @@ def _review(store, db, fields, nonce):
         raise ValueError("Worker is offline. Preview again.")
     revision, prior = _prior(db, thread_id, now)
     memories = _memories(db, memory_ids)
-    title, body = _compose(text, memories, prior, lang)
+    title, body = _compose(text, memories, prior, lang, included=included)
     # A heartbeat extends expiry without changing the lease secret. Restarting
     # a worker (even with the same name and engine) invalidates all old previews.
     # Preserve the original fingerprint of ordinary 0.7 conversations.
@@ -274,7 +283,8 @@ def send(
             raise ValueError("This preview was already sent")
         if not 0 <= time.time() - int(digest[:8], 16) <= _PREVIEW_SECONDS:
             raise ValueError("Confirmation expired. Preview again.")
-        review = _review(store, db, fields, digest[:24])
+        included = []
+        review = _review(store, db, fields, digest[:24], included=included)
         if not secrets.compare_digest(review["digest"], digest):
             raise ValueError("Conversation, worker or memories changed. Preview again.")
         # A competing writer may have held the SQLite lock through the session
@@ -310,6 +320,7 @@ def send(
             "VALUES (?,?,?,?,?,?)",
             (task_id, thread_id, text, request_hash, fingerprint, digest),
         )
+        memory_lifecycle.record_parents(db, task_id, included)
         if memory_ids:
             db.execute(_MEMORY_USES)
             db.execute(_MEMORY_USE_INDEX)
@@ -317,6 +328,7 @@ def send(
                 "INSERT INTO personal_memory_uses(task_id,memory_id) VALUES (?,?)",
                 ((task_id, memory_id) for memory_id in memory_ids),
             )
+            memory_lifecycle.record_uses(db, task_id, memory_ids)
         if use_tools:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS personal_tool_grants ("
@@ -337,7 +349,16 @@ def send(
         return {"task_id": task_id, "thread_id": thread_id}
 
 
-def history(store: Store):
+def _reviewable(rows, stale):
+    """Preserve historical replies for audit but flag those unfit for reuse."""
+    turns = [dict(row) for row in rows]
+    for turn in turns:
+        if turn["task_id"] in stale:
+            turn["stale"] = True
+    return turns
+
+
+def history(store: Store, *, include_stale_flags=True):
     """Bounded recent conversations, including expired and failed dispatches."""
     _check_phone(store)
     with store._transaction() as db:
@@ -349,6 +370,8 @@ def history(store: Store):
             "GROUP BY c.thread_id ORDER BY MAX(t.revision) DESC LIMIT ?",
             (_MAX_THREADS,),
         )
+        # Observers must not be able to infer private changes from a flag or ETag.
+        stale = memory_lifecycle.stale_turns(db) if include_stale_flags else set()
         result = []
         now = time.time()
         for thread_id, title in rows:
@@ -356,7 +379,7 @@ def history(store: Store):
                 _TURNS + " ORDER BY c.task_id DESC LIMIT ?", (now, thread_id, _MAX_TURNS)
             )
             result.append(
-                {"id": thread_id, "title": title, "turns": [dict(turn) for turn in turns][::-1]}
+                {"id": thread_id, "title": title, "turns": _reviewable(turns, stale)[::-1]}
             )
         return result
 
@@ -426,4 +449,4 @@ def step_runs(store: Store, *, goal_id, item_id):
             + " AND g.id=? AND r.item_id=? ORDER BY r.task_id DESC LIMIT 30",
             (time.time(), goal_id, item_id),
         )
-        return {"runs": [dict(row) for row in rows]}
+        return {"runs": _reviewable(rows, memory_lifecycle.stale_turns(db))}

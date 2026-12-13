@@ -1,6 +1,8 @@
-# ContextDock 1.5.0 的个人助理如何工作
+# ContextDock 2.0.0 的个人助理如何工作
 
 [English](personal-agent.md) · [桌面控制窗口](desktop.zh-CN.md) · [双人接力](relay.zh-CN.md) · [加密空间](vault.zh-CN.md)
+
+**2.0 新功能** · [保存与更正长期记忆](memory.zh-CN.md) · [核对 DocThinker 导入](docthinker.zh-CN.md) · [跨 Agent 共享项目决策](project-memory.zh-CN.md)
 
 ## 先拿“周六带家人去看展”试一次
 
@@ -18,9 +20,13 @@
 
 ## 什么时候把答复交给第二个 Agent
 
-在「今天」打开[双人接力](relay.zh-CN.md)，让一个 Agent 先列交通方案，另一个检查返程和换乘时间。确认后，第一个 Agent 收到你输入的请求。服务收到答复后等待十秒，再把原问题、第一份答复和固定的复核指令交给第二个 Agent。可以在派发前取消复核。两份答复留在新对话里，没有额外的记忆或工具授权。
+在「今天」打开[双人接力](relay.zh-CN.md)，让一个 Agent 先列交通方案，另一个检查返程和换乘时间。确认后，第一个 Agent 收到你输入的请求。服务收到答复后等待十秒，再把原问题、第一份答复和固定的复核指令交给第二个 Agent。可以在派发前取消复核。两份答复留在新对话里。接力时单独勾选并确认的记忆会交给两位 Agent，默认不勾选，也不授权本地工具。
 
 如果要先看答复，或希望结果和某个目标步骤关联，请在步骤旁选「交给助理」，读完后再选「交叉复核」。可以先删去家庭住址等私人内容，再决定交给谁。
+
+## 在小渡里用 DocThinker 的记忆
+
+可从 [DocThinker 长期记忆库或研究导出](docthinker.zh-CN.md)选取内容，核对后导入个人空间。导入后即使关闭 DocThinker，仍可在输入时找到相关记忆。需要让 DocThinker 查阅共享决策时，可以在 Python 中连接[项目记忆](project-memory.zh-CN.md)。
 
 ## 从 DocThinker 借鉴的四个操作
 

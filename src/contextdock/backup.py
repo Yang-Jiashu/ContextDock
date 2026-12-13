@@ -7,7 +7,17 @@ from contextlib import ExitStack, closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import assistant, backup_crypto, conversations, goals, personal, reminders, store
+from . import (
+    assistant,
+    backup_crypto,
+    conversations,
+    goals,
+    memory_lifecycle,
+    memory_links,
+    personal,
+    reminders,
+    store,
+)
 
 # Keep backups distinct from ordinary project and personal databases.
 _APPLICATION = int.from_bytes(b"CDPB", "big")
@@ -18,7 +28,13 @@ _DATA = {
     "notes": (),
     "tasks": (),
     "task_requests": (store._TASK_REQUESTS,),
-    "personal_memories": (personal._MEMORY,),
+    "personal_memories": (
+        personal._MEMORY,
+        "CREATE INDEX memory_by_body ON personal_memories(body)",
+    ),
+    "personal_memory_versions": (memory_lifecycle._VERSIONS,),
+    "personal_memory_links": (memory_links._LINKS, memory_links._INDEX),
+    "personal_docthinker_sources": (personal._DOCTHINKER,),
     "personal_memory_requests": (personal._RETRIES,),
     "personal_todos": (
         reminders._SCHEMA,
@@ -30,8 +46,10 @@ _DATA = {
         conversations._SCHEMA,
         "CREATE INDEX turns_by_thread ON conversation_turns(thread_id,task_id)",
     ),
-    "personal_memory_sources": (personal._SOURCES,),
+    "personal_memory_sources": (personal._SOURCES, personal._SOURCE_INDEX),
     "personal_memory_uses": (conversations._MEMORY_USES, conversations._MEMORY_USE_INDEX),
+    "personal_memory_seen": (memory_lifecycle._SEEN, memory_lifecycle._SEEN_INDEX),
+    "personal_turn_parents": (memory_lifecycle._PARENTS, memory_lifecycle._PARENT_INDEX),
     "personal_step_runs": (
         conversations._RUN_SCHEMA,
         "CREATE INDEX step_tasks ON personal_step_runs(item_id,task_id)",
@@ -82,6 +100,24 @@ def _identity(db, restoring):
     ):
         if tables & required and not required <= tables:
             raise ValueError("Incomplete personal data.")
+    if (
+        tables
+        & {
+            "personal_memory_versions",
+            "personal_memory_links",
+            "personal_docthinker_sources",
+            "personal_memory_seen",
+        }
+        and "personal_memories" not in tables
+    ):
+        raise ValueError("Incomplete memory database.")
+    if (
+        tables & {"personal_memory_seen", "personal_turn_parents"}
+        and "conversation_turns" not in tables
+    ):
+        raise ValueError("Missing conversations for memory dependencies.")
+    if "personal_memory_versions" in tables:
+        memory_lifecycle.validate_versions(db)
     if "personal_memory_uses" in tables and (
         not {"personal_memories", "conversation_turns"} <= tables
         or db.execute(

@@ -28,6 +28,9 @@ function memoryWithSource(memory){
   if(memory.source_task_id){
     const text=tr("查看原始记录","View original")+" · #"+memory.source_task_id;
     area.append(button("text memory-source",text,()=>inspectMemorySource(memory)));
+  }else if(memory.docthinker_id!==undefined){
+    const origin=["DocThinker",memory.docthinker_scope,"#"+memory.docthinker_id,"v"+memory.docthinker_version];
+    area.append(el("small","memory-import",origin.join(" · ")));
   }else{
     area.append(el("small","memory-manual",tr("手动保存","Saved manually")));
   }

@@ -22,6 +22,14 @@ _FIELDS = {
     "graph_sources": {"ids"},
     "step_runs": {"goal_id", "item_id"},
     "parse": {"text", "now"},
+    "memory_library": set(),
+    "memory_history": {"memory_id"},
+    "memory_suggest": {"query"},
+    "memory_revise": {"memory_id", "expected_revision", "body", "kind", "valid_until"},
+    "memory_archive": {"memory_id", "expected_revision", "archived"},
+    "memory_restore": {"memory_id", "expected_revision", "revision"},
+    "memory_link": {"source", "target", "kind", "source_revision", "target_revision"},
+    "memory_unlink": {"source", "target", "kind", "source_revision", "target_revision"},
     "remember": {"body", "request_id"},
     "memory_source": {"memory_id"},
     "forget": {"memory_id"},
@@ -73,7 +81,7 @@ def snapshot(store, phone, *, plans=None, relays=None, tasks_only=False):
         "isolated": store.isolated,
         "phone": phone,
         "workers": workers,
-        "threads": conversations.history(store),
+        "threads": conversations.history(store, include_stale_flags=not tasks_only),
         "todos": todos,
         "goals": active_goals,
         "runs": [] if tasks_only else conversations.latest_runs(store),
@@ -95,10 +103,34 @@ def mutate(store, path, data, device, *, planner=None):
     expected = _FIELDS[key]
     if key in {"preview", "send", "schedule"}:
         expected = expected | ({"step", "use_tools"} & data.keys())
-    if key == "remember" and "source_task_id" in data:
-        expected = expected | {"source_task_id"}
+    if key in {"relay_preview", "relay"} and "memory_ids" in data:
+        expected = expected | {"memory_ids"}
+    if key == "remember":
+        expected = expected | ({"source_task_id", "kind", "valid_until"} & data.keys())
+    if key == "forget" and "expected_revision" in data:
+        expected = expected | {"expected_revision"}
     if set(data) != expected:
         raise ValueError("Unexpected or missing fields")
+    if key == "memory_suggest":
+        from .memory_rank import suggest
+
+        return suggest(store, **data)
+    if key in {"memory_link", "memory_unlink"}:
+        from . import memory_links
+
+        return (memory_links.link if key == "memory_link" else memory_links.unlink)(store, **data)
+    if key.startswith("memory_") and key != "memory_source":
+        from . import memory_lifecycle as life
+
+        if key == "memory_library":
+            return {"memories": life.library(store)}
+        if key == "memory_history":
+            return {"revisions": life.history(store, **data)}
+        return {
+            "memory_revise": life.revise,
+            "memory_archive": life.archive,
+            "memory_restore": life.restore,
+        }[key](store, **data)
     if key == "import":
         from .bridges import parse_import
 

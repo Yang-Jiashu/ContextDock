@@ -1,0 +1,59 @@
+# 让下一个 Agent 接着用项目决策
+
+[English](project-memory.md) · [客户端协议](context.zh-CN.md) · [个人助手](personal-agent.zh-CN.md)
+
+后端同事确认了支付服务的重试上限。下周测试 Agent 加入时，即使中间多了几百条交接记录，也能直接查到当前决定。在同一台电脑的同一测试项目中运行下面的命令，两个 Agent 使用同一个 ContextDock 数据目录。
+
+```sh
+contextdock --agent backend memory publish "支付重试最多三次" --kind decision --request-id payments-01
+contextdock --agent qa brief
+contextdock --agent qa memory recall "支付重试"
+```
+
+查看 `result.memories`。每条结果包含当前正文、版本、创建者、编辑者和时间，以及本地计算的匹配原因和相关度。执行前请核对来源。交接摘要最多列出三条有效记忆的编号和版本。日志只记录变更和引用，不复制记忆正文。
+
+## 更新决定
+
+用返回的 `id` 和记忆版本 `revision` 替换示例数字。若另一位 Agent 已经更新，请先查看最新版本再编辑。日志事件编号与记忆版本相互独立。
+
+```sh
+contextdock --agent backend memory correct 1 "支付重试最多两次" --revision 1
+contextdock --agent qa memory get 1
+contextdock --agent qa memory history 1
+contextdock --agent backend memory archive 1 --revision 2
+contextdock --agent backend memory restore 1 --revision 3 --from-revision 2
+```
+
+- 发布 1 到 1000 个字符，可以选择 `note`、`decision`、`preference`、`experience` 或 `finding`。用 `-` 从标准输入读取正文。加上 `--source-note 7` 可关联项目日志中的已有记录。同一 Agent 重试相同发布请求时可复用请求编号。
+- 默认长期保留。临时决定可加 `--until 2030-07-01T00:00:00Z`。恢复旧版本正文时沿用当前有效期。已过期的记忆须指定未来时间或 `--until never`。
+- 召回仅检索当前有效版本。列表与详情隐藏已归档、已过期的正文。项目内所有读者，包括只读客户端，都能通过历史记录查看旧正文。列表和历史记录可用返回的 `next_before` 作为下一次查询的 `--before`，每页可选 1 到 20 条。
+- 经明确授权后，`memory forget ID --revision N` 会从项目记忆中删除所有版本。日志引用、重试键的哈希、独立笔记、备份和已经分享的副本仍可能保留。
+
+## 接入其他客户端
+
+MCP 和 [Context v1](context.zh-CN.md) 均提供 `memory_publish`、`memory_recall`、`memory_get`、`memory_history`、`memory_list`、`memory_correct`、`memory_archive`、`memory_restore` 和 `memory_forget`。运行 `contextdock --agent reviewer context stdio --read-only` 后可逐行输入以下内容。
+
+```jsonl
+{"v":1,"op":"memory_recall","query":"支付重试","limit":3}
+{"v":1,"op":"memory_get","memory_id":1}
+```
+
+**只分享核对过的项目信息。** 项目中有写权限的客户端都能修改或删除共享记忆。Agent 名称仅用来标记作者。请使用可信客户端，核对写入内容，避免发布密钥和私人对话。项目接口无法读取个人记忆或私有的 DocThinker 导入内容。个人助手在明确指定该项目时可以推荐共享记忆，默认的私人工作区独立存储。Git 推送和个人备份都不会带走项目数据库。
+
+## 在 DocThinker 中实时读取项目记忆
+
+在同一个 Python 环境中安装 ContextDock 和提供 `docthinker.memory_core` 的可信 DocThinker 版本后，可在前面的项目里运行以下示例。
+
+```python
+import asyncio
+from contextdock.docthinker_backend import project_memory_core
+
+core = project_memory_core(".")
+bundle = asyncio.run(core.recall(session_id="qa", query="支付重试"))
+for match in bundle.long_horizon_matches:
+    print(match["id"], match["version"], match["summary"])
+```
+
+这个函数创建 DocThinker 自己的 `AgentMemoryCore`，只启用项目长期记忆层并关闭写入。如果已有自己的记忆核心，可把同模块的 `ProjectMemoryBackend(".")` 作为 `AgentMemoryBackends` 的 `long_horizon` 参数，查询范围需包含 `project`。自定义数据目录可传入 `home`。
+
+每次召回都读取当前项目的有效版本。同一实例下的所有会话共享这个项目。最多返回 20 条，未评级内容的置信度统一为 0.5，相关度单独计算。后端不保存对话原文，也不会修改记忆。请在 ContextDock 中审核并主动发布变更。DocThinker 为可选依赖，将查询结果发送给模型之前请先确认内容。

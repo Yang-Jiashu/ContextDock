@@ -4,7 +4,7 @@
 
 Dori is ContextDock’s personal assistant. Your computer stores your conversations, goals, to-dos and saved memories. You can manage to-dos and preferences without a phone, Tailscale or an AI account. Connect Codex, Claude or local Ollama when you want a model response.
 
-**v1.5.0** · Start locally. Use [Check connection](phone-check.md) before joining by phone. Read-only phones can see recent chats and completion alerts. Choose full access to edit and send tasks. [Revoke old devices](devices.md) from the computer.
+**v2.0.0** · Start locally. Use [Check connection](phone-check.md) before joining by phone. Read-only phones can see recent chats and completion alerts. Choose full access to edit and send tasks. [Revoke old devices](devices.md) from the computer.
 
 To encrypt personal records on disk, select [Encrypted space](vault.md). In the CLI start with `contextdock personal --create-vault --open`, adding `--import-existing` to copy the ordinary records and keep the original. On subsequent launches use `personal --vault` for each session including a separate read-only viewer. Omitting this flag opens the ordinary space.
 
@@ -15,6 +15,8 @@ Choose **Graph** at the top or use the graph button beside a goal or memory. Tra
 **Choose your appearance.** The web app follows your system by default. On Today, tap the sun or moon beside the date to switch between [Dawn](showcase/dock-en.png) and [Moonlight](showcase/moonrise-en.png). Choose **Settings → Appearance → System** to return to automatic switching. The preference stays in your browser for the current origin, so you can choose different settings on your phone and computer.
 
 Local-only mode keeps its access key in the current tab. Keep the tab open or restart the service for a new one-use link. For the Quickstart ZIP, see the [launcher guide](../packaging/quickstart/README.md#english).
+
+**New in 2.0** · [Keep and correct long-term memories](memory.md) · [Review DocThinker imports](docthinker.md) · [Share project decisions with agents](project-memory.md)
 
 ## Follow requests on Today
 
@@ -30,10 +32,10 @@ Use Python 3.11+ on Windows, macOS or Linux. Before upgrading, stop running serv
 | Installation | On your computer |
 | --- | --- |
 | [uv](https://docs.astral.sh/uv/) | Run `uv tool install .` in the extracted source directory. Use `uv tool install --force .` for upgrades. |
-| Virtual environment | Activate it and run `python -m pip install --upgrade ./contextdock-1.5.0-py3-none-any.whl`, or run `python -m pip install --upgrade .` from source. |
+| Virtual environment | Activate it and run `python -m pip install --upgrade ./contextdock-2.0.0-py3-none-any.whl`, or run `python -m pip install --upgrade .` from source. |
 | Standalone | [Choose a build for your OS and CPU](../packaging/README.md). Keep the original path or update existing MCP client configurations. |
 
-Check `contextdock --version` against the build you installed. The wheel above is the v1.5.0 example. `contextdock check-update` queries GitHub for the latest stable release on demand. Standalone builds support [automatic staging and verified launch](updates.md). If Windows PowerShell cannot find a uv installation, run `uv tool update-shell` and reopen the terminal. For a standalone build, use your actual path, for example `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" personal --open`.
+Check `contextdock --version` against the build you installed. The wheel above is the v2.0.0 example. `contextdock check-update` queries GitHub for the latest stable release on demand. Standalone builds support [automatic staging and verified launch](updates.md). If Windows PowerShell cannot find a uv installation, run `uv tool update-shell` and reopen the terminal. For a standalone build, use your actual path, for example `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" personal --open`.
 
 ## Get started on your computer
 
@@ -55,7 +57,7 @@ If you saved a trip checklist as a [goal](goals.md) on your computer, you can re
 2. If a recent reply is available, you can quote up to 600 characters. With a goal selected, the reply comes from a step in that goal. Without a goal, the option uses a recent reply in the current chat.
 3. Check **Text to append** and choose **Append to draft**. Edit the combined text. With a model connected, select **Review** (↑ on small screens) to check the message before sending. If the source or draft changed, reopen **Pick up** to review the new version.
 
-**Unsent drafts stay in this tab.** Today and each chat keep separate drafts as you switch between them, including the linked goal step and selected memories. Reloading the page, closing the tab or disconnecting clears these drafts. They do not sync to another tab or device. Save important information as a goal, to-do or memory before switching devices.
+**Drafts are kept per browser tab.** With suggestions enabled, draft text goes to the computer hosting Dori for local matching. On paired phones this requires opting in for the session. Today and each chat keep separate drafts as you switch between them, including the linked goal step and selected memories. Reloading the page, closing the tab or disconnecting clears these drafts. They do not sync to another tab or device. Save important information as a goal, to-do or memory before switching devices.
 
 ## Keep a memory linked to its reply
 

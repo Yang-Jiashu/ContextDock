@@ -2,7 +2,9 @@
 
 [简体中文](backup.zh-CN.md) · [Desktop](desktop.md) · [Personal assistant](personal.md)
 
-ContextDock **v1.5.0** can move ordinary and encrypted personal spaces on Windows, macOS and Linux. Version 1.4.1 only handled plaintext backups. ContextDock does not upload these files. Keep them private and only restore files you trust.
+ContextDock **v2.0.0** can move ordinary and encrypted personal spaces on Windows, macOS and Linux. Version 1.4.1 only handled plaintext backups. ContextDock does not upload these files. Keep them private and only restore files you trust.
+
+**Before upgrading to 2.0**, stop all older clients and save a separate backup with your current version. Keep it for rollback. A v2 personal backup includes memory revisions, links and imported references. Project journals and DocThinker source databases need their own backups. Never open an upgraded space with a 1.x client. It cannot enforce the new retirement rules.
 
 ## Choose the space you want to move
 

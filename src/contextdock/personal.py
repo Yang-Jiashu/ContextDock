@@ -26,6 +26,16 @@ CREATE TABLE IF NOT EXISTS personal_memory_sources (
     source_task_id INTEGER NOT NULL REFERENCES conversation_turns(task_id)
 )
 """
+_SOURCE_INDEX = """
+CREATE INDEX IF NOT EXISTS memories_by_source ON personal_memory_sources(source_task_id)
+"""
+_DOCTHINKER = """
+CREATE TABLE IF NOT EXISTS personal_docthinker_sources (
+    memory_id INTEGER PRIMARY KEY REFERENCES personal_memories(id) ON DELETE CASCADE,
+    origin TEXT NOT NULL UNIQUE, scope TEXT NOT NULL, source_id TEXT NOT NULL,
+    source_version INTEGER NOT NULL, digest TEXT NOT NULL
+)
+"""
 _REPLY = """
 SELECT c.task_id,c.text,t.summary AS answer,COALESCE(t.owner,t.to_agent) AS agent
 FROM conversation_turns c JOIN tasks t ON t.id=c.task_id
@@ -54,27 +64,35 @@ def _exists(db, table):
     )
 
 
+def _private(store, *, write=False):
+    if store.agent != "phone":
+        raise ValueError("Private memories require the phone agent")
+    return store._transaction(write=write)
+
+
 def memories(store: Store) -> list[dict]:
-    with store._transaction() as db:
-        if not _exists(db, "personal_memories"):
-            return []
-        rows = db.execute("SELECT id,body,created_at FROM personal_memories ORDER BY id DESC")
-        items = [dict(row) for row in rows]
-        if _exists(db, "personal_memory_sources"):
-            sources = dict(
-                db.execute("SELECT memory_id,source_task_id FROM personal_memory_sources")
-            )
-            for item in items:
-                if item["id"] in sources:
-                    item["source_task_id"] = sources[item["id"]]
-        return items
+    from .memory_lifecycle import active
+
+    with _private(store) as db:
+        rows = active(db)
+    # Keep the original API shape on plain v1 entries, including references.
+    for item in rows:
+        if (
+            item["revision"] == 1
+            and item["kind"] == "note"
+            and item["valid_until"] is None
+            and "docthinker_id" not in item
+        ):
+            for field in ("revision", "kind", "valid_until", "status", "archived", "updated_at"):
+                del item[field]
+    return rows
 
 
 def memory_source(store: Store, *, memory_id: int) -> dict:
     """Resolve a saved link even outside the list of recent conversations."""
     if type(memory_id) is not int or not 1 <= memory_id < 2**63:
         raise ValueError("Invalid memory ID")
-    with store._transaction() as db:
+    with _private(store) as db:
         if _exists(db, "personal_memory_sources"):
             row = db.execute(
                 _REPLY + " AND c.task_id=(SELECT source_task_id FROM personal_memory_sources "
@@ -87,71 +105,115 @@ def memory_source(store: Store, *, memory_id: int) -> dict:
 
 
 def remember(
-    store: Store, *, body: str, request_id: str, source_task_id: int | None = None
+    store: Store,
+    *,
+    body: str,
+    request_id: str,
+    source_task_id: int | None = None,
+    kind: str = "note",
+    valid_until: str | None = None,
 ) -> dict:
-    body = _checked(body, "memory", 500)
-    key = hashlib.sha256(_checked(request_id, "request_id", 128).encode()).digest()
-    with store._transaction(write=True) as db:
-        db.execute(_MEMORY)
-        db.execute(_RETRIES)
-        if source_task_id is not None:
-            if (
-                type(source_task_id) is not int
-                or not 1 <= source_task_id < 2**63
-                or not _exists(db, "conversation_turns")
-                or not db.execute(_REPLY + " AND c.task_id=?", (source_task_id,)).fetchone()
-            ):
-                raise ValueError(_NO_SOURCE)
-            db.execute(_SOURCES)
-
-        # Old workspaces have no link table. Match both the text and its source
-        # so a manual save can never inherit a link from another memory.
-        join = ""
-        source = "NULL"
-        if _exists(db, "personal_memory_sources"):
-            join = "LEFT JOIN personal_memory_sources s ON s.memory_id=m.id "
-            source = "s.source_task_id"
-        old = db.execute(
-            f"SELECT m.*, {source} AS source_task_id FROM personal_memory_requests r "
-            f"LEFT JOIN personal_memories m ON m.id=r.memory_id {join}WHERE r.request_hash=?",
-            (key,),
-        ).fetchone()
-        if old is not None:
-            if old["body"] != body or old["source_task_id"] != source_task_id:
-                raise ValueError(
-                    "request_id has already been used for a different or deleted memory"
-                )
-            return {"id": old["id"], "created_at": old["created_at"]}
-
-        match = db.execute(
-            f"SELECT m.id,m.created_at FROM personal_memories m {join}"
-            f"WHERE m.body=? AND {source} IS ? ORDER BY m.id LIMIT 1",
-            (body, source_task_id),
-        ).fetchone()
-        if match:
-            item, created = match
-        else:
-            created = _now()
-            item = db.execute(
-                "INSERT INTO personal_memories(body,created_at) VALUES (?,?)", (body, created)
-            ).lastrowid
-            if source_task_id is not None:
-                db.execute(
-                    "INSERT INTO personal_memory_sources(memory_id,source_task_id) VALUES (?,?)",
-                    (item, source_task_id),
-                )
-        db.execute(
-            "INSERT INTO personal_memory_requests(request_hash,memory_id) VALUES (?,?)", (key, item)
+    with _private(store, write=True) as db:
+        return _remember(
+            db,
+            body=body,
+            request_id=request_id,
+            source_task_id=source_task_id,
+            kind=kind,
+            valid_until=valid_until,
         )
-        return {"id": item, "created_at": created}
 
 
-def forget(store: Store, *, memory_id: int) -> dict:
-    if type(memory_id) is not int or not 1 <= memory_id < 2**63:
-        raise ValueError("Invalid memory ID")
-    with store._transaction(write=True) as db:
+def _remember(
+    db, *, body, request_id, source_task_id=None, kind="note", valid_until=None, imported=False
+):
+    from . import memory_lifecycle as life
+
+    body, kind, valid_until = life.attributes(body, kind, valid_until)
+    key = hashlib.sha256(_checked(request_id, "request_id", 128).encode()).digest()
+    db.execute(_MEMORY)
+    db.execute(_RETRIES)
+    if source_task_id is not None:
+        if (
+            type(source_task_id) is not int
+            or not 1 <= source_task_id < 2**63
+            or not _exists(db, "conversation_turns")
+            or not db.execute(_REPLY + " AND c.task_id=?", (source_task_id,)).fetchone()
+            or life.turn_stale(db, source_task_id)
+        ):
+            raise ValueError(_NO_SOURCE)
+        db.execute(_SOURCES)
+        db.execute(_SOURCE_INDEX)
+
+    def equivalent(row):
+        return (
+            row["body"] == body
+            and row["kind"] == kind
+            and row["valid_until"] == valid_until
+            and row.get("source_task_id") == source_task_id
+            and ("docthinker_id" in row) == imported
+        )
+
+    old = db.execute(
+        "SELECT memory_id FROM personal_memory_requests WHERE request_hash=?", (key,)
+    ).fetchone()
+    if old is not None:
+        rows = life.library_db(db, [old[0]]) if old[0] is not None else []
+        if not rows or not equivalent(rows[0]):
+            raise ValueError("request_id has already been used for a different or deleted memory")
+        return {"id": rows[0]["id"], "created_at": rows[0]["created_at"]}
+
+    # Imported records belong to distinct source IDs even if their text is identical.
+    match = None
+    if not imported:
+        db.execute("CREATE INDEX IF NOT EXISTS memory_by_body ON personal_memories(body)")
+        candidates = [
+            row[0] for row in db.execute("SELECT id FROM personal_memories WHERE body=?", (body,))
+        ]
+        if candidates:
+            match = next((r for r in life.active(db, candidates) if equivalent(r)), None)
+    if match:
+        ident, created = match["id"], match["created_at"]
+    else:
+        created = _now()
+        ident = db.execute(
+            "INSERT INTO personal_memories(body,created_at) VALUES (?,?)", (body, created)
+        ).lastrowid
+        if source_task_id is not None:
+            db.execute(
+                "INSERT INTO personal_memory_sources(memory_id,source_task_id) VALUES (?,?)",
+                (ident, source_task_id),
+            )
+        if kind != "note" or valid_until is not None:
+            life._snapshot(
+                db,
+                {
+                    "id": ident,
+                    "revision": 1,
+                    "body": body,
+                    "kind": kind,
+                    "valid_until": valid_until,
+                    "archived": False,
+                    "updated_at": created,
+                },
+            )
+    db.execute(
+        "INSERT INTO personal_memory_requests(request_hash,memory_id) VALUES (?,?)", (key, ident)
+    )
+    return {"id": ident, "created_at": created}
+
+
+def forget(store: Store, *, memory_id: int, expected_revision: int | None = None) -> dict:
+    from . import memory_lifecycle as life
+
+    life._number(memory_id)
+    with _private(store, write=True) as db:
+        if expected_revision is not None:
+            life._head(db, memory_id, life._number(expected_revision))
         if not _exists(db, "personal_memories"):
             return {"id": memory_id, "deleted": False}
+        if _exists(db, "personal_memory_uses"):
+            life._track(db)
         db.execute("PRAGMA secure_delete=ON")
         deleted = db.execute("DELETE FROM personal_memories WHERE id=?", (memory_id,)).rowcount
         return {"id": memory_id, "deleted": bool(deleted)}
