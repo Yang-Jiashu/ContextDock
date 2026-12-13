@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Share recent conversations and task alerts with a read-only phone. The computer keeps its own private editing session when the phone disconnects. Choose full access to edit the entire personal space from your phone.
+- Back up a personal space with a passphrase from the desktop or `backup --encrypt`. Restore into an empty space with `restore --encrypt`. Existing plaintext backups remain supported. Use disk encryption for the live database.
+- Check for stable versions from the desktop or `check-update`. Only a manual check contacts GitHub. Download and installation remain manual.
+- Run `demo --regression` to follow two scripted MCP clients as they hand off a failing search test and verify a fix in a temporary project.
+- Report the ContextDock package version in MCP initialization. Previously, the SDK version appeared in its place.
+
 ## 1.4.1
 
 - Choose Dawn or Moonlight beside the date on Today. Open Settings → Appearance to follow the system again. Each browser remembers the choice for the current origin.

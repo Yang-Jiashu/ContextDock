@@ -31,6 +31,7 @@ const Activity=(()=>{
   function line(thread){
     const turn=thread.turns.at(-1),kind=phase(thread);
     const item=button("thread",null,()=>show("chat",thread.id));
+    if(readOnly)item.id="activity-"+thread.id;
     item.dataset.phase=kind;
     const engine=state.workers.find(w=>w.name===turn.agent)?.engine;
     const symbol={codex:"terminal",claude:"pen",ollama:"stack"}[engine]||"adapter";
@@ -42,7 +43,8 @@ const Activity=(()=>{
     const first=el("div","subject");
     first.append(el("strong","",thread.title),el("span","phase",status));
     const sub=el("small","byline");
-    const detail=kind==="attention"?tr("打开对话检查并重新提问","Open to review and ask again"):
+    const detail=kind==="attention"&&readOnly?tr("请在电脑上查看","Check your computer"):
+      kind==="attention"?tr("打开对话检查并重新提问","Open to review and ask again"):
       turn.answer||since(turn)||t(turn.status);
     if(turn.updated_at)item.title=thread.title+" · "+when(turn.updated_at);
     sub.append(el("span","agent-name",turn.agent),el("span","excerpt",detail));
@@ -85,6 +87,11 @@ const Activity=(()=>{
     if(!result.length){
       if(threads.length){
         list.append(button("empty",tr("这里已清空，查看全部动态","Nothing here. View all activity"),()=>choose("all"),"next"));
+      }else if(readOnly){
+        const box=el("div","start-here");
+        box.append(icon("chat"),el("strong","",t("nochat")),
+          el("p","",tr("在电脑上发起对话后，这里会自动显示进度和回复。","Start a chat on your computer to see progress and replies here.")));
+        list.append(box);
       }else{
         const connected=!!state.workers.length;
         const box=el("div","start-here");
@@ -110,6 +117,7 @@ const Activity=(()=>{
     else if(late)title=tr(late+" 项待办已逾期",late+(late===1?" overdue to-do":" overdue to-dos"));
     else if(busy)title=tr(busy+" 个任务进行中",busy+(busy===1?" active request":" active requests"));
     else if(count)title=tr("今天还有 "+count+" 项待办",count+(count===1?" to-do left today":" to-dos left today"));
+    else if(readOnly)title=tr("查看进度和回复","Follow progress and replies");
     else title=state.workers.length?tr("从一件想做的事开始。","What would you like to work on?"):tr("可以先记一条待办或提醒。","Start with a to-do or reminder.");
     const summary=$("summary");
     summary.replaceChildren(el("span","",title));

@@ -28,18 +28,20 @@ _PUBLIC = {
     "/icon-192.png": ("icon-192.png", "image/png"),
     "/icon-512.png": ("icon-512.png", "image/png"),
 }
-_ROUTES = {
+_SESSION_ROUTES = {
     "/api/pair",
     "/api/disconnect",
+    "/api/push/subscribe",
+    "/api/push/unsubscribe",
+    "/api/push/test",
+}
+_ROUTES = _SESSION_ROUTES | {
     "/api/handoff",
     "/api/task",
     "/api/assign",
     "/api/dispatch",
     "/api/preview",
     "/api/result",
-    "/api/push/subscribe",
-    "/api/push/unsubscribe",
-    "/api/push/test",
 }
 
 
@@ -126,15 +128,21 @@ class RemoteServer(AddressHTTPServer):
             raise ValueError("Use a duration in 1..168 hours")
         if type(devices) is not int or not 1 <= devices <= 5:
             raise ValueError("Use 1..5 device slots")
+        if type(edit) is not bool:
+            raise ValueError("Choose whether to allow edits")
         self.store = store
         self.lock = threading.RLock()
         if local and (not personal or origin is not None):
             raise ValueError("Loopback-only sessions require the local personal assistant")
         self.personal = personal
+        self.edit = edit
+        # Project read-only mode still exposes its board. A personal observer
+        # can see only the recent conversations, never their underlying journal.
+        self.tasks_only = personal and not edit
         self.local = local
         self.lang = lang
         self.capture_limit = threading.BoundedSemaphore(2)
-        self.document = _document(personal)
+        self.document = b"" if self.tasks_only else _document(personal)
         self.public = {
             k: (files("contextdock").joinpath(f).read_bytes(), mime)
             for k, (f, mime) in _PUBLIC.items()
@@ -176,15 +184,15 @@ class RemoteServer(AddressHTTPServer):
                 }[name.split(".")[-1]]
                 content = files("contextdock").joinpath(name).read_bytes()
                 if name == "personal.html":
+                    scope = b' data-read-only="true"' if self.tasks_only else b""
                     content = content.replace(
                         b'lang="zh-CN"',
-                        b'lang="zh-CN" data-language="' + (lang or "auto").encode() + b'"',
+                        b'lang="zh-CN" data-language="' + (lang or "auto").encode() + b'"' + scope,
                         1,
                     )
                 self.public["/" if name == "personal.html" else "/" + name] = (content, mime)
         self.origin = https_origin(origin) if origin else ""
         self.authority = self.origin.removeprefix("https://")
-        self.edit = edit
         self.nonce = secrets.token_urlsafe(24)
         self.sessions = {}
         self.codes = []
@@ -199,12 +207,17 @@ class RemoteServer(AddressHTTPServer):
             timespec="milliseconds"
         )
         self.planner = None
-        if personal:
+        if personal and edit:
             from .planner import Planner
 
             self.planner = Planner(store, deadline=self.deadline)
         self.sender = sender or PushSender("https://github.com/Yang-Jiashu")
-        self.notifications = Notifications(store, self.sender, reminders_enabled=personal)
+        self.notifications = Notifications(
+            store,
+            self.sender,
+            reminders_enabled=personal and edit,
+            conversations_only=self.tasks_only,
+        )
         super().__init__(("127.0.0.1", port), RemoteRequest)
         if local:
             self.authority = f"127.0.0.1:{self.server_port}"
@@ -249,7 +262,8 @@ class RemoteServer(AddressHTTPServer):
             # Leave revocation retryable when SQLite is temporarily busy.
             if self.planner is not None:
                 self.planner.revoke(device)
-            self.store.revoke_dispatches(device)
+            if self.edit:
+                self.store.revoke_dispatches(device)
             self.notifications.unsubscribe(device)
             del self.sessions[digest]
 
@@ -347,7 +361,7 @@ class RemoteRequest(PhoneRequest):
         s = self.server
         if not self._same_site():
             return self._respond(403, {"error": "Invalid origin"})
-        if self.path == ("/board" if s.personal else "/"):
+        if not s.tasks_only and self.path == ("/board" if s.personal else "/"):
             return self._respond(200, s.document, mime="text/html; charset=utf-8")
         if self.path == "/health":
             return self._respond(200, {"challenge": s.nonce})
@@ -360,22 +374,26 @@ class RemoteRequest(PhoneRequest):
         device = self._session(digest)
         if not device:
             return self._respond(401, {"error": "Pair this browser"})
+        if s.tasks_only and self.path != "/api/personal":
+            return self._respond(403, {"error": "Conversation access only"})
         subscribed = s.notifications.subscribed(device)
         try:
             if self.path == "/api/personal":
                 with s.lock:
-                    plans = s.planner.list_items(device)
+                    plans = s.planner.list_items(device) if s.planner is not None else []
                 body, etag = assistant.snapshot(
                     s.store,
                     {
                         "agent": "phone",
                         "edit": s.edit,
+                        "read_only": s.tasks_only,
                         "local": s.local,
                         "expires_at": s.expiry,
                         "push_key": s.sender.public_key,
                         "subscribed": subscribed,
                     },
                     plans=plans,
+                    tasks_only=s.tasks_only,
                 )
                 if not self._session(digest):
                     return self._respond(401, {"error": "Pair this browser"})
@@ -411,6 +429,10 @@ class RemoteRequest(PhoneRequest):
         digest = self._credential()
         if self.path != "/api/pair" and not self._session(digest):
             return self._respond(401, {"error": "Pair this browser"})
+        # No direct task lookup by ID. The visible replies are already included
+        # in the bounded personal snapshot. Deny new capabilities by default.
+        if s.tasks_only and self.path not in _SESSION_ROUTES:
+            return self._respond(403, {"error": "Read-only session"})
         if self.path == "/api/personal/extract":
             if not s.edit:
                 return self._respond(403, {"error": "Read-only session"})
@@ -566,12 +588,25 @@ def _print_access(server, hours, lang):
     if zh:
         mode = "允许编辑与派发" if server.edit else "只读"
         print(f"ContextDock 远程连接 · {mode} · 最多 {hours} 小时")
+        if server.tasks_only:
+            print("所有配对设备都能查看最近的提问和回复，其中可能含有隐私。请在电脑端派发任务。")
+        elif server.personal:
+            print("配对设备可读写整个空间。只想查看最近对话和接收通知时，请改用 --read-only。")
         print("保持电脑唤醒和此窗口运行，Ctrl+C 停止。用手机打开私网地址。")
         print("iPhone 请先用 Safari 添加到主屏幕，从图标启动后再配对。安卓可用 Chrome。")
         print("每台设备使用一个不同的配对码，10 分钟内有效。请勿分享配对码或终端截图。")
     else:
         mode = "edit and dispatch" if server.edit else "read only"
         print(f"ContextDock remote | {mode} | up to {hours} h")
+        if server.tasks_only:
+            print(
+                "All paired devices can see recent requests and replies, including sensitive text."
+            )
+            print("Send tasks from your computer.")
+        elif server.personal:
+            print(
+                "Paired devices can edit the whole space. For recent chats and alerts, use --read-only."
+            )
         print("Keep this computer awake and the command running. Ctrl+C stops sharing.")
         print(
             "On iPhone add the page to the Home Screen, then pair from the icon. On Android use Chrome."

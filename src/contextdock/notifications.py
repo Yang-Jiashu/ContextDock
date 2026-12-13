@@ -55,10 +55,13 @@ def _payload(lang: str, task_id: int | None = None, todo_id: int | None = None) 
 class Notifications:
     """Track one completion cursor per endpoint for the life of a remote server."""
 
-    def __init__(self, store: Store, sender, *, reminders_enabled: bool = False):
+    def __init__(
+        self, store: Store, sender, *, reminders_enabled: bool = False, conversations_only=False
+    ):
         self._store = store
         self._sender = sender
-        self._reminders_enabled = reminders_enabled
+        self._conversations_only = conversations_only
+        self._reminders_enabled = reminders_enabled and not conversations_only
         self._devices: dict[str, _Destination] = {}
         self._lock = Lock()
         self._polling = Lock()
@@ -164,11 +167,23 @@ class Notifications:
                     "ORDER BY revision",
                     (min(t.cursor for t in targets),),
                 ).fetchall()
+            visible = None
+            if self._conversations_only and rows:
+                from .conversations import history
+
+                # Apply the same history limits as the read-only page. Even a
+                # title-free alert would disclose a private board task ID.
+                visible = {
+                    turn["task_id"] for thread in history(self._store) for turn in thread["turns"]
+                }
             for task_id, revision in rows:
                 if not targets:
                     break
                 for target in targets.copy():
                     if revision <= target.cursor:
+                        continue
+                    if visible is not None and task_id not in visible:
+                        target.cursor = revision
                         continue
                     result = self._send(target, task_id)
                     if result == "gone":

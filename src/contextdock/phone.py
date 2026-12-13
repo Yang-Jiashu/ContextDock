@@ -138,6 +138,7 @@ class PhoneServer(AddressHTTPServer):
 class PhoneRequest(BaseHTTPRequestHandler):
     server: PhoneServer
     disconnecting = False
+    _body_read = False
 
     def setup(self):
         self.request.settimeout(8)
@@ -145,7 +146,40 @@ class PhoneRequest(BaseHTTPRequestHandler):
             self.request = self.server.tls.wrap_socket(self.request, server_side=True)
         super().setup()
 
+    def _body_size(self):
+        headers = getattr(self, "headers", None)
+        if headers is None or "Transfer-Encoding" in headers:
+            return None
+        sizes = headers.get_all("Content-Length", [])
+        if len(sizes) != 1 or len(sizes[0]) > 9 or not sizes[0].isascii() or not sizes[0].isdigit():
+            return None
+        return int(sizes[0])
+
+    def _discard_rejected_post(self):
+        # HTTP/1.0 closes the socket after a response. Windows can reset the
+        # connection if the body of an early 401/403 is still in flight.
+        # The response has already been sent, outside the session lock.
+        if self._body_read or getattr(self, "command", None) != "POST":
+            return
+        remaining = min(self._body_size() or 0, 64 * 1024)
+        deadline = time.monotonic() + 0.25
+        while remaining:
+            timeout = deadline - time.monotonic()
+            if timeout <= 0:
+                break
+            self.connection.settimeout(timeout)
+            # read1 performs at most one socket read, so a slow sender cannot
+            # extend the total deadline. Never interpret or save these bytes.
+            chunk = self.rfile.read1(min(remaining, 8192))
+            if not chunk:
+                break
+            remaining -= len(chunk)
+
     def finish(self):
+        try:
+            self._discard_rejected_post()
+        except OSError:
+            pass
         try:
             super().finish()
         finally:
@@ -227,20 +261,14 @@ class PhoneRequest(BaseHTTPRequestHandler):
             or len(self.headers.get_all("Content-Type", [])) != 1
         ):
             return self._respond(415, {"error": "Send a JSON object"})
-        sizes = self.headers.get_all("Content-Length", [])
-        if (
-            "Transfer-Encoding" in self.headers
-            or len(sizes) != 1
-            or len(sizes[0]) > 9
-            or not sizes[0].isascii()
-            or not sizes[0].isdigit()
-        ):
+        size = self._body_size()
+        if size is None:
             return self._respond(400, {"error": "Invalid content length"})
-        size = int(sizes[0])
         if size > limit:
             return self._respond(413, {"error": "Request too large"})
         try:
             raw = self.rfile.read(size)
+            self._body_read = True
             if len(raw) != size:
                 raise ValueError
             data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)

@@ -155,25 +155,38 @@ def _error(exc, zh):
 class _Session:
     """The service thread owns the server, worker group and private proxy lifetime."""
 
-    def __init__(self, *, local, engines, lang, home=None, devices=3, hours=24, ollama_model=None):
+    def __init__(
+        self,
+        *,
+        local,
+        engines,
+        lang,
+        home=None,
+        devices=3,
+        hours=24,
+        ollama_model=None,
+        read_only=False,
+    ):
+        if read_only and (local or engines or ollama_model):
+            raise ValueError("The phone viewer must run separately from local workers.")
         self.stop = Event()
         self.events = SimpleQueue()
         self.thread = Thread(
             target=self._serve,
-            args=(local, engines, lang, home, devices, hours, ollama_model),
+            args=(local, engines, lang, home, devices, hours, ollama_model, read_only),
             name="contextdock-desktop",
         )
 
-    def _serve(self, local, engines, lang, home, devices, hours, ollama_model):
+    def _serve(self, local, engines, lang, home, devices, hours, ollama_model, read_only):
         error = None
         try:
             remote.serve_remote(
                 assistant.workspace(None, home),
                 personal=True,
-                edit=True,
+                edit=not read_only,
                 local=local,
                 devices=1 if local else devices,
-                hours=24 if local else hours,
+                hours=hours,
                 ollama_model=ollama_model,
                 workers=list(engines),
                 lang=lang,
@@ -326,6 +339,7 @@ class _Window:
         self.home = home
         self.service_lang = lang
         self.session = self.server = self.image = None
+        self.viewer = self.viewer_server = self.viewer_options = None
         self.closing = self.revealed = False
         self.previous = None
         self.checking = False
@@ -427,8 +441,9 @@ class _Window:
         self.mode = tk.StringVar(root, value="local")
         for i, (value, title) in enumerate(
             (
-                ("local", t("只在本机", "This computer")),
-                ("phone", t("电脑与手机", "Computer and phones")),
+                ("local", t("只在本机", "Local only")),
+                ("view", t("手机只读", "View on phone")),
+                ("phone", t("手机可操作", "Full access")),
             )
         ):
             choices.columnconfigure(i, weight=1, uniform="mode")
@@ -550,6 +565,9 @@ class _Window:
             fg=MUTED,
             wrap=inner - 30,
         ).pack(fill="x", pady=(7, 0))
+        from . import maintenance
+
+        self.maintenance = maintenance.Controls(self.setup, home, t)
 
         self.actions = tk.Frame(body, bg=PAPER)
         self.actions.pack(fill="x", pady=(20, 0))
@@ -572,6 +590,9 @@ class _Window:
             style="End.TButton",
             command=self._stop,
             state="disabled",
+        )
+        self.viewer_button = ttk.Button(
+            self.actions, style="Soft.TButton", command=self._toggle_viewer, cursor="hand2"
         )
         self.status = label(body, fg=INK, bold=True)
         self.panel = tk.Frame(
@@ -726,11 +747,28 @@ class _Window:
             )
         else:
             self.phone.pack(fill="x", before=self.note, pady=(4, 8))
-            self.start.configure(text=t("启动手机访问", "Start phone access"))
+            viewing = self.mode.get() == "view"
+            self.start.configure(
+                text=t("启动并打开助理", "Start and open assistant")
+                if viewing
+                else t("启动手机访问", "Start phone access")
+            )
+            permission = (
+                t(
+                    "电脑可派发任务，手机仅查看近期对话和接收完成通知。",
+                    "Send from this computer. Phones can only read recent chats and get completion alerts.",
+                )
+                if viewing
+                else t(
+                    "所有配对设备都能读写整个个人空间、派发任务。",
+                    "Each device can read and edit the entire personal space and send tasks.",
+                )
+            )
             self.note.configure(
-                text=t(
-                    "每次配对占一个名额。请连接同一 Tailscale 私网，启用 MagicDNS 和 HTTPS。电脑域名将进入公开证书日志。配对设备均可读写。",
-                    "One slot per pairing. Join the same Tailscale network with MagicDNS and HTTPS. The hostname enters public certificate logs. Paired devices can read and edit.",
+                text=permission
+                + t(
+                    "请连接同一 Tailscale 私网，启用 MagicDNS 和 HTTPS。电脑域名将进入公开证书日志。",
+                    " Join the same Tailscale network with MagicDNS and HTTPS. The hostname enters public certificate logs.",
                 )
             )
         self._status()
@@ -770,19 +808,22 @@ class _Window:
         self.actions.pack_configure(pady=0)
         self.start.pack_forget()
         self.inspect.pack_forget()
+        viewing = self.mode.get() == "view"
         mode = (
-            self._t("只在本机", "This computer")
-            if local
-            else self._t("电脑与手机", "Computer and phones")
+            self._t("只在本机", "This computer") if local else self._t("手机可操作", "Full access")
         )
+        if viewing:
+            mode = self._t("手机只读", "Read only")
+            self.viewer_options = (devices, hours)
         self.running.configure(text="  ·  ".join([mode, *(ENGINES[key] for key in engines)]))
-        self.running.pack(side="left")
+        self.running.configure(wraplength=260 if viewing else 380)
         self.stop.pack(side="right")
+        self.running.pack(side="left")
         self.stop.state(["!disabled"])
         self._status(fg=INK, text=self._t("正在启动…", "Starting…"))
         self.hint.configure(text="")
         self.session = _Session(
-            local=local,
+            local=local or viewing,
             devices=devices,
             hours=hours,
             ollama_model=model,
@@ -793,10 +834,10 @@ class _Window:
         self.session.thread.start()
 
     def _open(self):
-        if self.server and self.session:
-            access = _access(self.server)
+        if self.server and self.session and (not self.viewer or self.viewer_server):
+            access = _access(self.viewer_server or self.server)
             if access:
-                self.session.open(access)
+                (self.viewer or self.session).open(access)
 
     def _reveal(self):
         self.revealed = not self.revealed
@@ -804,7 +845,9 @@ class _Window:
         self._display()
 
     def _display(self):
-        a = _access(self.server)
+        if self.viewer and (not self.viewer_server or self.viewer.stop.is_set()):
+            return
+        a = _access(self.viewer_server or self.server)
         if not a or a == self.previous:
             return
         if not self.hint.winfo_manager():
@@ -832,11 +875,75 @@ class _Window:
                 f"配对剩余 {a.remaining // 60}:{a.remaining % 60:02} · 请勿分享截图。",
                 f"Pair within {a.remaining // 60}:{a.remaining % 60:02}. Keep codes private.",
             )
+        elif self.viewer:
+            text = t(
+                "需要新码时，断开手机再重新连接。", "Disconnect and reconnect phones for new codes."
+            )
         else:
             text = t("需要新配对码时，请停止并重新启动。", "Restart for new pairing codes.")
         self.codes.configure(text=text)
         if a.local and a.sessions:
             self.panel.pack_forget()
+            # Give the owner a separate local-only session and never expose
+            # that credential or its workers through the read-only listener.
+            if self.viewer_options and not self.viewer_button.winfo_manager():
+                self.viewer_button.pack(side="right", padx=8, before=self.running)
+                self._toggle_viewer()
+
+    def _toggle_viewer(self):
+        if self.viewer:
+            self.viewer.stop.set()
+            self.viewer_button.state(["disabled"])
+            self._status(text=self._t("正在断开手机…", "Disconnecting phones…"))
+            self._clear_panel()
+            return
+        devices, hours = self.viewer_options
+        self._clear_panel()
+        self.viewer = _Session(
+            local=False,
+            read_only=True,
+            engines=[],
+            lang=self.service_lang,
+            home=self.home,
+            devices=devices,
+            hours=hours,
+        )
+        self.viewer_button.configure(text=self._t("断开手机", "Disconnect phones"))
+        self._status(
+            text=self._t(
+                "电脑已连接，正在启动手机只读访问…", "Computer ready. Starting read-only access…"
+            )
+        )
+        self.viewer.thread.start()
+
+    def _poll_viewer(self):
+        try:
+            while self.viewer:
+                event, data = self.viewer.events.get_nowait()
+                if event == "ended":
+                    self.viewer = self.viewer_server = None
+                    self._clear_panel()
+                    self.viewer_button.configure(text=self._t("连接手机", "Connect phones"))
+                    self.viewer_button.state(["!disabled"])
+                    self._status(
+                        text=data
+                        or self._t(
+                            "手机已断开，电脑仍在运行。",
+                            "Phones disconnected. Local work continues.",
+                        ),
+                        fg=ALERT if data else MUTED,
+                    )
+                    self.hint.pack(fill="x", pady=(8, 0))
+                    self.hint.configure(
+                        text=self._t(
+                            "请保留本机网页。可重新连接手机。",
+                            "Keep the local tab open. You can reconnect phones.",
+                        )
+                    )
+                elif event == "ready" and not self.viewer.stop.is_set():
+                    self.viewer_server = data
+        except Empty:
+            pass
 
     def _ready(self, access):
         self.panel.pack(fill="x", pady=10)
@@ -855,10 +962,12 @@ class _Window:
                 "iPhone 先用 Safari 添加到主屏幕，再从图标启动。安卓可用 Chrome。每台设备使用不同的码，配对后在设置里开启通知并发送测试。请保持电脑唤醒和本窗口开启。",
                 "On iPhone add to the Home Screen in Safari, then open the icon. Use Chrome on Android. Enter a different code per device. Enable and test alerts in settings. Keep the computer awake and this window open.",
             )
+        if self.viewer_server:
+            tip = self._t("请保留本机网页。", "Keep the local tab open. ") + tip
         self.hint.configure(text=tip)
 
-    def _clear(self):
-        self.server = self.previous = None
+    def _clear_panel(self):
+        self.previous = None
         self.revealed = False
         self.panel.pack_forget()
         self.hint.pack_forget()
@@ -868,6 +977,14 @@ class _Window:
         self.qr.configure(image="")
         self.image = None
         self.hint.configure(text="")
+
+    def _clear(self):
+        self._clear_panel()
+        self.server = self.viewer_server = self.viewer_options = None
+        self.viewer_button.pack_forget()
+        self.viewer_button.state(["!disabled"])
+        if self.viewer:
+            self.viewer.stop.set()
 
     def _stop(self):
         if self.session:
@@ -883,6 +1000,29 @@ class _Window:
         else:
             self.root.destroy()
 
+    def _finish(self, data):
+        # Keep Tk responsive while the private proxy releases its port.
+        if self.viewer and self.viewer.thread.is_alive():
+            self.root.after(100, self._finish, data)
+            return
+        self.viewer = None
+        self.session = None
+        if self.closing:
+            self.root.destroy()
+            return
+        self.stop.pack_forget()
+        self.running.pack_forget()
+        self.form.pack(fill="x", before=self.actions)
+        self.actions.pack_configure(pady=(20, 0))
+        self.start.pack(side="left", expand=True, fill="x")
+        self.inspect.pack(side="left", padx=(12, 0), fill="y")
+        self.stop.state(["disabled"])
+        self._status(
+            fg=ALERT if data else MUTED,
+            text=data or self._t("服务已停止。", "Service stopped."),
+        )
+        self.root.after(200, self._tick)
+
     def _tick(self):
         if self.checking:
             self._show_results()
@@ -892,21 +1032,8 @@ class _Window:
                     event, data = self.session.events.get_nowait()
                     if event == "ended":
                         self._clear()
-                        self.session = None
-                        if self.closing:
-                            self.root.destroy()
-                            return
-                        self.stop.pack_forget()
-                        self.running.pack_forget()
-                        self.form.pack(fill="x", before=self.actions)
-                        self.actions.pack_configure(pady=(20, 0))
-                        self.start.pack(side="left", expand=True, fill="x")
-                        self.inspect.pack(side="left", padx=(12, 0), fill="y")
-                        self.stop.state(["disabled"])
-                        self._status(
-                            fg=ALERT if data else MUTED,
-                            text=data or self._t("服务已停止。", "Service stopped."),
-                        )
+                        self._finish(data)
+                        return
                     elif not self.session.stop.is_set():
                         if event == "ready":
                             self.server = data
@@ -920,7 +1047,10 @@ class _Window:
             except Empty:
                 pass
             if self.server:
-                self._display()
+                if self.viewer:
+                    self._poll_viewer()
+                if self.viewer_server or not self.viewer_button.winfo_manager():
+                    self._display()
         self.root.after(200, self._tick)
 
 
@@ -947,6 +1077,7 @@ def run_desktop(lang=None, *, home=None):
     try:
         root.mainloop()
     finally:
-        if window.session:
-            window.session.stop.set()
-            window.session.thread.join()
+        for session in (window.viewer, window.session):
+            if session:
+                session.stop.set()
+                session.thread.join()

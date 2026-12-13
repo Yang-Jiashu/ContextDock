@@ -22,7 +22,7 @@ from check_remote import MOCK, Recorder
 from loopback_https import HOST, Proxy, certificate, running
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 
-from contextdock import reminders
+from contextdock import conversations, reminders
 from contextdock.listener import AddressHTTPServer
 from contextdock.remote import make_remote_server
 from contextdock.store import Store
@@ -257,6 +257,79 @@ def verify(browser: Browser, url: str, codes, desktop: Store, sender: Recorder):
         assert not errors, errors
 
 
+def verify_reader(browser: Browser, reader, desktop: Store):
+    """A task-only phone can read replies and subscribe, including at 320px."""
+    errors, writes = [], []
+    url = reader.origin + "/"
+    with (
+        device(browser, reader.sender, 320, errors) as context,
+        _lease(desktop, "codex") as (_, lease),
+    ):
+        page = context.new_page()
+        page.on("request", lambda r: writes.append(r.url) if r.method == "POST" else None)
+        find = page.locator
+        page.goto(url)
+        expect(find("#pair-help")).to_contain_text("不能修改")
+        find("#pair-code").fill(reader.codes[0])
+        find("#pair-submit").tap()
+        expect(find("#access-mode")).to_have_text("只读")
+        for name in ("compose", "nav", "graph-open", "find", "agenda", "shortcuts"):
+            expect(find("#" + name)).to_be_hidden()
+        for value in (MEMORY, PRIVATE, REMINDER):
+            expect(find("body")).not_to_contain_text(value)
+        fits(page)
+        page.keyboard.press("Control+k")
+        expect(find("dialog[open]")).to_have_count(0)
+        find("#latest .thread").first.tap()
+        expect(find("#turns")).to_contain_text(FOLLOW_ANSWER)
+        expect(find("#turns button")).to_have_count(0)
+        expect(find("#new")).to_be_hidden()
+        fits(page)
+        find("#activity-back").tap()
+        enable_alerts(page, reader.sender)
+        fields = {
+            "text": "检查行程",
+            "agent": "codex",
+            "lang": "zh",
+            "thread_id": None,
+            "memory_ids": [],
+        }
+        preview = conversations.preview(reader.store, **fields)
+        task = conversations.send(
+            reader.store,
+            **fields,
+            digest=preview["digest"],
+            request_id="test-view",
+            device="desktop",
+        )["task_id"]
+        assert desktop.claim_dispatch(token=lease)["task"]["id"] == task
+        page.evaluate("refresh()")
+        find('[data-filter="working"]').tap()
+        find("#latest .thread").tap()
+        expect(find("#turns")).to_contain_text("检查行程")
+        desktop.change_task(task, "finish", "行程已核对")
+        assert reader.sender.messages.get(timeout=12)["task_id"] == task
+        expect(find("#turns")).to_contain_text("行程已核对", timeout=10000)
+        page.goto("about:blank")
+        page.goto(url + "#task=999999")
+        expect(find("#toast")).to_contain_text("不在最近对话中")
+        page.goto("about:blank")
+        page.goto(url + f"#task={task}")
+        expect(find("#turns")).to_contain_text("行程已核对")
+        find("#settings").tap()
+        expect(find("#board-link")).to_be_hidden()
+        find("#preferences .language").tap()
+        expect(find("#access-mode")).to_have_text("Read only")
+        expect(find("#session-desc")).to_contain_text("Only recent")
+        find("#disconnect").tap()
+        expect(find("#pair-code")).to_be_visible()
+        expect(find("body")).not_to_contain_text("行程已核对")
+        assert not errors, errors
+        assert all(
+            path.endswith(("/pair", "/subscribe", "/test", "/disconnect")) for path in writes
+        )
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -285,6 +358,14 @@ def main():
                     )
                 with getattr(pw, engine).launch(**options) as browser:
                     verify(browser, origin + "/", list(server.codes), desktop, sender)
+                    with (
+                        make_remote_server(
+                            phone, origin=origin, edit=False, sender=Recorder(), personal=True
+                        ) as reader,
+                        running(reader),
+                    ):
+                        proxy.backend_port = reader.server_port
+                        verify_reader(browser, reader, desktop)
                     print(
                         f"Personal assistant passed on {engine} {browser.version} with simulated delivery."
                     )

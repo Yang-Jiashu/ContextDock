@@ -32,6 +32,8 @@ def check_menus(entry: Path) -> None:
         (["2", "3"], ["personal", "--remote", "--worker", "codex", "--worker", "claude"]),
         (["1", "4", "local:8b"], ["personal", "--open", "--worker", "ollama"]),
         (["3"], ["desktop"]),
+        (["4", ""], ["demo", "--regression"]),
+        (["5"], ["personal", "--remote", "--read-only"]),
     ):
         with (
             patch.dict(os.environ),

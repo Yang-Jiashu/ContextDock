@@ -9,7 +9,15 @@ try {language=localStorage.getItem("contextdock.language")||language;} catch {}
 if (!["zh","en"].includes(language)) language=navigator.language.startsWith("zh")?"zh":"en";
 const zh=()=>language==="zh";
 const tr=(a,b)=>zh()?a:b;
+let readOnly=document.documentElement.dataset.readOnly==="true";
+const taskCopy={
+  pair:["只读查看任务","View tasks only"],
+  notifications:["任务完成通知","Task completion alerts"],
+  expired:["任务已停止或未被领取，请在电脑上检查。","Stopped or unclaimed. Check this task on your computer."],
+  activity:["最近对话","Recent chats"],
+};
 const copy={
+  readOnly:["只读","Read only"],
   appearance:["外观","Appearance"],system:["跟随系统","System"],dawn:["晨光","Dawn"],night:["月夜","Moonlight"],
   activity:["任务动态","Agent activity"],allChats:["对话","Chats"],search:["搜索","Search"],connectAgent:["连接 Agent","Connect agent"],
   resume:["接着做","Pick up"],goals:["目标","Goals"],newGoal:["新建目标","New goal"],makePlan:["让 AI 拆解","Plan with AI"],importGoal:["导入清单","Import a list"],
@@ -35,7 +43,7 @@ const copy={
   setup:["还没有在线的 Agent。点下方「连接 Agent」查看接入步骤。","Choose Connect agent below to set up your first chat."],
   failed:["连接失败，请检查网络和电脑服务。","Could not connect. Check the network and computer service."],
 };
-const t=k=>copy[k][zh()?0:1];
+const t=k=>((readOnly&&taskCopy[k])||copy[k])[zh()?0:1];
 function el(tag,cls,text) {
   const x=document.createElement(tag);
   if(cls) x.className=cls;
@@ -115,6 +123,14 @@ function translate(){
   }
   $("pair-help").textContent=local?tr("请从电脑终端打开新的个人助理链接。","Open a new assistant link from your terminal."):
     tr("输入电脑上显示的 10 位配对码，每台设备用不同的码。","Enter the ten digits on your computer. Each device needs its own code.");
+  if(readOnly)$("pair-help").textContent=tr(
+    "这台设备能查看最近的提问和回复，接收完成通知，不能修改或派发任务。",
+    "This device can read recent questions and replies and receive completion alerts. It cannot edit or send tasks."
+  )+" "+$("pair-help").textContent;
+  else if(!local)$("pair-help").textContent=tr(
+    "配对后可读写整个个人空间并派发任务。只连接你信任的设备。",
+    "Pairing allows this device to read and edit your entire personal space and send tasks. Pair only trusted devices."
+  )+" "+$("pair-help").textContent;
   $("pair-tip").textContent=local?tr("链接 10 分钟内有效。若已用完，请重启服务。","Links last ten minutes. Restart the service if all links were used."):
     tr("iPhone 请先在 Safari 选择「分享」→「添加到主屏幕」，从图标启动后再配对。安卓可用 Chrome。","On iPhone, use Safari → Share → Add to Home Screen and pair from the icon. On Android use Chrome.");
   for(const [id,title] of Object.entries({bell:t("notifications"),settings:t("settings"),"settings-close":tr("关闭","Close"),"continue-work":t("resume"),worker:tr("选择 Agent","Choose an agent"),composer:t("prompt"),"thread-select":t("recent"),"draft-text":tr("内容","Content")})) label($(id),title);
@@ -219,6 +235,14 @@ async function refresh(){
     if(r.status!==304){
       const data=await r.json();
       if(stamp!==fresh)return;
+      // A service restart on the same origin may change this browser's access.
+      // Drop drafts, open dialogs and any earlier workspace data before rendering.
+      if(readOnly!==!!data.phone.read_only){
+        lock();
+        readOnly=!!data.phone.read_only;
+        document.documentElement.dataset.readOnly=String(readOnly);
+        translate();
+      }
       if(!state){
         const left=Date.parse(data.phone.expires_at)-(Date.parse(r.headers.get("Date"))||Date.now());
         expireTimer=setTimeout(()=>lock(tr("会话已过期。","Session expired.")),Math.max(0,left));
@@ -330,7 +354,7 @@ function chats(){
       a.id="task-"+turn.task_id;
       a.toggleAttribute("data-waiting",["open","claimed"].includes(turn.status));
       a.append(el("small","",turn.agent+" · #"+turn.task_id),el("p","",turn.answer||t(turn.status)));
-      if(turn===thread.turns.at(-1)&&turn.status==="expired"){
+      if(!readOnly&&turn===thread.turns.at(-1)&&turn.status==="expired"){
         const retry=button("text",tr("把原问题放入草稿","Use original question"),()=>{
           const input=$("composer");
           if(!input.value.trim()){
@@ -343,7 +367,7 @@ function chats(){
         },"resume");
         a.append(retry);
       }
-      if(turn.answer){
+      if(turn.answer&&!readOnly){
         const todo=button("text",t("addTodo"),()=>draft("todo",turn.answer.slice(0,240)),"plus");
         const save=button("text",t("remember"),()=>rememberReply(turn),"memory");
         const row=el("div","row");row.append(todo,save,shareButton(turn.answer),planFromReply(turn));a.append(row);
@@ -400,19 +424,23 @@ function render(){
   lastMinute=localTime(now);
   if(current&&!busy&&!state.threads.some(x=>x.id===current)){
     if(view==="chat"){
-      saveComposer(current);restoreComposer("new");
+      if(readOnly)view="today";
+      else {saveComposer(current);restoreComposer("new");}
       toast(tr("原对话已不在最近记录中。","That chat is no longer in recent history."));
     }
     current=null;newChat=true;
   }
   $("date").textContent=now.toLocaleDateString(zh()?"zh-CN":"en-US",{weekday:"long",month:"long",day:"numeric"});
-  $("greeting").textContent=hour<12?tr("早上好","Good morning"):hour<18?tr("下午好","Good afternoon"):tr("晚上好","Good evening");
+  $("greeting").textContent=readOnly?tr("任务动态","Agent activity"):hour<12?tr("早上好","Good morning"):hour<18?tr("下午好","Good afternoon"):tr("晚上好","Good evening");
   $("space-name").textContent=state.isolated?t("local"):state.project;
   $("connected").textContent=state.workers.length?tr(state.workers.length+" 个 Agent 在线",state.workers.length+" online"):t(state.phone.local?"localOnly":"secure");
   document.querySelector(".dot").classList.toggle("active",state.workers.length>0);
   $("bell").setAttribute("aria-pressed",String(state.phone.subscribed));
-  $("session-name").textContent=(state.isolated?t("local"):state.project)+" · "+t(state.phone.local?"localOnly":"secure");
-  $("session-desc").textContent=state.isolated?
+  const space=readOnly?t("readOnly"):state.isolated?t("local"):state.project;
+  $("session-name").textContent=space+" · "+t(state.phone.local?"localOnly":"secure");
+  $("session-desc").textContent=readOnly?
+    tr("仅显示最近的提问和回复。请在电脑上处理任务。","Only recent questions and replies are visible. Manage tasks on your computer."):
+    state.isolated?
     tr("数据保存在电脑的独立空间，配对设备共享。","Stored in a separate space on this computer, shared with paired devices."):
     tr("已连接项目。发送给模型的内容也会保存到项目共享记录。","Connected to a project. Messages sent to models also enter its shared journal.");
   $("expiry").textContent=tr("会话到期  ","Session ends  ")+when(state.phone.expires_at);
@@ -422,11 +450,16 @@ function render(){
     if(view===id)nav.setAttribute("aria-current","page");else nav.removeAttribute("aria-current");
   }
   document.body.dataset.view=view;
-  $("compose").hidden=!(view==="today"||view==="chat");
+  $("access-mode").hidden=!readOnly;
+  $("activity-back").hidden=!readOnly||view!=="chat";
+  $("compose").hidden=readOnly||!(view==="today"||view==="chat");
   $("home-info").hidden=view!=="today";
-  const stay=view==="chat" && window.scrollY+innerHeight>=document.documentElement.scrollHeight-100;
-  lists();renderPlans();chats();setupComposer();renderGoals();renderAlerts(state.phone);
-  Dock.sync();
+  const stay=!readOnly&&view==="chat"&&window.scrollY+innerHeight>=document.documentElement.scrollHeight-100;
+  if(!readOnly){lists();renderPlans();}
+  chats();
+  if(!readOnly){setupComposer();renderGoals();}
+  renderAlerts(state.phone);
+  if(!readOnly)Dock.sync();
   if(stay)scrollTo(0,chatBottom());
 }
 function chatBottom(){
@@ -435,6 +468,24 @@ function chatBottom(){
 }
 function show(next,thread){
   if(!state)return;
+  if(readOnly){
+    if(next==="chat"&&!state.threads.some(x=>x.id===thread))return;
+    const previousPage=view, previousThread=current;
+    view=next==="chat"?"chat":"today";
+    current=view==="chat"?thread:null;
+    render();
+    if(current){
+      $("activity-back").focus({preventScroll:true});
+      $("turns").lastElementChild?.scrollIntoView({block:"start"});
+    }else{
+      // The active filter may have lost this thread while we were reading.
+      const row=$("activity-"+previousThread)||$("latest").querySelector("button");
+      scrollTo(0,0);
+      row?.focus();
+    }
+    Dock.switchPage(view,previousPage);
+    return;
+  }
   const previousPage=view, before=draftKey(view,current);
   if(next==="chat"){
     if(thread!==undefined){current=thread;newChat=!thread;}
@@ -457,7 +508,7 @@ function show(next,thread){
 }
 function openTarget(){
   const {todo,task}=target; target={};
-  if(todo){
+  if(todo&&!readOnly){
     show("todos");
     const row=$("todo-"+todo);
     if(row){
@@ -468,7 +519,8 @@ function openTarget(){
     if(thread){
       show("chat",thread.id);
       $("task-"+task)?.scrollIntoView({block:"center"});
-    }else location.assign("/board#task="+Number(task));
+    }else if(readOnly)toast(tr("任务不在最近对话中，请在电脑上查看。","This task is outside recent chats. Check your computer."));
+    else location.assign("/board#task="+Number(task));
   }
 }
 const randomId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
@@ -637,10 +689,11 @@ $("include-memory").onclick=()=>{$("choices").hidden=!$("choices").hidden;memory
 $("connect-agent").onclick=()=>ConnectGuide.open();
 $("find").querySelector("kbd").textContent=/Mac|iPhone|iPad/.test(navigator.platform)?"⌘ K":"Ctrl K";
 document.addEventListener("keydown",e=>{
-  if(state&&!busy&&!e.isComposing&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"&&!document.querySelector("dialog[open]")){
+  if(state&&!readOnly&&!busy&&!e.isComposing&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"&&!document.querySelector("dialog[open]")){
     e.preventDefault();$("find").click();
   }
 });
+$("activity-back").onclick=()=>show("today");
 $("start-chat").onclick=$("new").onclick=()=>{show("chat",null);$("composer").focus();};
 $("thread-select").onchange=()=>show("chat",Number($("thread-select").value)||null);
 $("all-todos").onclick=()=>show("todos");

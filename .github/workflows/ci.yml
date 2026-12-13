@@ -40,8 +40,24 @@ jobs:
           python -m pip install pytest dist/*.whl
           python -m pip check
           contextdock --help
-          python -m pytest -q
+          if [ "${{ matrix.python }}" = "3.12" ]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends xauth xvfb tk8.6
+            python -m pip install pytest-cov
+            xvfb-run -a python -c 'import tkinter; tkinter.Tk().destroy()'
+            xvfb-run -a python -m pytest -q --cov=contextdock --cov-report=term --cov-report=html
+            python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+          else
+            python -m pytest -q
+          fi
           python examples/check_remote_cli.py
+      - uses: actions/upload-artifact@v6
+        if: matrix.python == '3.12' && always()
+        with:
+          name: python-coverage
+          path: htmlcov/
+          retention-days: 7
+          if-no-files-found: warn
 
   browser:
     name: Mobile and desktop web
@@ -107,7 +123,8 @@ jobs:
       - name: Test personal data, backup safeguards, import, search and scheduling
         run: >-
           python -m pytest -q --durations=5 -o faulthandler_timeout=8
-          tests/test_desktop.py tests/test_assistant.py tests/test_personal.py
+          tests/test_desktop.py tests/test_maintenance.py tests/test_updates.py
+          tests/test_assistant.py tests/test_personal.py tests/test_personal_observer.py
           tests/test_memory_uses.py tests/test_context_graph.py
           tests/test_memory_source.py tests/test_backup.py tests/test_transfer.py tests/test_release.py tests/test_v03_cli.py
           tests/test_goals.py tests/test_goal_api.py tests/test_recall.py tests/test_bridges.py

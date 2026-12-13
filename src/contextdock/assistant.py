@@ -43,7 +43,7 @@ def workspace(project, home):
     return Store(private, "phone", home=private, isolated=True)
 
 
-def snapshot(store, phone, *, plans=None):
+def snapshot(store, phone, *, plans=None, tasks_only=False):
     from . import conversations, goals, personal
     from .worker import active_workers
 
@@ -60,7 +60,9 @@ def snapshot(store, phone, *, plans=None):
             if active
             else []
         )
-    todos, active_goals = goals.snapshot(store)
+    # Don't even read the library in observer mode. Its contents and revisions
+    # must not influence the response body or conditional request tag.
+    todos, active_goals = ([], []) if tasks_only else goals.snapshot(store)
     state = {
         "project": store.project,
         "workspace_id": store.workspace_id,
@@ -70,9 +72,9 @@ def snapshot(store, phone, *, plans=None):
         "threads": conversations.history(store),
         "todos": todos,
         "goals": active_goals,
-        "runs": conversations.latest_runs(store),
-        "plans": plans or [],
-        "memories": personal.memories(store),
+        "runs": [] if tasks_only else conversations.latest_runs(store),
+        "plans": [] if tasks_only else plans or [],
+        "memories": [] if tasks_only else personal.memories(store),
     }
     # The task revision alone excludes memories, reminders and worker expiry.
     body = json.dumps(state, ensure_ascii=False, separators=(",", ":")).encode()

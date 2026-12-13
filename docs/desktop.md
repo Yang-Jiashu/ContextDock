@@ -4,9 +4,11 @@
 
 Open the verified standalone executable without arguments, select option **3** in the [Quickstart](../packaging/quickstart/README.md#english) or run `contextdock --lang en desktop`. In the ContextDock window you can choose devices and models, then start or stop the service. Dori, your personal assistant, opens in a browser.
 
+**Version note.** This guide covers the development build. In v1.4.1 choose **This computer** for local use or **Computer and phones** for full access. That release has no read-only personal phone mode, encrypted backup or update check.
+
 ## Start on this computer
 
-1. Keep **This computer** selected. You can skip model selection to try to-dos, reminders and memory. Opening the window alone starts no service.
+1. Keep **Local only** selected. You can skip model selection to try to-dos, reminders and memory. Opening the window alone starts no service.
 2. Select **Start and open assistant**. Keep the window and browser tab open. If the browser fails to start, open the displayed address on this computer and use **Show codes**. The one-use link expires after ten minutes.
 3. Try “Remind me tomorrow at 3 pm to call Sam” and confirm the draft. Stop the service before changing models or devices.
 
@@ -22,14 +24,27 @@ Select **Check setup** to look for local commands and query the local Ollama mod
 
 This opens your personal space, normally in `~/.contextdock/personal`. In the browser, use [**Pick up**](personal.md#pick-up-work-in-your-browser) on **Today** or **Chats** to draft a follow-up. Unsent drafts stay in the current tab and disappear on reload or disconnect. For a shared project use the [project dashboard](remote.md).
 
+## Back up or check for updates
+
+In the development build, open **Check setup** before starting a session. If one is active, let tasks finish and stop it first.
+
+- **Encrypted backup** saves your existing personal space to a new file such as `personal.cdenc`. Enter and confirm a passphrase of at least 12 characters. Store it separately. A lost passphrase cannot be recovered. The live database stays unencrypted. See [restore instructions](backup.md).
+- **Check updates** queries GitHub for the latest stable release. Choose **View release** to review it. Download and installation are manual.
+
 ## Use cellular data and test notifications
 
-1. Install [Tailscale](https://tailscale.com/download) on each device, join the same private network and enable MagicDNS and HTTPS certificates in [DNS settings](https://login.tailscale.com/admin/dns). The computer's DNS name appears in public certificate logs. Keep Tailscale Serve port 8443 available on this computer.
-2. Select **Computer and phones**, choose **Devices** (1–5) and **Hours** (1–168). If you want model replies, open **Choose models** and select your assistants. Then select **Start phone access**. Count every browser or app you intend to pair. Scan the QR or open the private HTTPS address. The QR contains only the address. On iPhone with iOS 16.4 or newer, open it in Safari, use **Share → Add to Home Screen**, then launch from that icon **before pairing**. On Android use Chrome.
-3. Select **Show codes**. Within ten minutes, enter one unused ten-digit code per device, including leading zeros. By default there are three codes, enough for a computer and two phones. Keep screenshots private. All paired devices can read and edit the space and use connected assistants.
-4. In the web page settings choose **Enable alerts**, grant permission and select **Send test** on each phone. Turn off Wi-Fi and refresh over cellular while Tailscale stays connected. Verify that a test alert arrives. The computer must remain awake and online with the control window running.
+Install [Tailscale](https://tailscale.com/download) on both devices, join the same private network and enable MagicDNS and HTTPS certificates in [DNS settings](https://login.tailscale.com/admin/dns). The computer's DNS name appears in public certificate logs. Keep Tailscale Serve port 8443 available. Choose your [models](#check-setup-and-choose-assistants), **Devices** (1–5) and **Hours** (1–168) before starting a phone session.
 
-**Stop** or closing the window ends access and interrupts work in progress. Sessions default to 24 hours. If no device pairs, the service stops after ten minutes. Restart for new codes, pair again and re-enable alerts. For an existing private proxy, use the [command line](personal.md).
+| What you need | Choose in the desktop window |
+| --- | --- |
+| Send from the computer, follow progress on the phone | **View on phone → Start and open assistant**. Connect the local browser first. Keep that tab open. The window then shows the phone address. Phones can read recent requests and replies and receive completion alerts. They cannot send tasks or browse the journal, memories, goals or to-dos. Chat text may still contain sensitive details. |
+| Edit and send from any paired device | **Full access → Start phone access**. Each paired device can read and edit the whole space and use connected assistants. Pair only devices you trust. To work on the computer too, pair its browser using another code. |
+
+1. Scan the QR or open the private HTTPS address. The QR contains only the address. On iPhone with iOS 16.4 or newer, open in Safari, choose **Share → Add to Home Screen**, then launch from that icon **before pairing**. On Android use Chrome.
+2. Choose **Show codes**. Within ten minutes, enter a different ten-digit code for each browser or app. Keep leading zeros. Keep screenshots private. The default is three codes and 24 hours. In **View on phone**, the local tab uses its own session and takes no phone slot.
+3. In web settings choose **Enable alerts**, grant permission and select **Send test**. Turn off Wi-Fi, refresh over cellular with Tailscale connected and test a lock-screen alert. Keep the computer awake, online and running the control window.
+
+In **View on phone**, choose **Disconnect phones** to end phone access while local work continues. Choose **Connect phones** for new codes. In **Full access**, restart the service for new codes. Pair again and re-enable alerts after restarting phone access. **Stop** or closing the window also interrupts local work. For a private proxy, see the [command line](personal.md#pair-a-phone-and-enable-alerts).
 
 ## If the window doesn't open
 

@@ -230,3 +230,122 @@ def test_no_redirect_through_a_link(tmp_path):
     with pytest.raises(ValueError):
         backup.restore(other, tmp_path / "alias")
     assert not list(other.iterdir())
+
+
+def test_encrypted_backup_is_randomized_private_and_restores_large_snapshot(tmp_path):
+    home = tmp_path / "home"
+    phone = assistant.workspace(None, home)
+    note = "我的私密内容" * 300
+    with phone._transaction(write=True) as db:
+        for _ in range(220):
+            phone._add(db, note, "note", [])
+    paths = [tmp_path / "一.contextdock", tmp_path / "二.contextdock"]
+    password = "only for this test 密码"
+    report = backup.create(home, paths[0], passphrase=password)
+    backup.create(home, paths[1], passphrase=password)
+    data = paths[0].read_bytes()
+    assert len(data) > 1024 * 1024
+    assert data != paths[1].read_bytes()
+    assert b"SQLite format 3" not in data and note[:6].encode() not in data
+    assert password.encode() not in data and password not in repr(report)
+    if os.name == "posix":
+        assert not paths[0].stat().st_mode & 0o077
+    fresh = tmp_path / "fresh"
+    restored = backup.restore(fresh, paths[0], passphrase=password)
+    clone = assistant.workspace(None, fresh)
+    assert restored == {**report, "path": str(clone.path)}
+    assert restored["notes"] == 220
+    with clone._transaction() as db:
+        assert db.execute("SELECT count(*) FROM notes WHERE body=?", (note,)).fetchone()[0] == 220
+    assert paths[0].read_bytes() == data
+
+
+def test_encrypted_backup_requires_authentication_before_sqlite(tmp_path, monkeypatch):
+    password = "test passphrase"
+    assistant.workspace(None, tmp_path).write("private")
+    file = tmp_path / "protected"
+    backup.create(tmp_path, file, passphrase=password)
+    original = file.read_bytes()
+    fresh = tmp_path / "empty"
+
+    def no_snapshot(*args):
+        pytest.fail("An unauthenticated snapshot reached SQLite")
+
+    monkeypatch.setattr(backup, "_snapshot", no_snapshot)
+    with pytest.raises(ValueError, match="--encrypt"):
+        backup.restore(fresh, file)
+    with pytest.raises(ValueError, match="Incorrect passphrase"):
+        backup.restore(fresh, file, passphrase="different password")
+    for offset in (8, len(original) // 2, -1):  # salt, payload, tag
+        corrupt = bytearray(original)
+        corrupt[offset] ^= 1
+        file.write_bytes(corrupt)
+        with pytest.raises(ValueError, match="damaged"):
+            backup.restore(fresh, file, passphrase=password)
+    for corrupt in (original[:12], original[:-1], original + b"extra"):
+        file.write_bytes(corrupt)
+        with pytest.raises(ValueError):
+            backup.restore(fresh, file, passphrase=password)
+    assert not list((fresh / "personal").iterdir())
+
+
+def test_encryption_cannot_silently_downgrade_or_export_plaintext(tmp_path, monkeypatch):
+    phone = assistant.workspace(None, tmp_path)
+    phone.write("secret")
+    shared = tmp_path / "export"
+    shared.mkdir()
+    file = shared / "snapshot"
+    for password in ("", " " * 16, "short"):
+        with pytest.raises(ValueError, match="passphrase"):
+            backup.create(tmp_path, file, passphrase=password)
+        assert not file.exists()
+    with pytest.raises(ValueError, match="--encrypt"):
+        backup.create(tmp_path, file.with_suffix(".CDENC"))
+    password = "test passphrase"
+    plain = tmp_path / "legacy"
+    backup.create(tmp_path, plain)
+    with pytest.raises(ValueError, match="encrypted"):
+        backup.restore(tmp_path / "empty", plain, passphrase=password)
+
+    def fail(source, target, key):
+        assert source.is_relative_to(phone.path.parent)
+        assert target.is_relative_to(shared.resolve())
+        assert not any(item.is_file() for item in shared.rglob("*"))
+        target.write_bytes(b"unfinished")
+        raise OSError("disk full")
+
+    monkeypatch.setattr(backup.backup_crypto, "seal", fail)
+    with pytest.raises(ValueError, match="Cannot create file"):
+        backup.create(tmp_path, file, passphrase=password)
+    assert not list(shared.iterdir())
+    assert list(phone.path.parent.iterdir()) == [phone.path]
+
+
+def test_cli_encrypted_roundtrip_requires_hidden_confirmed_input(tmp_path, monkeypatch, capsys):
+    import getpass
+    import warnings
+
+    home, fresh = tmp_path / "original", tmp_path / "new"
+    phone = assistant.workspace(None, home)
+    phone.write("private note")
+    file = tmp_path / "personal.cdenc"
+    create = ["--home", str(home), "backup", "--encrypt", str(file)]
+    restore = ["--home", str(fresh), "restore", "--encrypt", str(file)]
+    password = "test-only passphrase"
+
+    def echoed_prompt(prompt):
+        warnings.warn("Unable to turn echo off", getpass.GetPassWarning)
+        pytest.fail("An echoed prompt was allowed")
+
+    monkeypatch.setattr(getpass, "getpass", echoed_prompt)
+    assert cli.main(create) != 0
+    assert not file.exists()
+    answers = iter([password, "mismatch", password, password, password])
+    monkeypatch.setattr(getpass, "getpass", lambda prompt: next(answers))
+    assert cli.main(create) != 0
+    assert not file.exists()
+    assert cli.main(create) == 0
+    assert cli.main(restore) == 0
+    assert assistant.workspace(None, fresh).read()["notes"] == phone.read()["notes"]
+    output = repr(capsys.readouterr())
+    assert password not in output and "mismatch" not in output and "private note" not in output

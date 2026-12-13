@@ -259,3 +259,21 @@ header #graph-open { background:transparent; border:1px solid var(--edge); font-
 @media(forced-colors:active) {
   .agent-tile[aria-pressed=true],#nav button[aria-current=page],#status-filters button[aria-pressed=true] {border:2px solid}
 }
+
+/* A task-only pairing uses a single feed and a reader with a persistent way back. */
+:root[data-read-only=true] { --rail:0px; --nav:env(safe-area-inset-bottom,0px) }
+[data-read-only=true] #app,[data-read-only=true] #home-info { display:block }
+[data-read-only=true] :is(aside,.space,#graph-open,#find,#agenda,#shortcuts,#all-chats,#new,#thread-select,#board-link) { display:none }
+[data-read-only=true] header .compact-brand { display:flex !important; gap:8px }
+[data-read-only=true] body[data-view=chat] header .compact-brand { display:none !important }
+[data-read-only=true] body[data-view=chat] header { position:sticky; top:0; z-index:3; background:var(--paper) }
+[data-read-only=true] #content { max-width:760px }
+[data-read-only=true] #activity { margin-top:5px }
+[data-read-only=true] #turns .turn { scroll-margin-top:calc(var(--bar) + 8px) }
+#activity-back svg { transform:rotate(180deg) }
+#access-mode { flex:none; margin-left:auto; background:var(--warm); color:var(--ink); padding:4px 10px; border-radius:16px; font-size:12px; font-weight:600 }
+@media(max-width:360px) {
+  [data-read-only=true] header .compact-brand { font-size:16px; gap:5px }
+  [data-read-only=true] header.line { gap:5px }
+  #access-mode { padding-inline:7px }
+}

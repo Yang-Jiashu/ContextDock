@@ -8,6 +8,8 @@ from pathlib import Path
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+from contextdock import __version__
+
 
 @asynccontextmanager
 async def connect(home: Path, project: Path, agent: str):
@@ -17,7 +19,9 @@ async def connect(home: Path, project: Path, agent: str):
         env={"CONTEXTDOCK_HOME": str(home), "PYTHONUTF8": "1"},
     )
     async with stdio_client(params) as streams, ClientSession(*streams) as session:
-        await session.initialize()
+        handshake = await session.initialize()
+        assert handshake.serverInfo.name == "ContextDock"
+        assert handshake.serverInfo.version == __version__
         yield session
 
 

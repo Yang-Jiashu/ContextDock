@@ -45,7 +45,12 @@ def parser() -> argparse.ArgumentParser:
     setup.add_argument("--instructions", action="store_true", help="Append agent handoff rules")
     setup.add_argument("--dry-run", action="store_true")
     demo = commands.add_parser("demo", help="Run a temporary two-client MCP demonstration")
-    demo.add_argument("--board", action="store_true", help="Show the demo journal on localhost")
+    scenario = demo.add_mutually_exclusive_group()
+    scenario.add_argument("--board", action="store_true", help="Show the demo journal on localhost")
+    scenario.add_argument(
+        "--regression", action="store_true", help="Verify a search fix with two offline MCP clients"
+    )
+    commands.add_parser("check-update", help="Check GitHub for a stable release without installing")
     commands.add_parser("serve", help="Run the MCP server over standard input/output")
     commands.add_parser(
         "config", help="Print a portable MCP client configuration shape with local paths"
@@ -74,12 +79,23 @@ def parser() -> argparse.ArgumentParser:
         ("backup", "Save a personal snapshot to a new file"),
         ("restore", "Restore a trusted personal snapshot into an empty home"),
     ):
-        commands.add_parser(action, help=help_text).add_argument("path", type=Path)
+        command = commands.add_parser(action, help=help_text)
+        command.add_argument("path", type=Path)
+        command.add_argument(
+            "--encrypt",
+            action="store_true",
+            help="Prompt privately for a passphrase for an encrypted file (default: plaintext)",
+        )
     commands.add_parser("desktop", help="Start the desktop control window")
     personal = commands.add_parser(
         "personal", help="Personal assistant with private memory, reminders and optional AI chat"
     )
     personal.add_argument("--remote", action="store_true", help="Connect over private HTTPS")
+    personal.add_argument(
+        "--read-only",
+        action="store_true",
+        help="With --remote, share only recent personal conversations and completion alerts",
+    )
     personal.add_argument(
         "--open", action="store_true", help="Open the local one-use link in a browser"
     )
@@ -242,8 +258,45 @@ def parser() -> argparse.ArgumentParser:
     return root
 
 
+def _passphrase(lang, *, confirm):
+    import getpass
+    import warnings
+
+    from .language import language
+
+    zh = language(lang) == "zh"
+    try:
+        with warnings.catch_warnings():
+            # Never fall back to an echoed prompt, even for redirected input.
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            message = "备份口令" if zh else "Backup passphrase"
+            if confirm:
+                message += (
+                    "（至少 12 个字符，遗失无法找回）" if zh else " (12+ characters, no recovery)"
+                )
+            value = getpass.getpass(message + ": ")
+            if confirm and value != getpass.getpass(
+                "再次输入口令: " if zh else "Repeat passphrase: "
+            ):
+                raise ValueError("两次口令不一致。" if zh else "Passphrases do not match.")
+            return value
+    except (EOFError, OSError, getpass.GetPassWarning):
+        raise ValueError(
+            "请在支持隐藏输入的终端里输入口令。" if zh else "Use a terminal with hidden input."
+        ) from None
+
+
 def run(args) -> dict | None:
+    if args.command == "check-update":
+        from .updates import check
+
+        return check()
     if args.command == "demo":
+        if args.regression:
+            from . import regression_demo
+
+            regression_demo.run_demo(args.lang)
+            return None
         from .demo import run_demo
 
         run_demo(args.board, args.lang)
@@ -273,6 +326,9 @@ def run(args) -> dict | None:
         if getattr(args, "explicit_project", False):
             raise ValueError("Personal backup and restore do not accept --project")
         operation = backup.create if args.command == "backup" else backup.restore
+        if args.encrypt:
+            password = _passphrase(args.lang, confirm=args.command == "backup")
+            return operation(args.home, args.path, passphrase=password)
         return operation(args.home, args.path)
     if args.command == "desktop":
         from .desktop import run_desktop
@@ -290,12 +346,19 @@ def run(args) -> dict | None:
         if args.remote and args.open:
             raise ValueError("--open is for the local assistant only")
         explicit = getattr(args, "explicit_project", False)
+        if args.read_only:
+            if not args.remote or explicit:
+                raise ValueError("Use personal --remote --read-only without --project")
+            if args.workers or args.adapters:
+                raise ValueError(
+                    "Run workers in the local personal session, not the read-only viewer"
+                )
         serve_remote(
             workspace(args.project if explicit else None, args.home),
             origin=args.origin,
             port=args.port,
             https_port=args.https_port,
-            edit=True,
+            edit=not args.read_only,
             hours=args.hours,
             lang=args.lang,
             workers=args.workers,

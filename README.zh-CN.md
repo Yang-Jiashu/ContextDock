@@ -5,7 +5,7 @@
 <h1 align="center"><img src="src/contextdock/icon-192.png" width="36" alt=""> ContextDock</h1>
 <p align="center"><strong>让不同 Agent 接着彼此的工作。</strong></p>
 
-在电脑上发起任务，出门后用手机看进度。打开一段对话，换一个 Agent 接着做。哪些记忆、答复或文件摘录一起交给它，由你预览后确认。
+电脑上的 Agent 刚找到搜索出错的原因，想让另一个 Agent 写一组回归测试？在原对话里换个助手，预览要交给它的问题、回答和文件摘录，确认发送。出门后用手机看进度，等测试结果送达。
 
 <picture>
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/showcase/moonrise-mobile-zh.png">
@@ -23,6 +23,19 @@
 - **有任务在跑**。按「进行中」筛选，查看排队或运行时间。点「已回复」看结果，打开原对话就能继续。
 - **想换个 Agent**。点按或滑过输入框下方的 Agent 名称，小渡会跟着移动。草稿和已选记忆都会留下。尚未连接时点「连接 Agent」查看电脑上的操作步骤。
 - **想把自己的工具也接进来**。CLI、JSON Lines、Python 和 MCP 客户端可以读写同一个项目的交接记录。个人空间和项目记录默认分开保存。
+
+### 第一次试用，跑一遍搜索回归测试
+
+**开发版预览** · 下方 v1.4.1 下载包尚未包含这些改动。已检出开发分支并安装 [uv](https://docs.astral.sh/uv/) 后，在仓库根目录运行这条命令。首次安装依赖需要联网。
+
+```sh
+uv run --locked contextdock --lang zh demo --regression
+```
+
+`editor` 发现空关键词会返回全部 3 条笔记，给 `qa` 留下问题和验收条件。`qa` 从自己的队列领取，检查空关键词、正常命中和无匹配三种情况。最后 `editor` 从原交接记录读回 **2/3 → 3/3 通过** 的结果。两个脚本客户端通过真实 MCP 服务交接，测试运行在临时项目中，无需模型账号。示例中的两版搜索函数均已写好。
+
+- [手机只读界面](docs/showcase/view-phone-zh.png) · [电脑派发，手机只看近期对话和完成通知](docs/desktop.zh-CN.md)。断开手机，电脑继续运行。
+- [加密备份](docs/backup.zh-CN.md) · 在桌面点「检查环境 → 加密备份」。同一处可主动检查 GitHub 更新，安装仍需手动完成。
 
 ## 让自己的工具接入
 
@@ -93,7 +106,7 @@ contextdock --agent qa context snapshot
 
 **手机用流量，电脑在家运行。** 两台设备需要接入同一个 [Tailscale 私网](https://tailscale.com/download)，开启 MagicDNS 和 HTTPS，允许电脑使用 Tailscale Serve。电脑要保持唤醒、联网，保留控制窗口。
 
-1. 电脑选「电脑与手机」→「启动手机访问」。扫码打开私有网址。**iPhone** 用 iOS 16.4+ 的 Safari 添加到主屏幕，从图标启动后再配对。**安卓**推荐 Chrome。
+1. v1.4.1 电脑端选「电脑与手机」→「启动手机访问」。扫码打开私有网址。**iPhone** 用 iOS 16.4+ 的 Safari 添加到主屏幕，从图标启动后再配对。**安卓**推荐 Chrome。
 2. 电脑点「显示配对码」。十分钟内给每台设备输入不同的十位码。配对设备能读写整个个人空间，请只配对自己的设备。
 3. 在网页设置里开启通知，关闭手机 Wi-Fi，用流量刷新页面并测试锁屏提醒。默认会话 24 小时，服务重启或过期后需重新配对并开启通知。
 
@@ -122,7 +135,7 @@ contextdock doctor
 
 </details>
 
-**个人空间默认与代码项目分开。** 项目成员可以看到写入项目记录的内容。ContextDock 不会读取其他客户端的私人聊天。指派任务不会自动调用模型。远程执行器提供文字答复，不能接管 IDE。记录和备份未加密，请勿存放密钥。
+**个人空间默认与代码项目分开。** 项目成员可以看到写入项目记录的内容。ContextDock 不会读取其他客户端的私人聊天。指派任务不会自动调用模型。远程执行器提供文字答复，不能接管 IDE。本机数据库和默认的命令行备份为明文，请勿存放密钥。开发版可加密导出的个人备份。
 
 [个人助理指南](docs/personal.zh-CN.md) · [设计依据与已有项目接入](docs/personal-agent.zh-CN.md) · [更新记录](CHANGELOG.md) · [参与开发](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
