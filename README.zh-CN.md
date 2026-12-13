@@ -1,11 +1,11 @@
 <p align="center">
-  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v1.4.1</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
+  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v1.5.0</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
 </p>
 
 <h1 align="center"><img src="src/contextdock/icon-192.png" width="36" alt=""> ContextDock</h1>
 <p align="center"><strong>让不同 Agent 接着彼此的工作。</strong></p>
 
-电脑上的 Agent 刚找到搜索出错的原因，想让另一个 Agent 写一组回归测试？在原对话里换个助手，预览要交给它的问题、回答和文件摘录，确认发送。出门后用手机看进度，等测试结果送达。
+出门前让一个 Agent 为登录页写测试方案，再让另一个检查漏掉的场景。确认一次，两份回答会留在同一个对话里。电脑继续运行，手机用流量也能收到完成通知。
 
 <picture>
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/showcase/moonrise-mobile-zh.png">
@@ -17,6 +17,17 @@
 
 <sub>网页实录，示例数据。<a href="docs/showcase/dock-zh.png">晨光</a> · <a href="docs/showcase/moonrise-zh.png">月夜</a> · <a href="docs/showcase/dock-mobile-zh.png">手机晨光</a> · <a href="docs/showcase/moonrise-mobile-zh.png">手机月夜</a> · <a href="docs/brand/README.md">小渡 Dori</a> · <a href="docs/showcase/continuity-zh.png">接着做</a> · <a href="docs/showcase/source-zh.png">记忆来源</a></sub>
 
+### 双人接力，一人起草，一人复核
+
+连接两个 Agent，进入「今天 → 任务动态 → 双人接力」。先看清第二个 Agent 会收到什么，再勾选授权。第一份答复出来后，还有 10 秒可以取消复核。
+
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/showcase/relay-mobile-zh.png">
+  <img width="100%" src="docs/showcase/relay-zh.png" alt="双人接力预览，核对两位助手和发送范围">
+</picture>
+
+[查看两份答复](docs/showcase/relay-done-zh.png) · [接力示例和权限范围](docs/relay.zh-CN.md) · [电脑启动窗口](docs/desktop-window-zh.png)
+
 ### 打开「今天」，先看哪件事需要你
 
 - **有任务中断**。点顶部提示，打开未完成的请求，可以把原问题放回草稿。已有草稿会保留。选好接手的 Agent，重新预览后再决定是否发送。
@@ -26,7 +37,7 @@
 
 ### 第一次试用，跑一遍搜索回归测试
 
-**开发版预览** · 下方 v1.4.1 下载包尚未包含这些改动。已检出开发分支并安装 [uv](https://docs.astral.sh/uv/) 后，在仓库根目录运行这条命令。首次安装依赖需要联网。
+下载独立程序后，在终端用程序路径加上 `--lang zh demo --regression` 即可试用。已检出源码并安装 [uv](https://docs.astral.sh/uv/) 时，也可在仓库根目录运行下面的命令。首次安装依赖需要联网。
 
 ```sh
 uv run --locked contextdock --lang zh demo --regression
@@ -35,7 +46,7 @@ uv run --locked contextdock --lang zh demo --regression
 `editor` 发现空关键词会返回全部 3 条笔记，给 `qa` 留下问题和验收条件。`qa` 从自己的队列领取，检查空关键词、正常命中和无匹配三种情况。最后 `editor` 从原交接记录读回 **2/3 → 3/3 通过** 的结果。两个脚本客户端通过真实 MCP 服务交接，测试运行在临时项目中，无需模型账号。示例中的两版搜索函数均已写好。
 
 - [手机只读界面](docs/showcase/view-phone-zh.png) · [电脑派发，手机只看近期对话和完成通知](docs/desktop.zh-CN.md)。断开手机，电脑继续运行。
-- [加密备份](docs/backup.zh-CN.md) · 在桌面点「检查环境 → 加密备份」。同一处可主动检查 GitHub 更新，安装仍需手动完成。
+- [加密空间](docs/vault.zh-CN.md) · 让个人记录在磁盘上保持加密，或为普通空间单独做[加密备份](docs/backup.zh-CN.md)。独立版可开启[自动检查、下载和校验](docs/updates.zh-CN.md)，确认后再启动新版。
 
 ## 让自己的工具接入
 
@@ -66,7 +77,7 @@ contextdock --agent qa context snapshot
 | [Mac · Intel][intel] | `./contextdock-macos-x86_64` |
 | [Linux / Ubuntu x64][linux] | `./contextdock-linux-x86_64` |
 
-独立包尚未做发行商签名或公证，运行前请核对[发布来源][release]和 [SHA-256][sha]。已有 Python 3.11+ 也可选用[中文图文启动包][starter]，首次启动需联网下载依赖。
+签名和公证状态见[版本说明][release]。运行前请核对[发布来源][release]和 [SHA-256][sha]。已有 Python 3.11+ 也可选用[中文图文启动包][starter]，首次启动需联网下载依赖。
 
 **不用模型也能试。** 打开[桌面窗口](docs/desktop.zh-CN.md)，保留「只在本机」，先不选模型。点「启动并打开助理」，在浏览器输入「明天下午三点提醒我取快递」。核对时间并保存，再打开「待办」查看。
 
@@ -106,8 +117,8 @@ contextdock --agent qa context snapshot
 
 **手机用流量，电脑在家运行。** 两台设备需要接入同一个 [Tailscale 私网](https://tailscale.com/download)，开启 MagicDNS 和 HTTPS，允许电脑使用 Tailscale Serve。电脑要保持唤醒、联网，保留控制窗口。
 
-1. v1.4.1 电脑端选「电脑与手机」→「启动手机访问」。扫码打开私有网址。**iPhone** 用 iOS 16.4+ 的 Safari 添加到主屏幕，从图标启动后再配对。**安卓**推荐 Chrome。
-2. 电脑点「显示配对码」。十分钟内给每台设备输入不同的十位码。配对设备能读写整个个人空间，请只配对自己的设备。
+1. 电脑选「手机只读」看进度，或选「手机可操作」派发任务。点[连接自检](docs/phone-check.zh-CN.md)，按提示启动。扫码打开私有网址。**iPhone** 用 iOS 16.4+ 的 Safari 添加到主屏幕，从图标启动后再配对。**安卓**推荐 Chrome。
+2. 电脑点「显示配对码」。十分钟内给每台设备输入不同的十位码。「手机可操作」会授予整个空间的读写权限。可在电脑[撤销单台设备或生成新码](docs/devices.zh-CN.md)。
 3. 在网页设置里开启通知，关闭手机 Wi-Fi，用流量刷新页面并测试锁屏提醒。默认会话 24 小时，服务重启或过期后需重新配对并开启通知。
 
 [配对指南](docs/desktop.zh-CN.md) · [项目任务和完成推送](docs/remote.zh-CN.md) · [Android 测试版](mobile/android/README.md) · [iPhone 客户端源码](mobile/ios/README.md)
@@ -135,15 +146,15 @@ contextdock doctor
 
 </details>
 
-**个人空间默认与代码项目分开。** 项目成员可以看到写入项目记录的内容。ContextDock 不会读取其他客户端的私人聊天。指派任务不会自动调用模型。远程执行器提供文字答复，不能接管 IDE。本机数据库和默认的命令行备份为明文，请勿存放密钥。开发版可加密导出的个人备份。
+**个人空间默认与代码项目分开。** 项目成员可以看到写入项目记录的内容。ContextDock 不会读取其他客户端的私人聊天。指派任务不会自动调用模型。远程执行器提供文字答复，不能接管 IDE。普通空间与默认命令行备份为明文。启用加密空间后，原有的明文文件仍会保留。请勿把密钥交给模型。
 
 [个人助理指南](docs/personal.zh-CN.md) · [设计依据与已有项目接入](docs/personal-agent.zh-CN.md) · [更新记录](CHANGELOG.md) · [参与开发](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.4.1
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1-linux-x86_64.tar.gz
-[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1-Starter.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1.zip
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.5.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.5.0/ContextDock-1.5.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.5.0/ContextDock-1.5.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.5.0/ContextDock-1.5.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.5.0/ContextDock-1.5.0-linux-x86_64.tar.gz
+[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.5.0/ContextDock-1.5.0-Starter.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.5.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.5.0/ContextDock-1.5.0.zip

@@ -1,4 +1,4 @@
-# ContextDock iPhone 伴侣 · 1.4.1
+# ContextDock iPhone 伴侣 · 1.5.0
 
 原生 SwiftUI 客户端，支持 iOS 17 及以上。通过 URLSession 连接自己电脑的个人助理，使用蜂窝网络时也要保持两端 Tailscale 在线。电脑负责存储数据和运行模型。当前提供源码和模拟器构建流程，未签名，未上架 App Store。
 

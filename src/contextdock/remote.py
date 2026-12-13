@@ -163,6 +163,8 @@ class RemoteServer(AddressHTTPServer):
                 "dock.js",
                 "personal.js",
                 "personal-push.js",
+                "relay.js",
+                "relay.css",
                 "capture.js",
                 "capture.css",
                 "goals.js",
@@ -194,12 +196,14 @@ class RemoteServer(AddressHTTPServer):
         self.origin = https_origin(origin) if origin else ""
         self.authority = self.origin.removeprefix("https://")
         self.nonce = secrets.token_urlsafe(24)
+        self.device_limit = devices
         self.sessions = {}
-        self.codes = []
-        while len(self.codes) < devices:
-            candidate = f"{secrets.randbelow(10**10):010d}"
-            if candidate not in self.codes:
-                self.codes.append(candidate)
+        self._devices = {}
+        self._revoking = set()
+        self._issued_labels = set()
+        self._issued_codes = set()
+        self._reconnect_until = 0
+        self.codes = [self._fresh_code() for _ in range(devices)]
         self.failures = []
         self.pair_until = time.monotonic() + 600
         self.deadline = time.monotonic() + hours * 3600
@@ -234,10 +238,59 @@ class RemoteServer(AddressHTTPServer):
         with self.lock:
             now = time.monotonic()
             return now >= self.deadline or (
-                not self.sessions and (not self.codes or now >= self.pair_until)
+                not self.sessions
+                and (not self.codes or now >= self.pair_until)
+                and now >= self._reconnect_until
             )
 
+    def _fresh_code(self):
+        # A replacement cannot bring an expired, used or rotated code back to life.
+        while True:
+            code = f"{secrets.randbelow(10**10):010d}"
+            if code not in self._issued_codes:
+                self._issued_codes.add(code)
+                return code
+
+    def new_code(self) -> str:
+        """Replace all unused codes with one short-lived code from the computer."""
+        with self.lock:
+            if self.local or self.finished():
+                raise ValueError("Start phone access first")
+            if len(self.sessions) >= self.device_limit:
+                raise ValueError("All device slots are occupied")
+            code = self._fresh_code()
+            self.codes[:] = [code]
+            self.pair_until = min(self.deadline, time.monotonic() + 600)
+            return code
+
+    def device_list(self) -> list[tuple[str, str]]:
+        """Pairing order, random public labels and local times. No credentials."""
+        with self.lock:
+            if self.local or time.monotonic() >= self.deadline:
+                return []
+            return list(self._devices.values())
+
+    def revoke_device(self, display_id: str) -> bool:
+        """Desktop only. A stale selection cannot revoke a replacement device."""
+        with self.lock:
+            if not self.local and time.monotonic() < self.deadline:
+                for digest, (label, _) in self._devices.items():
+                    if display_id == label:
+                        # Cut off access even if SQLite cleanup must be retried.
+                        self._revoking.add(digest)
+                        self.forget(digest)
+                        if not self.sessions:
+                            # Keep the owner's workers alive briefly for re-pairing.
+                            # No code is created until the owner asks for one.
+                            self._reconnect_until = min(self.deadline, time.monotonic() + 600)
+                        return True
+            raise ValueError("Device is no longer available")
+
     def issue(self, code):
+        with self.lock:
+            return self._issue_locked(code)
+
+    def _issue_locked(self, code):
         now = time.monotonic()
         self.failures = [t for t in self.failures if now - t < 60]
         if len(self.failures) >= 8:
@@ -247,13 +300,22 @@ class RemoteServer(AddressHTTPServer):
         if not (
             isinstance(code, str)
             and re.fullmatch("[0-9]{10}", code)
+            and len(self.sessions) < self.device_limit
             and any(secrets.compare_digest(code, c) for c in self.codes)
         ):
             self.failures.append(now)
             return 401, None
         self.codes.remove(code)
         token = secrets.token_urlsafe(32)
-        self.sessions[_digest(token)] = secrets.token_hex(16)
+        digest = _digest(token)
+        self.sessions[digest] = secrets.token_hex(16)
+        if not self.local:
+            label = "D-" + secrets.token_hex(3).upper()
+            while label in self._issued_labels:
+                label = "D-" + secrets.token_hex(3).upper()
+            self._issued_labels.add(label)
+            self._devices[digest] = (label, datetime.now().strftime("%m-%d %H:%M:%S"))
+            self._reconnect_until = 0
         return 200, token
 
     def forget(self, digest):
@@ -262,10 +324,12 @@ class RemoteServer(AddressHTTPServer):
             # Leave revocation retryable when SQLite is temporarily busy.
             if self.planner is not None:
                 self.planner.revoke(device)
+            self.notifications.unsubscribe(device)
             if self.edit:
                 self.store.revoke_dispatches(device)
-            self.notifications.unsubscribe(device)
             del self.sessions[digest]
+            self._devices.pop(digest, None)
+            self._revoking.discard(digest)
 
     def server_close(self):
         super().server_close()
@@ -353,8 +417,10 @@ class RemoteRequest(PhoneRequest):
             self.wfile.write(body)
 
     def _session(self, digest):
-        if time.monotonic() < self.server.deadline:
-            return self.server.sessions.get(digest)
+        s = self.server
+        with s.lock:
+            if time.monotonic() < s.deadline and digest not in s._revoking:
+                return s.sessions.get(digest)
         return None
 
     def do_GET(self):
@@ -380,19 +446,25 @@ class RemoteRequest(PhoneRequest):
         try:
             if self.path == "/api/personal":
                 with s.lock:
+                    if not self._session(digest):
+                        return self._respond(401, {"error": "Pair this browser"})
+                    label = None if s.local else s._devices[digest][0]
                     plans = s.planner.list_items(device) if s.planner is not None else []
+                    relays = s.planner.list_relays(device) if s.planner is not None else []
                 body, etag = assistant.snapshot(
                     s.store,
                     {
                         "agent": "phone",
                         "edit": s.edit,
                         "read_only": s.tasks_only,
+                        "device_label": label,
                         "local": s.local,
                         "expires_at": s.expiry,
                         "push_key": s.sender.public_key,
                         "subscribed": subscribed,
                     },
                     plans=plans,
+                    relays=relays,
                     tasks_only=s.tasks_only,
                 )
                 if not self._session(digest):

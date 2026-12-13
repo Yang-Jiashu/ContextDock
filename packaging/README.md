@@ -1,4 +1,6 @@
-# Standalone CLI
+# Standalone desktop and CLI
+
+[Stable releases](https://github.com/Yang-Jiashu/ContextDock/releases/latest) · [Verify a download](../docs/signing.md) · [Desktop updates](../docs/updates.md)
 
 Opening a standalone binary without arguments starts the personal desktop window. Use `--help` for the CLI or `--lang zh desktop` for Chinese controls. Python installations can open the same window with `contextdock desktop` if Tk is available. The [desktop guide](../docs/desktop.md) covers local and phone access.
 
@@ -25,7 +27,13 @@ Unzip the artifact and check its SHA-256 digest in the extracted directory. The 
 
 Artifacts may lose Unix executable permissions. On Linux or macOS run `chmod +x <filename>`. Move the verified binary to a permanent location before running `init` because MCP clients store the absolute path. Run `demo` to check the installation.
 
-These builds have no publisher signature or notarization. A digest distributed beside a binary detects corruption but cannot authenticate its author. Use a trusted workflow run or build from source. This workflow does not publish releases.
+## Verify the publisher and build source
+
+Use the [verification guide](../docs/signing.md) to check the **extracted executable** before opening it. For official builds the CI workflow checks all four SHA-256 digests and requests GitHub build provenance. Verify the executable against the expected commit using `gh attestation verify`. When GitHub cannot issue a proof, the run summary says **No verified provenance**. A matching checksum alone only establishes consistency with the supplied digest.
+
+Windows Authenticode and Apple Developer ID signing with notarization require [publisher credentials](../docs/signing.md#maintainers). Builds with no credentials for a platform have no publisher signature for that platform. Check the signing step and the operating system's assessment for the specific download. Only redistribute tested files from a trusted source.
+
+For future stable releases, standalone desktop users can opt into [update checks and verified downloads](../docs/updates.md). Opening the new version requires confirmation.
 
 ## Build and check an executable
 
@@ -44,8 +52,8 @@ The smoke check verifies the checksum and bundled web assets, creates a temporar
 
 ## What CI checks
 
-- Every push, pull request and manual run tests the installed wheel on Ubuntu 24.04 with Python 3.11, 3.12 and 3.13.
-- All four native runners also install the wheel on Python 3.13 and run the desktop controller, CLI, local API, goals, backup and restore, import, search, scheduling, worker, pairing and notification tests. Permission checks use the platform's capabilities. Some tests skip when symbolic links or optional tools are unavailable.
+- Each CI run tests the installed wheel on Ubuntu 24.04 with Python 3.11, 3.12 and 3.13.
+- All four native runners also install the wheel on Python 3.13 and run the desktop controller, CLI, local API, goals, backup and restore, vault, import, search, scheduling, worker, pairing, notification, update and signing tests. Permission checks use the platform's capabilities. Some tests skip when symbolic links or optional tools are unavailable.
 - The Quickstart check runs each host's actual launcher in a temporary home, cancels before installation and tests local, remote, desktop and Ollama menu choices with a simulated command runner. It never requests an AI response. The Linux runner uploads the shared Quickstart ZIP.
 
 ## Personal launcher

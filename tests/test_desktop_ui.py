@@ -19,7 +19,19 @@ def test_phone_viewer_starts_after_owner_and_can_reconnect(tmp_path, monkeypatch
         root = tk.Tk()
     except tk.TclError:
         pytest.skip("Needs a display, e.g. xvfb-run -a")
+    from tkinter import messagebox, simpledialog
+
     from test_remote import ORIGIN, Browser
+
+    from contextdock import phone_setup, vault
+
+    monkeypatch.setattr(messagebox, "askyesno", lambda *a, **kw: True)
+    monkeypatch.setattr(simpledialog, "askstring", lambda *a, **kw: "vault test string")
+    monkeypatch.setattr(
+        phone_setup,
+        "inspect",
+        lambda lang: {"https_port": 8444, "ready": True, "guide": None, "message": "8444"},
+    )
 
     links = SimpleQueue()
     monkeypatch.setattr(desktop.webbrowser, "open", lambda url: links.put(url) or True)
@@ -43,6 +55,11 @@ def test_phone_viewer_starts_after_owner_and_can_reconnect(tmp_path, monkeypatch
     try:
         window.mode.set("view")
         window._mode()
+        window.check_phone.invoke()
+        wait_for(lambda: window.diagnostic is None)
+        assert window.https_port == 8444
+        if lang == "zh":
+            window.vault_switch.invoke()
         window.devices.set("2")
         window.start.invoke()
         wait_for(lambda: not links.empty())
@@ -54,6 +71,11 @@ def test_phone_viewer_starts_after_owner_and_can_reconnect(tmp_path, monkeypatch
             owner.headers["Authorization"] = "Bearer " + result["session"]
             wait_for(lambda: window.viewer_server)
             first = window.viewer_server
+            assert window.viewer.https_port == 8444
+            if lang == "zh":
+                assert vault.exists(tmp_path) and window.server.store.vault
+                assert first.store is window.server.store
+                assert not (tmp_path / "personal" / "assistant.sqlite3").exists()
             assert not first.edit and not first.local and len(first.codes) == 2
             assert window.url.cget("text") == ORIGIN + "/"
             assert not window.revealed and code not in window.codes.cget("text")
@@ -61,6 +83,21 @@ def test_phone_viewer_starts_after_owner_and_can_reconnect(tmp_path, monkeypatch
             assert window.viewer_button.winfo_width() >= window.viewer_button.winfo_reqwidth()
             client = Browser(first).pair(first.codes[0])
             assert client.api("personal")["phone"]["read_only"]
+            window.manage.invoke()
+            panel = window.device_panel
+            wait_for(lambda: panel.items)
+            label = panel.items[0][0]
+            assert label == client.api("personal")["phone"]["device_label"]
+            previous = first.codes[:]
+            panel.new.invoke()
+            wait_for(lambda: window.revealed)
+            assert len(first.codes) == 1 and first.codes[0] not in previous
+            window.manage.invoke()
+            panel = window.device_panel
+            panel.change(label)
+            wait_for(lambda: panel.items == [] and not panel.pending)
+            assert not first.sessions
+            panel.close()
             window.viewer_button.invoke()
             wait_for(lambda: window.viewer is None)
             assert not first.sessions and not window.viewer_server
@@ -82,5 +119,5 @@ def test_phone_viewer_starts_after_owner_and_can_reconnect(tmp_path, monkeypatch
         root.destroy()
         # Collect Tk callbacks and images on the main thread, before another
         # test starts an HTTP listener that could trigger cyclic GC.
-        window = root = None
+        panel = window = root = None
         gc.collect()

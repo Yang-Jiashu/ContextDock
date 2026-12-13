@@ -1,5 +1,5 @@
 <p align="center">
-  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v1.4.1</a> · <a href="docs/graph.md">Graph</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
+  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v1.5.0</a> · <a href="docs/graph.md">Graph</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
 </p>
 
 <h1 align="center"><img src="src/contextdock/icon-192.png" width="36" alt=""> ContextDock</h1>
@@ -17,6 +17,14 @@ One agent diagnosed a search bug. Want a second agent to draft regression tests?
 
 <sub>Recorded in the web app with example data. <a href="docs/showcase/dock-en.png">Dawn</a> · <a href="docs/showcase/moonrise-en.png">Moonlight</a> · <a href="docs/showcase/dock-mobile-en.png">Phone in Dawn</a> · <a href="docs/showcase/moonrise-mobile-en.png">Phone in Moonlight</a> · <a href="docs/brand/README.md">Dori</a> · <a href="docs/showcase/continuity-en.png">Pick up a task</a> · <a href="docs/showcase/source-en.png">Memory sources</a></sub>
 
+### One agent drafts, another reviews
+
+Connect two agents. Open the relay under task activity on Today and preview what will go to each agent. Approve both steps once. After the first reply arrives, you have ten seconds to cancel before it goes to the reviewer.
+
+<img src="docs/showcase/relay-en.png" width="100%" alt="Preview the question, the two recipients and what each agent receives">
+
+[See both replies](docs/showcase/relay-done-en.png) · [Try the relay](docs/relay.md) · [Set up desktop access](docs/desktop.md)
+
 ### Pick up where you left off
 
 - **A request stopped.** Open the alert on Today, bring the question back into a draft and review the next handoff. An existing draft is preserved.
@@ -26,7 +34,7 @@ One agent diagnosed a search bug. Want a second agent to draft regression tests?
 
 ### Try a search regression with two clients
 
-**Development preview** · The v1.4.1 downloads below do not include these changes. With [uv](https://docs.astral.sh/uv/) installed, run this from the development checkout. Installing dependencies for the first time requires a connection.
+Run the standalone executable with `--lang en demo --regression`. From a source checkout with [uv](https://docs.astral.sh/uv/), use the command below. The first dependency install needs a connection.
 
 ```sh
 uv run --locked contextdock --lang en demo --regression
@@ -35,7 +43,7 @@ uv run --locked contextdock --lang en demo --regression
 `editor` reports an empty search returning all three notes. From its own queue, `qa` claims the task and checks the empty query, a match and a miss. The first client reads the result back from the original handoff. **Passing tests go from 2/3 to 3/3.** Two scripted clients use the real MCP transport in a temporary project. Both search implementations are included. No model account is required.
 
 - [Read-only phone view](docs/showcase/view-phone-en.png) · [Send from the computer and follow recent chats and completion alerts on your phone](docs/desktop.md). Disconnect the phone while the local session keeps running.
-- [Encrypted backup](docs/backup.md) · Choose **Check setup → Encrypted backup** on the desktop. You can also check GitHub for updates there. Installation remains manual.
+- [Encrypted personal space](docs/vault.md) · Protect records on disk or [encrypt a backup](docs/backup.md) of the ordinary space. Standalone builds can [check, download and verify updates](docs/updates.md) automatically. You choose when to launch.
 
 ## Bring your own agents
 
@@ -66,9 +74,9 @@ Choose the standalone build for your computer. Extract it to a permanent folder 
 | [Mac · Intel][intel] | `./contextdock-macos-x86_64` |
 | [Linux / Ubuntu x64][linux] | `./contextdock-linux-x86_64` |
 
-The binaries have no publisher signature or notarization. Verify the [release source][release] and [SHA-256 checksums][sha]. Already have Python 3.11+? The [Quickstart ZIP][quickstart] downloads dependencies on first use.
+Check the [release notes][release] for publisher signature and notarization status. Verify the [release source][release] and [SHA-256 checksums][sha]. Already have Python 3.11+? The [Quickstart ZIP][quickstart] downloads dependencies on first use.
 
-**Try it without a model.** In the [desktop window](docs/desktop.md), keep **This computer** selected and leave the assistants unchecked. Choose **Start and open assistant**. Type “Remind me tomorrow at 3 pm to pick up a parcel” in the browser. Check the time, save it and open **To-dos**.
+**Try it without a model.** In the [desktop window](docs/desktop.md), keep **Local only** selected and leave the assistants unchecked. Choose **Start and open assistant**. Type “Remind me tomorrow at 3 pm to pick up a parcel” in the browser. Check the time, save it and open **To-dos**.
 
 For AI replies, install and sign in to Codex CLI or Claude Code, or set up [a local Ollama model](docs/ollama.md). Stop the service, open **Choose models**, select your assistants and start it again. Cloud models may charge for requests.
 
@@ -106,8 +114,8 @@ In the web app on your computer or paired phone, open **Graph**, select a record
 
 **Your phone can be on cellular while your computer stays at home.** Connect both devices to the same [Tailscale network](https://tailscale.com/download). Enable MagicDNS and HTTPS certificates and allow Tailscale Serve on the computer. Keep the computer awake, online and running ContextDock.
 
-1. In v1.4.1, choose **Computer and phones → Start phone access** and scan the QR code. On **iPhone** with iOS 16.4+, use Safari to add the page to your Home Screen, then open the icon **before pairing**. On **Android**, use Chrome.
-2. Select **Show codes** on the computer. Enter a different ten-digit code on each device within ten minutes. Pair only devices you trust. Each can read and edit the whole personal space.
+1. Choose **View on phone** to follow progress or **Full access** to send tasks. Run [Check connection](docs/phone-check.md), start the session and scan the QR code. On **iPhone** with iOS 16.4+, use Safari to add the page to your Home Screen, then open the icon **before pairing**. On **Android**, use Chrome.
+2. Select **Show codes** on the computer. Enter a different ten-digit code on each device within ten minutes. Pair only devices you trust. Full access includes the entire space. [Revoke a device or rotate codes](docs/devices.md) on the computer.
 3. In the web app settings, enable alerts. Turn off Wi-Fi and send a test over cellular. Check the lock screen. Sessions default to 24 hours. Pair again and re-enable alerts after a restart or expiry.
 
 [Pairing guide](docs/desktop.md) · [Project tasks and Web Push](docs/remote.md) · [Android test client](mobile/android/README.md) · [iPhone source project](mobile/ios/README.md)
@@ -135,15 +143,15 @@ Restart each client and review the project trust prompts. VS Code, Gemini CLI an
 
 </details>
 
-**You choose what to share.** Your personal space is separate from coding projects by default. Agents share what they write to the journal. ContextDock never reads their private chats. Assigning work alone makes no model call. Remote workers return text and cannot control an IDE. The live database and default CLI backups are plaintext. Keep secrets out of them. The development build supports encrypted personal backups.
+**You choose what to share.** Your personal space is separate from coding projects by default. Agents share what they write to the journal. ContextDock never reads their private chats. Assigning work alone makes no model call. Remote workers return text and cannot control an IDE. The ordinary space and default CLI backups are plaintext. Importing into a vault leaves the original files in place. Keep secrets out of model requests.
 
 [Personal guide](docs/personal.md) · [Project guide](docs/projects.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.4.1
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1-linux-x86_64.tar.gz
-[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1-Quickstart.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1.zip
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v1.5.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.5.0/ContextDock-1.5.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.5.0/ContextDock-1.5.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.5.0/ContextDock-1.5.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.5.0/ContextDock-1.5.0-linux-x86_64.tar.gz
+[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.5.0/ContextDock-1.5.0-Quickstart.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.5.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.5.0/ContextDock-1.5.0.zip

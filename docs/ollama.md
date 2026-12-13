@@ -7,7 +7,7 @@ You can ask a model running on your own Windows, macOS or Linux computer for a t
 ## Choose a model in the desktop app
 
 1. Install and start [Ollama](https://ollama.com/download) on your computer. Use a current version that supports the `:local` source suffix. Install a local chat model in Ollama if you have none. ContextDock never downloads models.
-2. Open the desktop app or run `contextdock desktop`. Select **Local only** (**This computer** in v1.4.1), open **Choose models** and check **Ollama**. Choose an installed model under **Local model** or enter the exact name from `ollama list`, such as `gemma3:4b`. ContextDock adds `:local` for you.
+2. Open the desktop app or run `contextdock desktop`. Select **Local only**, open **Choose models** and check **Ollama**. Choose an installed model under **Local model** or enter the exact name from `ollama list`, such as `gemma3:4b`. ContextDock adds `:local` for you.
 3. Click **Start and open assistant**. In the conversation, choose `ollama`, ask a short question and check the model name and text before confirming.
 
 **Refresh** reads the local model list with `GET /api/tags`. It sends no prompt. The app checks chat support again when you start the worker. If you have set `CONTEXTDOCK_OLLAMA_MODEL`, you can replace that selection for this session without changing the environment. Stop the session before choosing a different model.
@@ -34,8 +34,8 @@ contextdock personal --open --worker ollama
 
 Only the computer needs Ollama. Keep port 11434 private. Follow the [phone pairing steps](personal.md#pair-a-phone-and-enable-alerts) for your chosen mode.
 
-- **To check progress and receive alerts**, use **View on phone** in the [desktop window](desktop.md). If you started the local worker in a terminal, leave it running and open another terminal for `contextdock personal --remote --read-only`. This mode requires the development build and is unavailable in v1.4.1.
-- **To send requests from your phone**, stop the local session when your tasks finish. Choose **Full access** (**Computer and phones** in v1.4.1) and **Start phone access**. All paired devices can edit the entire space.
+- **To check progress and receive alerts**, use **View on phone** in the [desktop window](desktop.md). If you started the local worker in a terminal, leave it running and open another terminal for `contextdock personal --remote --read-only`. For an [encrypted space](vault.md), select it before starting the desktop session or add `--vault` to both terminal commands for the same existing vault.
+- **To send requests from your phone**, stop the local session when your tasks finish. Choose **Full access** and **Start phone access**. All paired devices can edit the entire space.
 
 For full access from a terminal, stop the local session with Ctrl+C and choose a command below.
 
@@ -47,6 +47,10 @@ For full access from a terminal, stop the local session with Ctrl+C and choose a
 | Add one worker to an existing project session, from the same project in another terminal with the variable set | `contextdock worker ollama --name writer` |
 
 For a project task, assign it to `writer`, open the run preview and confirm dispatch. Assignment alone leaves the task waiting. To change the model, stop the worker, change the environment variable and restart. Review the new preview. Each process uses a single Ollama model.
+
+## Review a local answer with a second agent
+
+With two workers online, open [Relay](relay.md) in Today. Choose the local worker first. If you choose a cloud reviewer, your original question and the upcoming local answer will go to that provider after you approve the relay. To inspect the answer before sharing, send the first question normally and review the next message manually.
 
 ## What stays local
 

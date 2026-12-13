@@ -15,7 +15,17 @@ from threading import Event, Thread
 
 import segno
 
-from . import __version__, assistant, extract, ollama, remote, tailnet, worker
+from . import (
+    __version__,
+    assistant,
+    desktop_controls,
+    extract,
+    ollama,
+    remote,
+    tailnet,
+    vault,
+    worker,
+)
 from .language import language
 
 PAPER = "#F6F6F7"
@@ -32,6 +42,7 @@ GUIDES = {
     "claude": "https://code.claude.com/docs/en/setup",
     "ollama": "https://ollama.com/download",
     "tailscale": "https://tailscale.com/download",
+    "dns": "https://login.tailscale.com/admin/dns",
     "ocr": "https://tesseract-ocr.github.io/tessdoc/Installation.html",
 }
 
@@ -141,9 +152,9 @@ def _error(exc, zh):
         )
     if any(key in message for key in ("Tailscale", "MagicDNS", "HTTPS")):
         return (
-            "请检查 Tailscale 登录状态、MagicDNS、HTTPS 证书及 8443 端口。"
+            "请运行「连接自检」，检查 Tailscale 登录、证书与端口。"
             if zh
-            else "Check Tailscale sign-in, MagicDNS, HTTPS certificates and port 8443."
+            else "Use Check connection to review Tailscale sign-in, certificates and ports."
         )
     return (
         "启动失败或服务中断。请检查安装、数据目录和执行器后重试。"
@@ -166,9 +177,16 @@ class _Session:
         hours=24,
         ollama_model=None,
         read_only=False,
+        https_port=8443,
+        unlock=None,
+        shared=None,
     ):
         if read_only and (local or engines or ollama_model):
             raise ValueError("The phone viewer must run separately from local workers.")
+        self.https_port = https_port
+        self.unlock = unlock
+        self.vault_store = None
+        self.shared = shared
         self.stop = Event()
         self.events = SimpleQueue()
         self.thread = Thread(
@@ -180,8 +198,21 @@ class _Session:
     def _serve(self, local, engines, lang, home, devices, hours, ollama_model, read_only):
         error = None
         try:
+            if self.unlock is not None:
+                try:
+                    self.vault_store = vault.open_workspace(home, **self.unlock)
+                except Exception:  # noqa: BLE001 - keep vault details private
+                    error = (
+                        "无法打开加密空间。请检查口令、文件和存储权限，未切换到明文空间。"
+                        if lang == "zh"
+                        else "Cannot open the vault. Check your passphrase, file and storage permissions."
+                    )
+                    return
+                finally:
+                    self.unlock = None
             remote.serve_remote(
-                assistant.workspace(None, home),
+                self.vault_store or self.shared or assistant.workspace(None, home),
+                https_port=self.https_port,
                 personal=True,
                 edit=not read_only,
                 local=local,
@@ -198,6 +229,12 @@ class _Session:
                 error = _error(exc, lang == "zh")
         finally:
             self.events.put(("ended", error))
+
+    def lock_vault(self):
+        # Only the owner closes the key, after both listeners have exited.
+        if self.vault_store is not None:
+            self.vault_store.close()
+            self.vault_store = None
 
     def open(self, access):
         url = access.link()
@@ -344,6 +381,9 @@ class _Window:
         self.previous = None
         self.checking = False
         self.results = SimpleQueue()
+        self.device_panel = None
+        self.https_port = 8443
+        self.diagnostic = None
         families = {face.lower() for face in font.families(root)}
         if (
             sys.platform.startswith("linux")
@@ -475,6 +515,15 @@ class _Window:
         ttk.Spinbox(
             self.phone, from_=1, to=168, textvariable=self.hours, width=5, font=(family, 10)
         ).pack(side="left")
+        self.check_phone = ttk.Button(
+            self.phone,
+            style="Toggle.TButton",
+            cursor="hand2",
+            text=t("连接自检", "Check connection"),
+            command=self._check_phone,
+        )
+        self.check_phone.pack(side="right")
+        self.help_phone = ttk.Button(self.form, style="Toggle.TButton", cursor="hand2")
         self.note = label(self.form, fg=MUTED)
         self.note.pack(fill="x")
 
@@ -567,7 +616,35 @@ class _Window:
         ).pack(fill="x", pady=(7, 0))
         from . import maintenance
 
-        self.maintenance = maintenance.Controls(self.setup, home, t)
+        try:
+            encrypted = vault.exists(home)
+        except (OSError, ValueError):
+            encrypted = True
+        self.use_vault = tk.BooleanVar(root, value=encrypted)
+        storage = tk.Frame(self.form, bg=PAPER)
+        storage.pack(fill="x", pady=(14, 0))
+        self.vault_switch = ttk.Checkbutton(
+            storage,
+            text="  " + t("加密空间", "Encrypted space"),
+            image=markers["check"],
+            compound="left",
+            style="Model.TCheckbutton",
+            variable=self.use_vault,
+            command=self._storage,
+            cursor="hand2",
+        )
+        self.vault_switch.pack(side="left")
+        self.vault_hint = label(storage, fg=MUTED, wrap=inner - 220)
+        self.vault_hint.pack(side="left", padx=(12, 0))
+        self.maintenance = maintenance.Controls(
+            self.setup,
+            home,
+            t,
+            notify=lambda msg: self._status(text=msg) if not self.session else None,
+            idle=lambda: not self.session,
+            vault_enabled=self.use_vault.get,
+        )
+        self._storage()
 
         self.actions = tk.Frame(body, bg=PAPER)
         self.actions.pack(fill="x", pady=(20, 0))
@@ -614,6 +691,13 @@ class _Window:
         self.open.pack(side="left", padx=(0, 6))
         self.reveal = ttk.Button(buttons, style="Pair.Soft.TButton", command=self._reveal)
         self.reveal.pack(side="left")
+        self.manage = ttk.Button(
+            details,
+            style="Guide.TButton",
+            text=t("设备管理", "Devices"),
+            command=self._devices,
+            cursor="hand2",
+        )
         self.hint = label(body, fg=MUTED, size=10)
         self._mode()
         root.after(200, self._tick)
@@ -734,7 +818,84 @@ class _Window:
         self.rows["ollama"].configure(text=result, fg=INK if models else MUTED)
         self.model_tip.configure(text=tip)
 
+    def _storage(self):
+        self.maintenance.refresh_vault()
+        if self.use_vault.get():
+            text = self._t(
+                "启动时输入口令，遗失无法找回。", "Unlock on start. No passphrase recovery."
+            )
+        else:
+            text = self._t(
+                "个人记录将以明文保存在本机。", "Personal records stored unencrypted here."
+            )
+        self.vault_hint.configure(text=text)
+
+    def _check_phone(self):
+        if self.diagnostic or self.session:
+            return
+        from .phone_setup import inspect
+
+        self.diagnostic = SimpleQueue()
+        self.check_phone.state(["disabled"])
+        self.help_phone.pack_forget()
+        self._status(
+            text=self._t("正在检查本机 Tailscale…", "Checking Tailscale on this computer…")
+        )
+
+        # The worker must not hold Tk variables, even if the window closes.
+        def check(results, lang):
+            try:
+                results.put(inspect(lang))
+            except Exception:  # noqa: BLE001 - local diagnostic errors are private
+                results.put(None)
+
+        Thread(target=check, args=(self.diagnostic, self.lang), daemon=True).start()
+        self.root.after(100, self._phone_result)
+
+    def _phone_result(self):
+        try:
+            result = self.diagnostic.get_nowait()
+        except Empty:
+            self.root.after(100, self._phone_result)
+            return
+        self.diagnostic = None
+        self.check_phone.state(["!disabled"])
+        if self.session or self.mode.get() == "local":
+            return
+        if not result:
+            self._status(
+                fg=ALERT,
+                text=self._t("请检查本机 Tailscale。", "Check the local Tailscale installation."),
+            )
+            return
+        self.https_port = result["https_port"] or 8443
+        self._status(fg=INK if result["ready"] else ALERT, text=result["message"])
+        if guide := result["guide"]:
+            title = (
+                self._t("打开 DNS 设置", "Open DNS settings")
+                if guide == "dns"
+                else self._t("下载 Tailscale", "Download Tailscale")
+            )
+            self.help_phone.configure(text=title, command=lambda: self._guide(guide))
+            self.help_phone.pack(after=self.note, anchor="w")
+
+    def _devices(self):
+        server = self.viewer_server or self.server
+        if not server or server.local:
+            return
+        if self.device_panel and self.device_panel.window.winfo_exists():
+            self.device_panel.window.lift()
+            return
+
+        def reveal_new():
+            self.revealed = True
+            self.previous = None
+            self._display()
+
+        self.device_panel = desktop_controls.Devices(self.root, server, self._t, reveal_new)
+
     def _mode(self):
+        self.help_phone.pack_forget()
         t = self._t
         if self.mode.get() == "local":
             self.phone.pack_forget()
@@ -804,6 +965,21 @@ class _Window:
                 self._toggle_models()
             self.model_entry.focus_set()
             return
+        unlock = None
+        if self.use_vault.get():
+            try:
+                unlock = desktop_controls.vault_options(self.root, self.home, self._t)
+            except (ValueError, OSError) as exc:
+                message = self._t("无法访问个人目录。", "Cannot access personal storage.")
+                if str(exc) in ("short", "mismatch"):
+                    message = self._t(
+                        "两次口令必须一致，至少 12 个字符。",
+                        "Use matching passphrases of at least 12 characters.",
+                    )
+                self._status(fg=ALERT, text=message)
+                return
+            if unlock is None:
+                return
         self.form.pack_forget()
         self.actions.pack_configure(pady=0)
         self.start.pack_forget()
@@ -815,6 +991,8 @@ class _Window:
         if viewing:
             mode = self._t("手机只读", "Read only")
             self.viewer_options = (devices, hours)
+        if unlock is not None:
+            mode += self._t(" · 加密", " · Vault")
         self.running.configure(text="  ·  ".join([mode, *(ENGINES[key] for key in engines)]))
         self.running.configure(wraplength=260 if viewing else 380)
         self.stop.pack(side="right")
@@ -824,6 +1002,8 @@ class _Window:
         self.hint.configure(text="")
         self.session = _Session(
             local=local or viewing,
+            unlock=unlock,
+            https_port=self.https_port,
             devices=devices,
             hours=hours,
             ollama_model=model,
@@ -875,9 +1055,10 @@ class _Window:
                 f"配对剩余 {a.remaining // 60}:{a.remaining % 60:02} · 请勿分享截图。",
                 f"Pair within {a.remaining // 60}:{a.remaining % 60:02}. Keep codes private.",
             )
-        elif self.viewer:
+        elif not a.local:
             text = t(
-                "需要新码时，断开手机再重新连接。", "Disconnect and reconnect phones for new codes."
+                "在「设备管理」中撤销设备或生成新码。",
+                "Open Devices to revoke access or issue a new code.",
             )
         else:
             text = t("需要新配对码时，请停止并重新启动。", "Restart for new pairing codes.")
@@ -902,6 +1083,8 @@ class _Window:
         self.viewer = _Session(
             local=False,
             read_only=True,
+            shared=self.session.vault_store,
+            https_port=self.https_port,
             engines=[],
             lang=self.service_lang,
             home=self.home,
@@ -955,6 +1138,7 @@ class _Window:
                 "Keep the tab open. Stopping the service or closing this window interrupts active work.",
             )
         else:
+            self.manage.pack(anchor="w", pady=(5, 0))
             self.image = type(self.mark)(data=_qr(access))
             self.qr.configure(image=self.image)
             self.qr.pack(side="left", padx=(0, 10))
@@ -967,6 +1151,10 @@ class _Window:
         self.hint.configure(text=tip)
 
     def _clear_panel(self):
+        self.manage.pack_forget()
+        if self.device_panel:
+            self.device_panel.close()
+            self.device_panel = None
         self.previous = None
         self.revealed = False
         self.panel.pack_forget()
@@ -1006,6 +1194,7 @@ class _Window:
             self.root.after(100, self._finish, data)
             return
         self.viewer = None
+        self.session.lock_vault()
         self.session = None
         if self.closing:
             self.root.destroy()
@@ -1081,3 +1270,5 @@ def run_desktop(lang=None, *, home=None):
             if session:
                 session.stop.set()
                 session.thread.join()
+        if window.session:
+            window.session.lock_vault()

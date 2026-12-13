@@ -5,6 +5,9 @@
 const Activity=(()=>{
   let filter="all", expanded=false;
   const phase=thread=>{
+    const relay=Relay.find(thread.id);
+    if(relay?.status==="needs_review")return "attention";
+    if(relay&&["waiting","reviewing"].includes(relay.status))return "working";
     const turn=thread.turns.at(-1);
     if(turn.status==="expired")return "attention";
     return ["open","claimed"].includes(turn.status)?"working":"answered";
@@ -43,7 +46,9 @@ const Activity=(()=>{
     const first=el("div","subject");
     first.append(el("strong","",thread.title),el("span","phase",status));
     const sub=el("small","byline");
-    const detail=kind==="attention"&&readOnly?tr("请在电脑上查看","Check your computer"):
+    const relay=Relay.find(thread.id);
+    const detail=relay&&["waiting","reviewing","needs_review"].includes(relay.status)?Relay.status(relay):
+      kind==="attention"&&readOnly?tr("请在电脑上查看","Check your computer"):
       kind==="attention"?tr("打开对话检查并重新提问","Open to review and ask again"):
       turn.answer||since(turn)||t(turn.status);
     if(turn.updated_at)item.title=thread.title+" · "+when(turn.updated_at);

@@ -177,6 +177,8 @@ def _transfer(home, path, *, restoring, passphrase):
             raise ValueError("Use a backup passphrase of at least 12 characters.")
     private = _personal(home)
     path = Path(path).expanduser().absolute()
+    if not restoring and path.suffix.lower() == ".cdvault":
+        raise ValueError("Use backup --vault for a .cdvault file.")
     if not restoring and passphrase is None and path.suffix.lower() == ".cdenc":
         raise ValueError("Use backup --encrypt to create a .cdenc file.")
     if not path.name or path.name in (".", "..") or path.is_symlink():

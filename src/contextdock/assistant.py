@@ -9,7 +9,11 @@ from pathlib import Path
 from .store import Store
 
 _ASK = {"agent", "text", "thread_id", "memory_ids", "lang"}
+_RELAY = {"text", "agent", "reviewer", "lang"}
 _FIELDS = {
+    "relay_preview": _RELAY,
+    "relay": _RELAY | {"digest", "request_id"},
+    "relay_cancel": {"relay_id"},
     "goal": {"title", "steps", "request_id"},
     "archive": {"goal_id"},
     "import": {"text", "kind"},
@@ -43,7 +47,7 @@ def workspace(project, home):
     return Store(private, "phone", home=private, isolated=True)
 
 
-def snapshot(store, phone, *, plans=None, tasks_only=False):
+def snapshot(store, phone, *, plans=None, relays=None, tasks_only=False):
     from . import conversations, goals, personal
     from .worker import active_workers
 
@@ -74,6 +78,7 @@ def snapshot(store, phone, *, plans=None, tasks_only=False):
         "goals": active_goals,
         "runs": [] if tasks_only else conversations.latest_runs(store),
         "plans": [] if tasks_only else plans or [],
+        "relays": [] if tasks_only else relays or [],
         "memories": [] if tasks_only else personal.memories(store),
     }
     # The task revision alone excludes memories, reminders and worker expiry.
@@ -110,6 +115,14 @@ def mutate(store, path, data, device, *, planner=None):
         from .extract import extract
 
         return extract(**data)
+    if key in ("relay_preview", "relay", "relay_cancel"):
+        if planner is None:
+            raise ValueError("Review unavailable")
+        return {
+            "relay_preview": planner.relay_preview,
+            "relay": planner.start_relay,
+            "relay_cancel": planner.cancel_relay,
+        }[key](device=device, **data)
     if key in ("schedule", "cancel"):
         if planner is None:
             raise ValueError("Scheduling unavailable")

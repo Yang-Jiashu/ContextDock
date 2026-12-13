@@ -107,7 +107,7 @@ function restoreComposer(key){
 }
 const pages=["today","chat","goals","todos","memory"];
 function translate(){
-  Appearance.setup(tr);setupCapture();setupGoals();DockGraph.setup();ConnectGuide.setup();
+  Appearance.setup(tr);Relay.setup();setupCapture();setupGoals();DockGraph.setup();ConnectGuide.setup();
   $("retry-load").textContent=tr("重试","Retry");
   $("nav").setAttribute("aria-label",tr("主要功能","Navigation"));
   document.documentElement.lang=zh()?"zh-CN":"en";
@@ -174,7 +174,7 @@ async function post(path,data){
 const mutate=(name,data)=>post("/api/personal/"+name,data);
 function lock(message=""){
   clearTimeout(expireTimer); fresh++; generation++;
-  closeCapture();clearActions();resetGoals();DockGraph.close();Dock.clear();Activity.clear();ConnectGuide.clear();
+  closeCapture();Relay.clear();clearActions();resetGoals();DockGraph.close();Dock.clear();Activity.clear();ConnectGuide.clear();
   $("retry-load").hidden=true;
   state=null; tag=bearer=""; current=null; view="today";newChat=false;
   delete $("worker").dataset.list;
@@ -182,7 +182,7 @@ function lock(message=""){
   $("allow-tools").checked=false;$("allow-tools").onchange=null;
   try {sessionStorage.removeItem(key);}catch{}
   for(const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
-  for(const id of ["turns","memory-list","choices","todos-list","recent","latest","today-list","thread-select","preview-title","preview-body","review-info","session-name","space-name","worker","toast","connected","summary"]) $(id).replaceChildren();
+  for(const id of ["turns","memory-list","choices","todos-list","recent","latest","today-list","thread-select","preview-title","preview-body","review-info","session-name","space-name","worker","toast","device-label","connected","summary"]) $(id).replaceChildren();
   for(const id of ["draft-text","draft-due","composer","pair-code"])$(id).value="";
   $("app").hidden=true;$("gate").hidden=false;$("loading").hidden=true;$("pair-form").hidden=false;
   $("pair-error").textContent=message;
@@ -443,6 +443,8 @@ function render(){
     state.isolated?
     tr("数据保存在电脑的独立空间，配对设备共享。","Stored in a separate space on this computer, shared with paired devices."):
     tr("已连接项目。发送给模型的内容也会保存到项目共享记录。","Connected to a project. Messages sent to models also enter its shared journal.");
+  $("device-label").hidden=!state.phone.device_label;
+  $("device-label").textContent=state.phone.device_label?tr("本设备编号 ","This device ")+state.phone.device_label:"";
   $("expiry").textContent=tr("会话到期  ","Session ends  ")+when(state.phone.expires_at);
   for(const id of pages){
     $(id).hidden=view!==id;
@@ -456,7 +458,7 @@ function render(){
   $("home-info").hidden=view!=="today";
   const stay=!readOnly&&view==="chat"&&window.scrollY+innerHeight>=document.documentElement.scrollHeight-100;
   if(!readOnly){lists();renderPlans();}
-  chats();
+  chats();Relay.render();
   if(!readOnly){setupComposer();renderGoals();}
   renderAlerts(state.phone);
   if(!readOnly)Dock.sync();

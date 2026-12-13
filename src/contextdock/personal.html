@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="/graph.css">
 <script defer src="/graph-pack.js"></script><script defer src="/graph-view.js"></script><script defer src="/graph.js"></script>
 <link rel="stylesheet" href="/connect-guide.css"><script defer src="/connect-guide.js"></script>
+<link rel="stylesheet" href="/relay.css"><script defer src="/relay.js"></script>
 <script defer src="/activity.js"></script>
 <link rel="stylesheet" href="/dock.css"><script defer src="/dock.js"></script>
 <script defer src="/personal-push.js"></script><script defer src="/personal.js"></script>
@@ -108,6 +109,7 @@
         <div class="line"><h1 data-t="chat"></h1><button id="new" class="light"><svg><use href="#i-plus"/></svg><span data-t="new"></span></button></div>
         <select id="thread-select"></select>
         <div id="turns" aria-live="polite"></div>
+        <div id="relay-watch" aria-live="polite" hidden></div>
       </section>
       <section id="compose">
         <div id="linked-step" hidden></div><textarea id="composer" maxlength="2000" rows="3"></textarea>
@@ -142,7 +144,8 @@
       <div id="home-info" hidden>
         <div id="shortcuts"></div>
         <section class="home-block" id="activity">
-          <div class="line"><h2 data-t="activity"></h2><button class="text" id="all-chats"><span data-t="allChats"></span><svg><use href="#i-next"/></svg></button></div>
+          <div class="line"><h2 data-t="activity"></h2><button id="relay-open" hidden><svg><use href="#i-route"/></svg><span></span></button><button class="text" id="all-chats"><span data-t="allChats"></span><svg><use href="#i-next"/></svg></button></div>
+          <div id="relay-active" hidden></div>
           <div id="status-filters" role="group"></div>
           <div id="latest"></div>
           <button class="text" id="more-threads" hidden></button>
@@ -166,6 +169,30 @@
     </div>
   </main>
 </div>
+<dialog id="relay-dialog" aria-labelledby="relay-title">
+  <div class="line"><h2 id="relay-title"></h2><button class="round" id="relay-close"><svg><use href="#i-close"/></svg></button></div>
+  <p class="sub" id="relay-intro"></p>
+  <div id="relay-setup">
+    <div class="relay-path">
+      <label><span id="relay-first"></span><select id="relay-agent"></select></label>
+      <button class="round" id="relay-swap"><svg><use href="#i-next"/></svg><svg><use href="#i-next"/></svg></button>
+      <label><span id="relay-second"></span><select id="relay-reviewer"></select></label>
+    </div>
+    <div class="line"><label for="relay-text" id="relay-question"></label><button class="text" id="relay-example"></button></div>
+    <textarea id="relay-text" rows="4" maxlength="2000"></textarea>
+    <p class="fine" id="relay-scope"></p>
+  </div>
+  <div id="relay-review" hidden>
+    <div class="relay-preview">
+      <section><strong id="relay-send-to"></strong><pre id="relay-body"></pre></section>
+      <section><strong id="relay-pass-to"></strong><pre id="relay-instruction"></pre></section>
+    </div>
+    <p class="fine" id="relay-terms"></p>
+    <label id="relay-consent"><input id="relay-allow" type="checkbox"><span></span></label>
+  </div>
+  <p role="alert" id="relay-error"></p>
+  <div class="actions"><button class="light" id="relay-back" hidden></button><button class="solid" id="relay-next"></button></div>
+</dialog>
 <dialog id="review" aria-labelledby="review-title">
   <h2 id="review-title"></h2>
   <div id="editor"><textarea id="draft-text" rows="3"></textarea>
@@ -251,7 +278,7 @@
   </fieldset>
   <section><div class="line"><strong data-t="language"></strong><button class="language light"></button></div></section>
   <section><strong data-t="notifications"></strong><p id="alert-hint" class="sub"></p><div class="row"><button id="alerts" class="light"></button><button id="alert-test" class="text"></button></div></section>
-  <section><strong id="session-name"></strong><p class="sub" id="session-desc"></p><p class="fine" id="expiry"></p><a id="board-link" class="text" href="/board"><span data-t="board"></span><svg><use href="#i-next"/></svg></a></section>
+  <section><strong id="session-name"></strong><div id="device-label" hidden></div><p class="sub" id="session-desc"></p><p class="fine" id="expiry"></p><a id="board-link" class="text" href="/board"><span data-t="board"></span><svg><use href="#i-next"/></svg></a></section>
   <button id="disconnect" class="danger" data-t="disconnect"></button>
 </dialog>
 <div id="toast" role="status" hidden></div>

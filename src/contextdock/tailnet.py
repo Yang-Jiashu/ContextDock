@@ -16,6 +16,14 @@ _DNS_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 _DNS = re.compile(rf"{_DNS_LABEL}\.{_DNS_LABEL}\.ts\.net")
 
 
+class _DNSPrerequisite(ValueError):
+    """Safe, localized guidance with a stable step for the phone setup check."""
+
+    def __init__(self, step: str, message: str):
+        super().__init__(message)
+        self.step = step
+
+
 def _executable(zh: bool) -> str:
     # Search absolute paths only. Windows can implicitly search the project
     # directory for executables, and a checkout may contain its own tailscale.exe.
@@ -86,21 +94,23 @@ def _hostname(command: str, zh: bool) -> str:
         or not isinstance(tailnet, dict)
         or tailnet.get("MagicDNSEnabled") is False
     ):
-        raise ValueError(
+        raise _DNSPrerequisite(
+            "dns",
             "请在 Tailscale 管理页的 DNS 设置中启用 MagicDNS。"
             if zh
-            else "Enable MagicDNS in the Tailscale admin DNS settings."
+            else "Enable MagicDNS in the Tailscale admin DNS settings.",
         )
     if "CertDomains" in status:
         domains = status["CertDomains"]
         if not isinstance(domains, list) or not any(
             isinstance(d, str) and d.lower().removesuffix(".") == hostname for d in domains
         ):
-            raise ValueError(
+            raise _DNSPrerequisite(
+                "https",
                 "请在 Tailscale 管理页的 DNS 设置中启用 HTTPS 证书。证书中的设备域名会记录在公开证书日志中。"
                 if zh
                 else "Enable HTTPS certificates in Tailscale's DNS settings. The device DNS "
-                "name on a certificate appears in public certificate transparency logs."
+                "name on a certificate appears in public certificate transparency logs.",
             )
     return hostname
 

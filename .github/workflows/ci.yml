@@ -78,6 +78,7 @@ jobs:
           python examples/check_activity.py
           python examples/check_appearance.py
           python examples/check_personal.py
+          python examples/check_relay.py
           python examples/check_graph.py
           python examples/check_remote.py
 
@@ -96,7 +97,7 @@ jobs:
           - os: macos-15-intel
             file: contextdock-macos-x86_64
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -108,6 +109,19 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
+      - name: Check release source before using publisher credentials
+        id: source
+        if: >-
+          github.repository == 'Yang-Jiashu/ContextDock' &&
+          github.event_name != 'pull_request' &&
+          (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          fi
+          echo "trusted=yes" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
@@ -123,7 +137,8 @@ jobs:
       - name: Test personal data, backup safeguards, import, search and scheduling
         run: >-
           python -m pytest -q --durations=5 -o faulthandler_timeout=8
-          tests/test_desktop.py tests/test_maintenance.py tests/test_updates.py
+          tests/test_desktop.py tests/test_maintenance.py tests/test_updates.py tests/test_signing.py tests/test_vault.py
+          tests/test_relay.py tests/test_devices.py tests/test_phone_setup.py tests/test_release_150.py tests/test_updates_staging.py
           tests/test_assistant.py tests/test_personal.py tests/test_personal_observer.py
           tests/test_memory_uses.py tests/test_context_graph.py
           tests/test_memory_source.py tests/test_backup.py tests/test_transfer.py tests/test_release.py tests/test_v03_cli.py
@@ -155,11 +170,30 @@ jobs:
             sudo apt-get install -y --no-install-recommends tk8.6
             python -c 'import tkinter; tkinter.Tcl()'
           fi
-      - name: Build native executable and verify Tk, bundled assets, CLI and MCP
+      - name: Install PyInstaller
+        if: env.BUILD_NATIVE == 'true'
+        run: python -m pip install pyinstaller==6.22.3
+      - name: Build without platform credentials
+        if: env.BUILD_NATIVE == 'true' && (runner.os == 'Linux' || steps.source.outputs.trusted != 'yes')
+        run: python packaging/freeze.py
+      - name: Build Windows executable and check Authenticode when configured
+        if: runner.os == 'Windows' && steps.source.outputs.trusted == 'yes'
+        env:
+          CD_WINDOWS_PFX_B64: ${{ secrets.CD_WINDOWS_PFX_B64 }}
+          CD_WINDOWS_PFX_PASSWORD: ${{ secrets.CD_WINDOWS_PFX_PASSWORD }}
+        run: python packaging/sign_native.py
+      - name: Build macOS executable and notarize when configured
+        if: runner.os == 'macOS' && steps.source.outputs.trusted == 'yes'
+        env:
+          CD_MAC_P12_B64: ${{ secrets.CD_MAC_P12_B64 }}
+          CD_MAC_P12_PASSWORD: ${{ secrets.CD_MAC_P12_PASSWORD }}
+          CD_APPLE_API_KEY_B64: ${{ secrets.CD_APPLE_API_KEY_B64 }}
+          CD_APPLE_KEY_ID: ${{ secrets.CD_APPLE_KEY_ID }}
+          CD_APPLE_ISSUER_ID: ${{ secrets.CD_APPLE_ISSUER_ID }}
+        run: python packaging/sign_native.py
+      - name: Verify final checksum, Tk, bundled assets, CLI and MCP
         if: env.BUILD_NATIVE == 'true'
         run: |
-          python -m pip install pyinstaller==6.22.3
-          python packaging/freeze.py
           python packaging/check_launcher.py --binary dist/${{ matrix.file }}
           python packaging/smoke.py dist/${{ matrix.file }}
       - uses: actions/upload-artifact@v6
@@ -171,3 +205,62 @@ jobs:
             dist/${{ matrix.file }}
             dist/${{ matrix.file }}.sha256
             dist/LICENSES.txt
+
+  provenance:
+    name: Attest and verify standalone executables
+    needs: [native, browser, test]
+    if: >-
+      github.repository == 'Yang-Jiashu/ContextDock' &&
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: contextdock-*
+          path: builds
+      - name: Verify all four native checksums before attestation
+        run: |
+          for binary in contextdock-{linux-x86_64,windows-x86_64.exe,macos-arm64,macos-x86_64}; do
+            (
+              cd "builds/$binary"
+              [[ -f "$binary" && ! -L "$binary" && -f "$binary.sha256" && ! -L "$binary.sha256" ]]
+              actual=$(sha256sum -- "$binary")
+              expected=$(cat "$binary.sha256")
+              test "$actual" = "$expected"
+            )
+          done
+      - name: Create GitHub build provenance
+        id: attest
+        continue-on-error: true
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            builds/contextdock-linux-x86_64/contextdock-linux-x86_64
+            builds/contextdock-windows-x86_64.exe/contextdock-windows-x86_64.exe
+            builds/contextdock-macos-arm64/contextdock-macos-arm64
+            builds/contextdock-macos-x86_64/contextdock-macos-x86_64
+      - name: Verify each subject against this workflow and exact source commit
+        if: steps.attest.outcome == 'success'
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -s "$BUNDLE"
+          for binary in contextdock-{linux-x86_64,windows-x86_64.exe,macos-arm64,macos-x86_64}; do
+            gh attestation verify "builds/$binary/$binary" --bundle "$BUNDLE" \
+              --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ci.yml" \
+              --deny-self-hosted-runners
+          done
+          echo "Verified GitHub provenance for all four native executables at $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
+      - name: Report unavailable provenance
+        if: steps.attest.outcome != 'success'
+        run: |
+          echo "::warning::GitHub attestation unavailable. Do not claim verified provenance for this run."
+          echo "**No verified provenance** for this run. Only SHA-256 checks passed." >> "$GITHUB_STEP_SUMMARY"

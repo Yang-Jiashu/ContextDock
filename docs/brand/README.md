@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="dori.svg">SVG</a> · <a href="dori-transparent.svg">透明底 SVG</a> · <a href="../../packaging/release-dori-transparent.png">透明底 PNG</a> · <a href="../../packaging/dori.ico">Windows ICO</a> · <a href="https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.4.1/ContextDock-1.4.1-Dori.zip">下载品牌包 · Brand kit</a>
+  <a href="dori.svg">SVG</a> · <a href="dori-transparent.svg">透明底 SVG</a> · <a href="../../packaging/release-dori-transparent.png">透明底 PNG</a> · <a href="../../packaging/dori.ico">Windows ICO</a> · <a href="https://github.com/Yang-Jiashu/ContextDock/releases/download/v1.5.0/ContextDock-1.5.0-Dori.zip">下载品牌包 · Brand kit</a>
 </p>
 
 ## 小渡 · Dori

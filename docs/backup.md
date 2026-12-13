@@ -2,9 +2,22 @@
 
 [简体中文](backup.zh-CN.md) · [Desktop](desktop.md) · [Personal assistant](personal.md)
 
-**Version note**  Encryption requires the development build. Version 1.4.1 only supports plaintext backups and restores. You can also create an encrypted file in **Check setup → Encrypted backup** on the desktop. Restore it with the CLI.
+ContextDock **v1.5.0** can move ordinary and encrypted personal spaces on Windows, macOS and Linux. Version 1.4.1 only handled plaintext backups. ContextDock does not upload these files. Keep them private and only restore files you trust.
 
-Windows, macOS and Linux can create a local snapshot of your personal notes, conversations, memories and task results. ContextDock never uploads the file. **Use `--encrypt` for private data.** Without it, the backup is a readable SQLite file. ContextDock reserves the `.cdenc` extension for encrypted backups. Keep both kinds of backups private and restore only your own trusted files.
+## Choose the space you want to move
+
+| Source | Create the file | Restore on the new computer |
+| --- | --- | --- |
+| [Encrypted space](vault.md) | `contextdock backup --vault ./personal.cdvault` | `contextdock restore --vault ./personal.cdvault` |
+| Ordinary space, encrypted export | `contextdock backup --encrypt ./personal.cdenc` | `contextdock restore --encrypt ./personal.cdenc` |
+| Older plaintext file | Keep the existing file private | `contextdock restore ./personal.contextdock` |
+
+In the desktop window, select the space first. Under **Check setup** choose **Back up vault** or **Encrypted backup**. Use the CLI to restore the file.
+
+- **Encrypted space** uses its original passphrase. A locked vault can be copied without entering it. Verify the copy with a test restore into a fresh directory. Start with **Encrypted space** selected or run `contextdock personal --vault`. See [vault migration and limits](vault.md).
+- **Ordinary space** stores its working database in plaintext. The `--encrypt` option protects your export with a separate backup passphrase. The instructions below cover this option. A plain `contextdock backup` without either flag produces a readable SQLite file.
+
+**Changing from ordinary to encrypted storage?** Stop the original service and run `contextdock personal --create-vault --import-existing` once on the computer that holds your records. This copies the data into a fresh vault and leaves the original plaintext file in place. Thereafter the two spaces are independent. Use `--vault` to move the encrypted one. If both spaces exist, the desktop preselects the vault and `contextdock personal` without flags opens the ordinary space.
 
 ## On the original computer
 
@@ -22,7 +35,7 @@ The default data folder is `~/.contextdock`. If you already use `CONTEXTDOCK_HOM
 
 ## On the new computer
 
-Install the same version of ContextDock. Restore **before starting the assistant**. In the folder containing your backup, run the first command, enter the original passphrase, then start the assistant after a successful restore.
+Install the same version of ContextDock. Restore **before starting the assistant**. In the folder containing your backup, run the first command, enter the original passphrase, then start the assistant after a successful restore. Leave **Encrypted space** unchecked to open the restored ordinary space.
 
 ```sh
 contextdock restore --encrypt ./personal.cdenc
@@ -38,7 +51,7 @@ contextdock --home ./my-new-space desktop
 
 For **older, unencrypted backups**, omit `--encrypt` and use the original filename, for example `contextdock restore ./personal.contextdock`. A wrong passphrase or a modified encrypted file stops the restore before installing a database. Restore refuses to overwrite or merge an existing personal database.
 
-## What encryption protects
+## What `--encrypt` protects
 
 - The exported file uses AES-256-GCM with a fresh salt and nonce per backup. The key is derived locally with scrypt (N = 131072, r = 8, p = 1). Allow about 128 MiB for key derivation. The snapshot must be smaller than 64 GiB.
 - The live database, temporary working copies on the computer and older plaintext exports remain unencrypted by ContextDock. Use full-disk encryption and keep your data directory private. The filename, file size and record counts in the terminal remain visible.

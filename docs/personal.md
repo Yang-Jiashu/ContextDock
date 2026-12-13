@@ -4,7 +4,11 @@
 
 Dori is ContextDock’s personal assistant. Your computer stores your conversations, goals, to-dos and saved memories. You can manage to-dos and preferences without a phone, Tailscale or an AI account. Connect Codex, Claude or local Ollama when you want a model response.
 
-**Version note.** The read-only personal viewer, encrypted backups and on-demand update checks below require the development build. The v1.4.1 downloads offer full access for paired phones and plaintext backups only. Editing instructions apply to the computer or a phone with full access.
+**v1.5.0** · Start locally. Use [Check connection](phone-check.md) before joining by phone. Read-only phones can see recent chats and completion alerts. Choose full access to edit and send tasks. [Revoke old devices](devices.md) from the computer.
+
+To encrypt personal records on disk, select [Encrypted space](vault.md). In the CLI start with `contextdock personal --create-vault --open`, adding `--import-existing` to copy the ordinary records and keep the original. On subsequent launches use `personal --vault` for each session including a separate read-only viewer. Omitting this flag opens the ordinary space.
+
+Connect two workers and [start a relay](relay.md) on Today. Preview both recipients and confirm before the first reply is automatically shared for review.
 
 Choose **Graph** at the top or use the graph button beside a goal or memory. Trace the original reply or find a path between records. **Add related** selects up to five. Review and edit the excerpts before appending them to your draft. Check the full message before sending.
 
@@ -26,10 +30,10 @@ Use Python 3.11+ on Windows, macOS or Linux. Before upgrading, stop running serv
 | Installation | On your computer |
 | --- | --- |
 | [uv](https://docs.astral.sh/uv/) | Run `uv tool install .` in the extracted source directory. Use `uv tool install --force .` for upgrades. |
-| Virtual environment | Activate it and run `python -m pip install --upgrade ./contextdock-1.4.1-py3-none-any.whl`, or run `python -m pip install --upgrade .` from source. |
+| Virtual environment | Activate it and run `python -m pip install --upgrade ./contextdock-1.5.0-py3-none-any.whl`, or run `python -m pip install --upgrade .` from source. |
 | Standalone | [Choose a build for your OS and CPU](../packaging/README.md). Keep the original path or update existing MCP client configurations. |
 
-Check `contextdock --version` against the build you installed. The wheel above is the v1.4.1 example. On the development build, `contextdock check-update` queries GitHub for the latest stable release on demand. Download and installation are manual. If Windows PowerShell cannot find a uv installation, run `uv tool update-shell` and reopen the terminal. For a standalone build, use your actual path, for example `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" personal --open`.
+Check `contextdock --version` against the build you installed. The wheel above is the v1.5.0 example. `contextdock check-update` queries GitHub for the latest stable release on demand. Standalone builds support [automatic staging and verified launch](updates.md). If Windows PowerShell cannot find a uv installation, run `uv tool update-shell` and reopen the terminal. For a standalone build, use your actual path, for example `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" personal --open`.
 
 ## Get started on your computer
 
@@ -90,14 +94,14 @@ Select **Ask agent** for a step. Optionally authorize [local tools](agent-tools.
 
 ## Move your personal space
 
-In the development build, run `contextdock backup --encrypt ./personal.cdenc` on the old computer. Keep the passphrase separately. On the new computer, run `contextdock restore --encrypt ./personal.cdenc` before first launch. Restore refuses to overwrite existing data. Without `--encrypt`, backups are plaintext. The live database also remains unencrypted. See [backup and restore](backup.md) for older files and migration limits.
+For the ordinary space, run `contextdock backup --encrypt ./personal.cdenc` on the old computer. Keep the passphrase separately. On the new computer, run `contextdock restore --encrypt ./personal.cdenc` before first launch. Restore refuses to overwrite existing data. Without `--encrypt`, backups are plaintext. The ordinary database remains plaintext. For a vault use `backup --vault` and `restore --vault`. See [backup and restore](backup.md) for older files and migration limits.
 
 ## Pair a phone and enable alerts
 
 1. [Install Tailscale](https://tailscale.com/download) on both devices, connect to the same tailnet and enable MagicDNS and HTTPS certificates in [DNS settings](https://login.tailscale.com/admin/dns). The computer's DNS name appears in public certificate logs. Avoid sensitive names.
 2. Choose one of the modes below. Keep the computer awake, online and running the service.
-   - **View on phone** (development build). Keep `contextdock personal --open` running on the computer, adding any `--worker` or `--adapter` options there. In another terminal using the same data directory, run `contextdock personal --remote --read-only`. Phones see active workers and the latest 20 chats, up to 30 turns each. They cannot send tasks, open the board, search records or access saved memories, goals or to-dos separately. Use a private personal space without `--project`. Press Ctrl+C in the second terminal to disconnect phones while local tasks continue.
-   - **Full access** (also in v1.4.1). Stop the local service after tasks finish. Run `contextdock personal --remote`, optionally adding `--worker codex --worker claude` for model replies. To use the computer too, pair its browser with another code at the same private URL.
+   - **View on phone**. Keep `contextdock personal --open` running on the computer, adding any `--worker` or `--adapter` options there. In another terminal using the same data directory, run `contextdock personal --remote --read-only`. Phones see active workers and the latest 20 chats, up to 30 turns each. They cannot send tasks, open the board, search records or access saved memories, goals or to-dos separately. Use a private personal space without `--project`. Press Ctrl+C in the second terminal to disconnect phones while local tasks continue.
+   - **Full access**. Stop the local service after tasks finish. Run `contextdock personal --remote`, optionally adding `--worker codex --worker claude` for model replies. To use the computer too, pair its browser with another code at the same private URL.
 3. Scan the QR or open the private URL. For iPhone notifications on iOS 16.4+, open in Safari, tap **Share → Add to Home Screen**, then launch from the icon before pairing. On Android use Chrome.
 4. Enter a different 10-digit code for each browser or app within ten minutes of startup. Keep leading zeros. The default is three codes and 24 hours of access from startup. Adjust these with `--devices` (1–5) and `--hours` (1–168). Keep links, codes and terminal screenshots private.
 5. Open settings in the top right of the page. Tap **Enable alerts**, grant permission and tap **Send test**. Before leaving home, turn off Wi-Fi on the phone and refresh the page over cellular data.

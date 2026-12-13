@@ -1,4 +1,4 @@
-"""Check public release metadata only when requested. Never fetch or install assets."""
+"""Read stable release metadata and opt in to side-by-side standalone updates."""
 
 import asyncio
 import json
@@ -43,7 +43,7 @@ async def _metadata():
         raise ValueError(_INVALID) from None
 
 
-def check() -> dict:
+def _latest():
     """Compare the installed version with a stable release on the upstream repository."""
     installed = _STABLE.fullmatch(__version__)
     if not installed:
@@ -69,9 +69,28 @@ def check() -> dict:
     if release.get("html_url") != url:
         raise ValueError(_INVALID)
 
-    return {
+    return release, {
         "installed": __version__,
         "latest": latest.group(),
         "update_available": tuple(map(int, latest.groups())) > tuple(map(int, installed.groups())),
         "url": url,
     }
+
+
+def check() -> dict:
+    """Request public metadata only, without fetching assets or changing user settings."""
+    return _latest()[1]
+
+
+def stage(home=None, expected_version=None) -> dict:
+    """Recheck the latest stable release and verify its standalone build without running it."""
+    from . import updater
+
+    if not updater.platform_name():
+        raise ValueError("Automatic staging requires a supported standalone desktop build.")
+    release, info = _latest()
+    if not info["update_available"]:
+        raise ValueError("No newer stable release is available.")
+    if expected_version is not None and info["latest"] != expected_version:
+        raise ValueError("The latest release changed. Check again before updating.")
+    return updater.prepare(home, release, info["latest"])

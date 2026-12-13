@@ -12,7 +12,7 @@ from notices import collect
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def build() -> Path:
+def build(*, identity: str | None = None) -> Path:
     system = {"Darwin": "macos", "Windows": "windows", "Linux": "linux"}[platform.system()]
     cpu = platform.machine().lower()
     cpu = {"amd64": "x86_64", "aarch64": "arm64"}.get(cpu, cpu)
@@ -30,6 +30,9 @@ def build() -> Path:
                 "--onefile",
                 "--noupx",
                 "--noconfirm",
+                # PyInstaller must sign the embedded libraries with the same
+                # Developer ID as the hardened one-file launcher.
+                *(["--codesign-identity", identity] if identity else []),
                 *(["--icon", str(ROOT / "packaging/dori.ico")] if system == "windows" else []),
                 "--name",
                 name,

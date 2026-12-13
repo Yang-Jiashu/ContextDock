@@ -129,7 +129,7 @@ def _lease(
                         break
                     # A different worker can disappear while this one stays up.
                     store._recover_claims(db)
-        except sqlite3.Error:
+        except (sqlite3.Error, ValueError, OSError):
             pass
         finally:
             lost.set()
@@ -529,7 +529,7 @@ def worker_group(
         try:
             command = external[local.agent] if engine == "stdio" else commands[engine]
             _poll(local, command, engine, stop, token, interval=_GROUP_INTERVAL)
-        except (ValueError, sqlite3.Error):
+        except (ValueError, sqlite3.Error, OSError):
             # The foreground remote loop checks alive() and reports failure.
             pass
         finally:
@@ -538,7 +538,13 @@ def worker_group(
     with ExitStack() as leases:
         # Obtain every name before the first thread can claim a task.
         for agent, engine in engines.items():
-            local = Store(store.root, agent, home=store.path.parent, isolated=store.isolated)
+            local = Store(
+                store.root,
+                agent,
+                home=store.path.parent,
+                isolated=store.isolated,
+                vault=store.vault,
+            )
             if local.path != store.path:
                 raise ValueError("Project changed while starting workers")
             _, token = leases.enter_context(

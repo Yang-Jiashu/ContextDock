@@ -96,7 +96,7 @@ NOTES = f"""ContextDock {VERSION}  |  私人助理  |  Apache-2.0
 
 1　先把整个压缩包解压。在浏览器打开 Personal-Guide.zh-CN.html 查看图解。
 　　想了解个人助理的设计、参考资料和项目接入，可读 Personal-Agent.zh-CN.html。
-　　升级前先停止旧服务并备份个人空间。备份未加密，妥善保管。
+　　升级前先停止旧服务并备份个人空间。普通空间可选加密备份。加密空间请另存 .cdvault 文件，单独保管口令。
 
 2　电脑安装 Python 3.11 或以上版本，含 pip 和 venv。无需管理员权限。
 　　打开 Computer 文件夹，Windows 双击 Start-Windows.cmd，macOS 双击 Start-macOS.command，
@@ -108,7 +108,7 @@ NOTES = f"""ContextDock {VERSION}  |  私人助理  |  Apache-2.0
 
 3　手机外出管理
 　　让手机和电脑接入同一个 Tailscale 私网。启用 MagicDNS 和 HTTPS，允许电脑使用 Serve。
-　　选择 2 手机模式，或在桌面窗口选择手机访问。电脑保持唤醒，服务及私网保持运行。
+　　选择 2 手机模式，或在桌面窗口选择手机只读或手机可操作，点连接自检后启动。电脑保持唤醒，服务及私网保持运行。
 　　iPhone 用 iOS 16.4 或以上版本，Safari 打开电脑给出的地址，先添加到主屏幕，
 　　从主屏幕图标打开后再配对。安卓推荐用 Chrome。每台手机用单独的一次性码配对。
 　　仅配对自己的设备，配对后能读写数据。在网页设置中开启通知并发送测试。

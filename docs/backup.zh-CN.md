@@ -2,9 +2,22 @@
 
 [English](backup.md) · [桌面控制窗口](desktop.zh-CN.md) · [个人助理](personal.zh-CN.md)
 
-**版本说明**　以下加密操作需使用开发版。v1.4.1 只支持明文备份和恢复，请妥善保管已有文件。开发版桌面窗口也可选「检查环境 → 加密备份」，恢复仍需使用命令行。
+ContextDock **v1.5.0** 支持在 Windows、macOS 和 Linux 之间迁移普通个人空间和加密空间。v1.4.1 只支持明文备份和恢复。ContextDock 不会上传这些文件。请妥善保管，只恢复自己信任的文件。
 
-Windows、macOS 和 Linux 可通过本机命令备份个人笔记、对话、记忆和任务结果。ContextDock 不会上传文件。**备份隐私数据时建议加上 `--encrypt`。** 省略该选项会生成可直接读取的 SQLite 文件。`.cdenc` 后缀只用于创建加密备份。两种备份都请妥善保管，只恢复自己创建且信任的文件。
+## 先确认要迁移哪个空间
+
+| 数据来源 | 创建备份 | 在新电脑上恢复 |
+| --- | --- | --- |
+| [加密空间](vault.zh-CN.md) | `contextdock backup --vault ./personal.cdvault` | `contextdock restore --vault ./personal.cdvault` |
+| 普通个人空间，导出时加密 | `contextdock backup --encrypt ./personal.cdenc` | `contextdock restore --encrypt ./personal.cdenc` |
+| 旧版明文备份 | 请妥善保管现有文件 | `contextdock restore ./personal.contextdock` |
+
+使用桌面窗口时，先选定空间，再到「检查环境」里选择「备份加密空间」或「加密备份」。恢复仍需使用命令行。
+
+- **加密空间**沿用原口令，未解锁时也可以复制密文。请先向全新目录试恢复，验证副本。启动时勾选「加密空间」或运行 `contextdock personal --vault`。参见[加密空间迁移与限制](vault.zh-CN.md)。
+- **普通个人空间**在电脑上以明文保存。使用 `--encrypt` 可以为导出文件单独设置备份口令，下文介绍这种方式。运行 `contextdock backup` 时如果省略两个保护选项，会生成可以直接读取的 SQLite 文件。
+
+**想把普通空间升级为加密空间？** 先停止原服务，在存有资料的电脑上运行一次 `contextdock personal --create-vault --import-existing`。程序会把资料复制进新建的加密空间，原明文文件仍会保留。两个空间此后各自独立。迁移加密空间时请用 `--vault`。如果两种空间同时存在，桌面窗口默认勾选「加密空间」，不带选项的 `contextdock personal` 会打开普通个人空间。
 
 ## 在原电脑上备份
 
@@ -22,7 +35,7 @@ Windows、macOS 和 Linux 可通过本机命令备份个人笔记、对话、记
 
 ## 在新电脑上恢复
 
-安装相同版本的 ContextDock，**首次启动个人助理前**先恢复数据。在备份文件所在的目录运行第一条命令，按提示输入备份时的口令。确认恢复成功后再启动桌面窗口。
+安装相同版本的 ContextDock，**首次启动个人助理前**先恢复数据。在备份文件所在的目录运行第一条命令，按提示输入备份时的口令。确认恢复成功后再启动桌面窗口，取消勾选「加密空间」即可打开刚恢复的普通个人空间。
 
 ```sh
 contextdock restore --encrypt ./personal.cdenc
@@ -38,7 +51,7 @@ contextdock --home ./my-new-space desktop
 
 恢复**旧版未加密备份**时省略 `--encrypt` 并使用原文件名，例如 `contextdock restore ./personal.contextdock`。口令输错或加密文件被篡改时，恢复会在写入正式数据库前停止。已有个人数据库不会被合并或覆盖。
 
-## 加密保护的范围
+## `--encrypt` 的保护范围
 
 - 导出的文件使用 AES-256-GCM 加密并验证完整性，每次备份都生成新的随机盐和随机数。口令通过本机 scrypt 派生密钥（N = 131072，r = 8，p = 1），需要约 128 MiB 内存。快照大小须低于 64 GiB。
 - 本机运行中的数据库、本机临时工作副本和以前生成的明文备份仍未由 ContextDock 加密。建议开启系统全盘加密，妥善保护数据目录。文件名、文件大小和终端中的记录数仍然可见。

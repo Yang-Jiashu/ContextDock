@@ -73,6 +73,7 @@ def pair(page: Page, url: str, code: str):
 
 def enable_alerts(page: Page, sender: Recorder):
     page.locator("#settings").tap()
+    expect(page.locator("#device-label")).to_contain_text("D-")
     assert page.evaluate("Notification.name === 'Permission' && PushManager.name === 'LocalPush'")
     assert page.evaluate("Notification.permission") == "default"
     toggle = page.locator("#alerts")
@@ -273,7 +274,7 @@ def verify_reader(browser: Browser, reader, desktop: Store):
         find("#pair-code").fill(reader.codes[0])
         find("#pair-submit").tap()
         expect(find("#access-mode")).to_have_text("只读")
-        for name in ("compose", "nav", "graph-open", "find", "agenda", "shortcuts"):
+        for name in ("compose", "nav", "graph-open", "find", "agenda", "shortcuts", "relay-open"):
             expect(find("#" + name)).to_be_hidden()
         for value in (MEMORY, PRIVATE, REMINDER):
             expect(find("body")).not_to_contain_text(value)

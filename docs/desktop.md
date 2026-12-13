@@ -4,7 +4,7 @@
 
 Open the verified standalone executable without arguments, select option **3** in the [Quickstart](../packaging/quickstart/README.md#english) or run `contextdock --lang en desktop`. In the ContextDock window you can choose devices and models, then start or stop the service. Dori, your personal assistant, opens in a browser.
 
-**Version note.** This guide covers the development build. In v1.4.1 choose **This computer** for local use or **Computer and phones** for full access. That release has no read-only personal phone mode, encrypted backup or update check.
+Choose [View on phone or Full access](devices.md) for private phone access. Select two connected assistants to [draft and review together](relay.md).
 
 ## Start on this computer
 
@@ -26,14 +26,15 @@ This opens your personal space, normally in `~/.contextdock/personal`. In the br
 
 ## Back up or check for updates
 
-In the development build, open **Check setup** before starting a session. If one is active, let tasks finish and stop it first.
+Open **Check setup** before starting a session. If one is active, let tasks finish and stop it first.
 
-- **Encrypted backup** saves your existing personal space to a new file such as `personal.cdenc`. Enter and confirm a passphrase of at least 12 characters. Store it separately. A lost passphrase cannot be recovered. The live database stays unencrypted. See [restore instructions](backup.md).
-- **Check updates** queries GitHub for the latest stable release. Choose **View release** to review it. Download and installation are manual.
+- **Encrypted space** protects personal records on disk. Start with a passphrase of at least 12 characters. Importing preserves the plaintext original. Select **Back up vault** to copy the ciphertext. See [vault and migration](vault.md).
+- **Encrypted backup** saves the ordinary space to a file such as `personal.cdenc`. Only the copy is encrypted. Keep the passphrase separately. See [restore instructions](backup.md).
+- **Check updates** queries GitHub. Optionally check on startup. Standalone builds can also download and verify newer versions automatically. Confirm before launch and keep the previous executable. See [updates and recovery](updates.md).
 
 ## Use cellular data and test notifications
 
-Install [Tailscale](https://tailscale.com/download) on both devices, join the same private network and enable MagicDNS and HTTPS certificates in [DNS settings](https://login.tailscale.com/admin/dns). The computer's DNS name appears in public certificate logs. Keep Tailscale Serve port 8443 available. Choose your [models](#check-setup-and-choose-assistants), **Devices** (1–5) and **Hours** (1–168) before starting a phone session.
+Install [Tailscale](https://tailscale.com/download) on both devices, join the same private network and enable MagicDNS and HTTPS certificates in [DNS settings](https://login.tailscale.com/admin/dns). The computer's DNS name appears in public certificate logs. Select [Check connection](phone-check.md) for the next step. If 8443 is busy, the check can select 8444 or 8843 for launch without opening a route. Choose your [models](#check-setup-and-choose-assistants), **Devices** (1–5) and **Hours** (1–168) before starting a phone session.
 
 | What you need | Choose in the desktop window |
 | --- | --- |
@@ -44,7 +45,7 @@ Install [Tailscale](https://tailscale.com/download) on both devices, join the sa
 2. Choose **Show codes**. Within ten minutes, enter a different ten-digit code for each browser or app. Keep leading zeros. Keep screenshots private. The default is three codes and 24 hours. In **View on phone**, the local tab uses its own session and takes no phone slot.
 3. In web settings choose **Enable alerts**, grant permission and select **Send test**. Turn off Wi-Fi, refresh over cellular with Tailscale connected and test a lock-screen alert. Keep the computer awake, online and running the control window.
 
-In **View on phone**, choose **Disconnect phones** to end phone access while local work continues. Choose **Connect phones** for new codes. In **Full access**, restart the service for new codes. Pair again and re-enable alerts after restarting phone access. **Stop** or closing the window also interrupts local work. For a private proxy, see the [command line](personal.md#pair-a-phone-and-enable-alerts).
+In **View on phone**, choose **Disconnect phones** to end phone access while local work continues. Choose **Connect phones** for new codes. In either phone mode use [Devices](devices.md) to revoke one connection by ID or replace all unused codes. Pair again and re-enable alerts after restarting phone access. **Stop** or closing the window also interrupts local work. For a private proxy, see the [command line](personal.md#pair-a-phone-and-enable-alerts).
 
 ## If the window doesn't open
 

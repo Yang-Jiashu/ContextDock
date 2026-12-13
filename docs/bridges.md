@@ -11,9 +11,9 @@ On your computer or a phone with full access, open the **web app** and choose **
 - [ ] Send the slides
 ```
 
-Choose **Preview list**. You should see two steps. Check the titles, edit reminders and remove anything you do not want to save. Choose **Save goal** to create personal to-dos visible on devices with full access. The development build’s [read-only phone mode](desktop.md) hides goals and to-dos. This mode is unavailable in v1.4.1. A step such as “Send the slides” remains a to-do until you take action.
+Choose **Preview list**. You should see two steps. Check the titles, edit reminders and remove anything you do not want to save. Choose **Save goal** to create personal to-dos visible on devices with full access. [Read-only phones](desktop.md) cannot browse goals or to-dos. They can still see details quoted in recent conversations. A step such as “Send the slides” remains a to-do until you take action.
 
-**Before importing**, remove personal details, credentials and unrelated records. The submitted text goes to the paired computer for parsing. Previewing a list writes no records, calls no model and never follows links or runs commands. Review suggestions from other people and models before using them.
+**Before importing**, remove personal details, credentials and unrelated records. The submitted text goes to the paired computer for parsing. Previewing a list writes no records, calls no model and never follows links or runs commands. Review suggestions from other people and models before using them. To encrypt the saved checklist on disk, open the [encrypted personal space](vault.md) before importing. The original file stays where you put it.
 
 ## What gets imported
 

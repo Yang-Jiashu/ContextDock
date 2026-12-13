@@ -48,6 +48,8 @@ def check(binary: Path) -> None:
         "capture.css",
         "capture.js",
         "personal.js",
+        "relay.js",
+        "relay.css",
         "personal-push.js",
         "personal.html",
         "remote.css",

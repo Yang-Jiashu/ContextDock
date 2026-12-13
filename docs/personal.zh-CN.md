@@ -4,7 +4,11 @@
 
 小渡（Dori）是 ContextDock 的个人助理。你的对话、目标、待办和已保存的记忆都保存在电脑上。只在电脑上管理待办和偏好时，不需要手机、Tailscale 或 AI 账号。需要模型回答时再接入 Codex、Claude 或本机 Ollama。
 
-**版本说明**　下文介绍的个人空间手机只读、加密备份和手动检查更新需要开发版。v1.4.1 的个人空间配对统一授予读写权限，备份仅支持明文。编辑和派发步骤适用于电脑或获得操作权限的手机。
+**v1.5.0**　建议先在电脑试用，再为手机[连接自检](phone-check.zh-CN.md)。手机只读时可以看近期对话和接收完成通知。如需派发任务，请选择手机可操作。请通过桌面[设备管理](devices.zh-CN.md)撤销旧设备。
+
+要加密日常记录，在桌面勾选[加密空间](vault.zh-CN.md)。命令行首次运行 `contextdock personal --create-vault --open`，需要复制旧记录时同时加 `--import-existing`。原明文会保留。以后每次用 `personal --vault`，包括另开的只读服务。省略此参数将打开普通空间。
+
+想让两位助手接力，连接两个执行器，在「今天 → 任务动态 → [双人接力](relay.zh-CN.md)」预览并授权。第二位会收到原问题和第一份回答。
 
 点顶部的**图谱**，或从目标卡片、记忆旁的图谱按钮进入。可以回看原始答复，查找两个记录之间的路径，再把需要的内容追加到草稿。点「选入相关记录」可先选出最多五条，点「预览后加入草稿」后仍能编辑。检查好正文再发送。
 
@@ -34,10 +38,10 @@ Windows、macOS 和 Linux 都可以用 Python 3.11 或以上版本运行。升�
 | 你使用的安装方式 | 在电脑上操作 |
 | --- | --- |
 | [uv](https://docs.astral.sh/uv/) | 在解压的源码目录执行 `uv tool install .`。从旧版升级用 `uv tool install --force .`。 |
-| Python 虚拟环境 | 在已激活的环境里执行 `python -m pip install --upgrade ./contextdock-1.4.1-py3-none-any.whl`。从源码安装则在源码目录用 `python -m pip install --upgrade .`。 |
+| Python 虚拟环境 | 在已激活的环境里执行 `python -m pip install --upgrade ./contextdock-1.5.0-py3-none-any.whl`。从源码安装则在源码目录用 `python -m pip install --upgrade .`。 |
 | 独立程序 | [按系统和处理器选择构建](../packaging/README.md)。升级时保留原路径，或更新已有 MCP 客户端的启动路径。 |
 
-用 `contextdock --version` 核对已安装的版本，上表以 v1.4.1 的 wheel 文件为例。开发版可执行 `contextdock check-update`，按需向 GitHub 查询最新正式版。下载和安装需要手动完成。Windows PowerShell 找不到命令时，若用 uv 安装，可执行 `uv tool update-shell` 后重开终端。独立程序可按实际路径启动，例如 `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" --lang zh personal --open`。
+用 `contextdock --version` 核对已安装的版本，上表以 v1.5.0 的 wheel 文件为例。可执行 `contextdock check-update`，按需向 GitHub 查询最新正式版。独立版可开启[自动下载与校验](updates.zh-CN.md)，确认后启动新版。Windows PowerShell 找不到命令时，若用 uv 安装，可执行 `uv tool update-shell` 后重开终端。独立程序可按实际路径启动，例如 `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" --lang zh personal --open`。
 
 ## 先试三句话
 
@@ -105,14 +109,14 @@ contextdock --lang zh personal --worker codex --worker claude
 
 ## 迁移个人空间
 
-开发版可在旧电脑运行 `contextdock backup --encrypt ./personal.cdenc`，单独保管口令。安全转移文件后，在新电脑首次启动个人空间前执行 `contextdock restore --encrypt ./personal.cdenc`。恢复命令拒绝覆盖已有数据库。省略 `--encrypt` 时，备份仍为明文。本机使用中的数据库也保持明文。旧版文件及迁移范围请参阅[备份与恢复](backup.zh-CN.md)。
+使用普通空间时，在旧电脑运行 `contextdock backup --encrypt ./personal.cdenc`，单独保管口令。安全转移文件后，在新电脑首次启动个人空间前执行 `contextdock restore --encrypt ./personal.cdenc`。恢复命令拒绝覆盖已有数据库。省略 `--encrypt` 时，备份仍为明文。普通空间使用中的数据库仍为明文。开启加密空间后改用 `backup --vault` 和 `restore --vault`。旧版文件及迁移范围请参阅[备份与恢复](backup.zh-CN.md)。
 
 ## 手机配对和提醒
 
 1. 在电脑和手机上[安装并连接 Tailscale](https://tailscale.com/download)，登录同一个私有网络。在[管理页的 DNS 设置](https://login.tailscale.com/admin/dns)开启 MagicDNS 和 HTTPS 证书。电脑域名会记录在公开证书日志中，避免用私人信息命名设备。
 2. 选择一种访问方式，保持电脑唤醒、联网和服务运行。
-   - **手机只读**（开发版）。电脑保持运行 `contextdock personal --open`，需要的 `--worker` 或 `--adapter` 参数都加在这条命令上。另开终端，使用同一个数据目录运行 `contextdock personal --remote --read-only`。手机能看在线助手和最近 20 段对话，每段最多 30 轮。不能派发任务、打开协作面板、搜索记录或查看记忆库、目标和待办。仅适用于独立个人空间，不能指定 `--project`。在第二个终端按 Ctrl+C 即可断开手机，电脑任务继续运行。
-   - **手机可操作**（v1.4.1 也支持）。等任务完成后停止原本机服务，运行 `contextdock personal --remote`。需要模型回答时可加 `--worker codex --worker claude`。想在电脑同时操作，在电脑浏览器打开同一私网网址并单独配对。
+   - **手机只读**。电脑保持运行 `contextdock personal --open`，需要的 `--worker` 或 `--adapter` 参数都加在这条命令上。另开终端，使用同一个数据目录运行 `contextdock personal --remote --read-only`。手机能看在线助手和最近 20 段对话，每段最多 30 轮。不能派发任务、打开协作面板、搜索记录或查看记忆库、目标和待办。仅适用于独立个人空间，不能指定 `--project`。在第二个终端按 Ctrl+C 即可断开手机，电脑任务继续运行。
+   - **手机可操作**。等任务完成后停止原本机服务，运行 `contextdock personal --remote`。需要模型回答时可加 `--worker codex --worker claude`。想在电脑同时操作，在电脑浏览器打开同一私网网址并单独配对。
 3. 用手机扫码或打开终端中的私网网址。iPhone 需要通知时，请使用 iOS 16.4 或以上版本的 Safari，点「分享」→「添加到主屏幕」，从主屏幕图标打开后再配对。安卓可用 Chrome。
 4. 启动后 10 分钟内，为每个浏览器或应用输入不同的 10 位一次性码，保留开头的零。默认 3 个码，服务从启动起有效 24 小时。可用 `--devices`（1 至 5）和 `--hours`（1 至 168）调整。请勿转发链接、配对码或终端截图。
 5. 在网页右上角打开设置，点「开启通知」，授予系统权限后点「发送测试」。出门前可关掉手机 Wi-Fi，用移动数据刷新一次页面，确认能够访问。

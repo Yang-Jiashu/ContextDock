@@ -15,6 +15,7 @@ from datetime import datetime
 from threading import RLock
 
 from . import conversations as chat
+from . import relay
 from .personal import _checked
 from .reminders import _canonical
 from .store import Store, clean
@@ -70,6 +71,28 @@ class Planner:
         # Keep consumed preview and retry keys even after their device disconnects.
         self._reserved: set[str] = set()
         self._keys: set[bytes] = set()
+        self._relays = relay.Reviews(store, self._deadline)
+
+    def relay_preview(self, **fields):
+        with self._lock:
+            return self._relays.preview(**fields)
+
+    def start_relay(self, *, request_id, **fields):
+        with self._lock:
+            key = _key(request_id)
+            item = self._relays.start(
+                request_id=request_id, key=key, reserved=key in self._keys, **fields
+            )
+            self._keys.add(key)
+            return item
+
+    def list_relays(self, device):
+        with self._lock:
+            return self._relays.items(device)
+
+    def cancel_relay(self, device, relay_id):
+        with self._lock:
+            return self._relays.cancel(device, relay_id)
 
     def schedule(
         self,
@@ -179,6 +202,7 @@ class Planner:
 
     def revoke(self, device):
         with self._lock:
+            self._relays.revoke(device)
             for key, plan in list(self._plans.items()):
                 if plan.device == device:
                     del self._plans[key]
@@ -213,6 +237,7 @@ class Planner:
     def tick(self):
         """Fail closed. Late or uncertain approvals require review and never auto-retry."""
         with self._lock:
+            self._relays.tick()
             for plan in sorted(self._plans.values(), key=lambda p: p.run_at):
                 if not plan.payload:
                     continue

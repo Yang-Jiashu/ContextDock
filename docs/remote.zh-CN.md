@@ -19,10 +19,10 @@ Windows、macOS 和 Linux 都可以用 Python 3.11 及以上版本安装。升�
 | 安装方式 | 电脑端操作 |
 | --- | --- |
 | [uv](https://docs.astral.sh/uv/) | 在解压后的新源码目录中执行 `uv tool install .`。升级用 `uv tool install --force .`。 |
-| Python 虚拟环境 | 在已激活的环境里执行 `python -m pip install --upgrade ./contextdock-1.4.1-py3-none-any.whl`。如果下载的是源码，在源码目录用 `python -m pip install --upgrade .`。 |
+| Python 虚拟环境 | 在已激活的环境里执行 `python -m pip install --upgrade ./contextdock-1.5.0-py3-none-any.whl`。如果下载的是源码，在源码目录用 `python -m pip install --upgrade .`。 |
 | 独立程序 | [按电脑系统和处理器选择构建](../packaging/README.md)。保留原可执行文件路径，或更新 MCP 客户端配置中的路径。 |
 
-用 `contextdock --version` 确认运行的是 1.4.1，再进入项目目录执行 `contextdock doctor` 并重启客户端。所有终端都要使用同一份项目和数据目录。
+用 `contextdock --version` 确认运行的是 1.5.0，再进入项目目录执行 `contextdock doctor` 并重启客户端。所有终端都要使用同一份项目和数据目录。
 
 **Windows PowerShell** 中可用 `Get-Command contextdock` 检查路径。uv 安装后找不到命令时，运行 `uv tool update-shell` 后重开终端。若安装的是独立程序，可直接用完整路径，例如在项目目录运行 `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" --lang zh remote --edit`，先按实际位置修改路径。
 

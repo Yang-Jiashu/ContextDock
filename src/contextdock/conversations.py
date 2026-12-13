@@ -243,6 +243,7 @@ def send(
     step=None,
     use_tools=False,
     _in_time=None,
+    _relay_guard=None,
 ):
     """Confirm and enqueue one turn. The complete preview enters the project journal."""
     fields = _fields(store, text, agent, thread_id, memory_ids, lang, step, use_tools)
@@ -264,7 +265,9 @@ def send(
             (request_hash,),
         ).fetchone()
         if old:
-            if old["fingerprint"] != fingerprint:
+            # A relay handles retries in the live device session only. Never re-arm
+            # automatic review from a previous conversation or after a restart.
+            if _relay_guard is not None or old["fingerprint"] != fingerprint:
                 raise ValueError("request_id has already been used with different content")
             return {"task_id": old["task_id"], "thread_id": old["thread_id"]}
         if db.execute("SELECT 1 FROM conversation_turns WHERE digest=?", (digest,)).fetchone():
@@ -278,6 +281,12 @@ def send(
         # deadline or grace window. The scheduler supplies this guard locally.
         if _in_time is not None and not _in_time():
             raise ValueError("Missed the approved dispatch time")
+        # Check the second worker and authorized conversation under the same write lock.
+        expires = time.time() + 120
+        if _relay_guard is not None:
+            expires = min(expires, _relay_guard(db))
+            if expires <= time.time():
+                raise ValueError("Review authorization expired")
         note = store._add(db, review["body"], "handoff", [], agent)
         task = store._create_task(db, review["title"], [], agent, handoff_id=note["id"])
         task_id = task["id"]
@@ -294,7 +303,7 @@ def send(
         )
         db.execute(
             "INSERT INTO dispatches(task_id,revision,device,expires) VALUES (?,?,?,?)",
-            (task_id, event["id"], device, time.time() + 120),
+            (task_id, event["id"], device, expires),
         )
         db.execute(
             "INSERT INTO conversation_turns(task_id,thread_id,text,request_hash,fingerprint,digest) "

@@ -96,6 +96,8 @@ def test_plan_visibility_cancellation_and_auth(service):
     pair(server, peer)
     initial = owner.get(API).raise_for_status()
     condition = {"If-None-Match": initial.headers["etag"]}
+    # The peer's snapshot now carries its own public device label.
+    peer_condition = {"If-None-Match": peer.get(API).raise_for_status().headers["etag"]}
     assert initial.json()["plans"] == [] and initial.json()["phone"]["edit"]
     assert owner.get(API, headers=condition).status_code == 304
     args = approve(owner, "first")
@@ -108,7 +110,7 @@ def test_plan_visibility_cancellation_and_auth(service):
     state = owner.get(API, headers=condition).raise_for_status()
     assert state.json()["plans"] == [plan] and plan["status"] == "scheduled"
     assert args["digest"] not in state.text
-    assert peer.get(API, headers=condition).status_code == 304
+    assert peer.get(API, headers=peer_condition).status_code == 304
     assert peer.get(API).json()["plans"] == []
     assert args["text"] not in peer.get("/api/board").text
     for client in owner, peer:

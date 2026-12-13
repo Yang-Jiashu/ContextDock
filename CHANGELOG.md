@@ -1,10 +1,15 @@
 # Changelog
 
-## Unreleased
+## 1.5.0
+
+- Ask one agent to draft and a second to review in the same chat. Preview both recipients and approve automatic forwarding. A ten-second grace period follows the first reply. Disconnecting the originating device cancels pending review permission.
+- Choose an encrypted personal space on desktop or use `personal --create-vault`. The vault stores authenticated ciphertext on disk and unlocks in memory. Importing existing records leaves the original plaintext copy intact.
+- Check Tailscale prerequisites and private HTTPS ports with **Check connection** or `phone-check`. Revoke one paired phone or replace unused codes from the computer.
+- Add credential-gated Authenticode and Developer ID signing, Apple notarization and GitHub build provenance. Check each release for actual signing status.
 
 - Share recent conversations and task alerts with a read-only phone. The computer keeps its own private editing session when the phone disconnects. Choose full access to edit the entire personal space from your phone.
-- Back up a personal space with a passphrase from the desktop or `backup --encrypt`. Restore into an empty space with `restore --encrypt`. Existing plaintext backups remain supported. Use disk encryption for the live database.
-- Check for stable versions from the desktop or `check-update`. Only a manual check contacts GitHub. Download and installation remain manual.
+- Back up a personal space with a passphrase from the desktop or `backup --encrypt`. Restore into an empty space with `restore --encrypt`. Existing plaintext backups remain supported. Disk encryption is still recommended.
+- Check for stable versions from the desktop or `check-update`. Optionally check at startup. Standalone builds can download and verify updates automatically. Confirm before launching alongside the previous version. The CLI equivalent for preparation is `stage-update`.
 - Run `demo --regression` to follow two scripted MCP clients as they hand off a failing search test and verify a fix in a temporary project.
 - Report the ContextDock package version in MCP initialization. Previously, the SDK version appeared in its place.
 

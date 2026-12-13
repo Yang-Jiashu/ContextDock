@@ -14,7 +14,7 @@ _SECRET = "  quiet river stones  "
 @pytest.fixture
 def ui(tmp_path, monkeypatch):
     tk = Mock()
-    tk.ttk.Button.side_effect = [Mock(), Mock(), Mock()]
+    tk.ttk.Button.side_effect = [Mock(), Mock(), Mock(), Mock()]
     monkeypatch.setitem(sys.modules, "tkinter", tk)
     create, check, browse = Mock(), Mock(), Mock()
     monkeypatch.setattr(maintenance.backup, "create", create)
@@ -102,3 +102,72 @@ def test_only_explicit_click_opens_checked_release_and_failures_clear_link(ui):
     assert controls.url is None
     controls._open()
     maintenance.webbrowser.open.assert_called_once()
+
+
+def test_vault_backup_uses_ciphertext_copy_and_never_prompts_for_new_password(ui, monkeypatch):
+    controls, tk, _ = ui
+    controls.vault_enabled = lambda: True
+    controls.refresh_vault()
+    controls.save.configure.assert_called_with(text="Back up vault")
+    create = Mock()
+    monkeypatch.setattr(maintenance.vault, "backup", create)
+    controls._backup()
+    tk.filedialog.asksaveasfilename.assert_not_called()
+    assert "Create a vault" in controls.status.configure.call_args.kwargs["text"]
+    monkeypatch.setattr(maintenance.vault, "exists", lambda home: True)
+    path = str(controls.home / "personal.cdvault")
+    tk.filedialog.asksaveasfilename.return_value = path
+    controls._backup()
+    assert tk.filedialog.asksaveasfilename.call_args.kwargs["defaultextension"] == ".cdvault"
+    assert "saved" in complete(controls)
+    tk.simpledialog.askstring.assert_not_called()
+    maintenance.backup.create.assert_not_called()
+    create.assert_called_once_with(controls.home, path)
+
+
+@pytest.mark.parametrize("mode", ["check", "prepare"])
+def test_startup_opt_in_never_launches_without_explicit_confirmation(ui, monkeypatch, mode):
+    old, tk, _ = ui
+    tk.ttk.Button.side_effect = [Mock(), Mock(), Mock(), Mock()]
+    maintenance.updater.set_mode(old.home, mode)
+    monkeypatch.setattr(maintenance.updater, "platform_name", lambda: "linux-x86_64")
+    maintenance.updates.check.return_value = {
+        "latest": "2.0.0",
+        "url": "https://github.com/Yang-Jiashu/ContextDock/releases/tag/v2.0.0",
+        "update_available": True,
+    }
+    stage, launch, alert = Mock(return_value={"version": "2.0.0"}), Mock(), Mock()
+    monkeypatch.setattr(maintenance.updates, "stage", stage)
+    monkeypatch.setattr(maintenance.updater, "launch_verified", launch)
+    controls = maintenance.Controls(Mock(), old.home, lambda zh, en: en, notify=alert)
+    event = controls.results.get(timeout=3)
+    controls.results.put(event)
+    controls.parent.after.call_args.args[1]()
+    alert.assert_called_once()
+    if mode == "prepare":
+        assert "ready" in complete(controls)
+        stage.assert_called_once_with(old.home, "2.0.0")
+    else:
+        stage.assert_not_called()
+    launch.assert_not_called()
+    tk.messagebox.askyesno.return_value = False
+    controls._install()
+    launch.assert_not_called()
+    tk.messagebox.askyesno.return_value = True
+    controls._install()
+    assert "Opening" in complete(controls)
+    launch.assert_called_once_with(old.home, stage.return_value)
+    assert stage.call_count == (2 if mode == "prepare" else 1)
+
+
+def test_service_started_while_staging_prevents_launch(ui, monkeypatch):
+    controls, tk, _ = ui
+    controls.latest = "1.6.0"
+    controls.idle = Mock(side_effect=[True, False])
+    tk.messagebox.askyesno.return_value = True
+    monkeypatch.setattr(maintenance.updates, "stage", Mock(return_value={"version": "1.6.0"}))
+    launch = Mock()
+    monkeypatch.setattr(maintenance.updater, "launch_verified", launch)
+    controls._install()
+    assert "Stop the service" in complete(controls)
+    launch.assert_not_called()

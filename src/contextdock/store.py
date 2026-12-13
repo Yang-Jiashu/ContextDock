@@ -164,7 +164,13 @@ def _legacy_files(paths: list[str]) -> list[str]:
 
 class Store:
     def __init__(
-        self, project: Path, agent: str, *, home: Path | None = None, isolated: bool = False
+        self,
+        project: Path,
+        agent: str,
+        *,
+        home: Path | None = None,
+        isolated: bool = False,
+        vault=None,
     ):
         self.agent = name(agent)
         self.isolated = isolated
@@ -180,8 +186,14 @@ class Store:
         home = home.expanduser().resolve()
         home.mkdir(parents=True, mode=0o700, exist_ok=True)
         project_id = hashlib.sha256(os.fsencode(os.path.normcase(str(identity)))).hexdigest()
-        self.path = home / ("assistant.sqlite3" if isolated else f"{project_id}.sqlite3")
-        self.path.touch(mode=0o600, exist_ok=True)
+        self.vault = vault
+        if vault is not None:
+            if not isolated or home != vault.path.parent or self.root != home:
+                raise ValueError("The vault is restricted to its personal workspace.")
+            self.path = vault.path
+        else:
+            self.path = home / ("assistant.sqlite3" if isolated else f"{project_id}.sqlite3")
+            self.path.touch(mode=0o600, exist_ok=True)
         with self._transaction(write=True) as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if version == 0:
@@ -218,8 +230,17 @@ class Store:
         identity = os.fsencode(os.path.normcase(str(self.path)))
         return hashlib.sha256(identity).hexdigest()[:32]
 
+    def close(self):
+        """Lock this workspace and any attached workers after the service stops."""
+        if self.vault is not None:
+            self.vault.close()
+
     @contextmanager
     def _transaction(self, *, write=False):
+        if self.vault is not None:
+            with self.vault.transaction(write=write) as db:
+                yield db
+            return
         db = sqlite3.connect(self.path, isolation_level=None, timeout=10)
         try:
             db.row_factory = sqlite3.Row

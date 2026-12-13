@@ -50,6 +50,8 @@ def parser() -> argparse.ArgumentParser:
     scenario.add_argument(
         "--regression", action="store_true", help="Verify a search fix with two offline MCP clients"
     )
+    commands.add_parser("phone-check", help="Check private phone access without opening a route")
+    commands.add_parser("stage-update", help="Download and verify a newer standalone build")
     commands.add_parser("check-update", help="Check GitHub for a stable release without installing")
     commands.add_parser("serve", help="Run the MCP server over standard input/output")
     commands.add_parser(
@@ -81,7 +83,11 @@ def parser() -> argparse.ArgumentParser:
     ):
         command = commands.add_parser(action, help=help_text)
         command.add_argument("path", type=Path)
-        command.add_argument(
+        protection = command.add_mutually_exclusive_group()
+        protection.add_argument(
+            "--vault", action="store_true", help="Copy or restore an encrypted personal vault"
+        )
+        protection.add_argument(
             "--encrypt",
             action="store_true",
             help="Prompt privately for a passphrase for an encrypted file (default: plaintext)",
@@ -89,6 +95,16 @@ def parser() -> argparse.ArgumentParser:
     commands.add_parser("desktop", help="Start the desktop control window")
     personal = commands.add_parser(
         "personal", help="Personal assistant with private memory, reminders and optional AI chat"
+    )
+    space = personal.add_mutually_exclusive_group()
+    space.add_argument("--vault", action="store_true", help="Unlock your encrypted personal space")
+    space.add_argument(
+        "--create-vault", action="store_true", help="Create a new encrypted personal space"
+    )
+    personal.add_argument(
+        "--import-existing",
+        action="store_true",
+        help="With --create-vault, copy a stopped plaintext space and keep the original",
     )
     personal.add_argument("--remote", action="store_true", help="Connect over private HTTPS")
     personal.add_argument(
@@ -258,7 +274,7 @@ def parser() -> argparse.ArgumentParser:
     return root
 
 
-def _passphrase(lang, *, confirm):
+def _passphrase(lang, *, confirm, vault=False):
     import getpass
     import warnings
 
@@ -270,6 +286,8 @@ def _passphrase(lang, *, confirm):
             # Never fall back to an echoed prompt, even for redirected input.
             warnings.simplefilter("error", getpass.GetPassWarning)
             message = "备份口令" if zh else "Backup passphrase"
+            if vault:
+                message = "加密空间口令" if zh else "Vault passphrase"
             if confirm:
                 message += (
                     "（至少 12 个字符，遗失无法找回）" if zh else " (12+ characters, no recovery)"
@@ -287,6 +305,14 @@ def _passphrase(lang, *, confirm):
 
 
 def run(args) -> dict | None:
+    if args.command == "phone-check":
+        from .phone_setup import inspect
+
+        return inspect(args.lang)
+    if args.command == "stage-update":
+        from .updates import stage
+
+        return stage(args.home)
     if args.command == "check-update":
         from .updates import check
 
@@ -325,6 +351,14 @@ def run(args) -> dict | None:
 
         if getattr(args, "explicit_project", False):
             raise ValueError("Personal backup and restore do not accept --project")
+        if args.vault:
+            from . import vault
+
+            if args.command == "backup":
+                return vault.backup(args.home, args.path)
+            return vault.restore(
+                args.home, args.path, _passphrase(args.lang, confirm=False, vault=True)
+            )
         operation = backup.create if args.command == "backup" else backup.restore
         if args.encrypt:
             password = _passphrase(args.lang, confirm=args.command == "backup")
@@ -353,21 +387,41 @@ def run(args) -> dict | None:
                 raise ValueError(
                     "Run workers in the local personal session, not the read-only viewer"
                 )
-        serve_remote(
-            workspace(args.project if explicit else None, args.home),
-            origin=args.origin,
-            port=args.port,
-            https_port=args.https_port,
-            edit=not args.read_only,
-            hours=args.hours,
-            lang=args.lang,
-            workers=args.workers,
-            adapters=args.adapters,
-            devices=args.devices if args.devices is not None else (3 if args.remote else 1),
-            personal=True,
-            local=not args.remote,
-            launch=args.open,
-        )
+        encrypted = args.vault or args.create_vault
+        if args.import_existing and not args.create_vault:
+            raise ValueError("--import-existing requires --create-vault")
+        if encrypted and explicit:
+            raise ValueError("An encrypted personal space cannot use --project")
+        if encrypted:
+            from . import vault
+
+            store = vault.open_workspace(
+                args.home,
+                _passphrase(args.lang, confirm=args.create_vault, vault=True),
+                create=args.create_vault,
+                import_existing=args.import_existing,
+            )
+        else:
+            store = workspace(args.project if explicit else None, args.home)
+        try:
+            serve_remote(
+                store,
+                origin=args.origin,
+                port=args.port,
+                https_port=args.https_port,
+                edit=not args.read_only,
+                hours=args.hours,
+                lang=args.lang,
+                workers=args.workers,
+                adapters=args.adapters,
+                devices=args.devices if args.devices is not None else (3 if args.remote else 1),
+                personal=True,
+                local=not args.remote,
+                launch=args.open,
+            )
+        finally:
+            if encrypted:
+                store.close()
         return None
     if args.command == "remote":
         from .remote import serve_remote
