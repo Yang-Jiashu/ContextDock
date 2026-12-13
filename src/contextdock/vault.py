@@ -138,6 +138,8 @@ def _memory(image=None):
         if image:
             db.deserialize(image)
         db.execute("PRAGMA temp_store=MEMORY")
+        if db.execute("PRAGMA temp_store").fetchone()[0] != 2:
+            raise ValueError("SQLite did not enable in-memory temporary storage.")
         db.execute("PRAGMA journal_mode=MEMORY")
         db.execute("PRAGMA trusted_schema=OFF")
         db.execute("PRAGMA foreign_keys=ON")

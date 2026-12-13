@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -30,7 +31,10 @@ def quick_kdf(monkeypatch):
     monkeypatch.setattr(vault, "Scrypt", faster)
 
 
-def test_explicit_encrypted_space_and_session_lock(quick_kdf, tmp_path):
+def test_explicit_encrypted_space_and_session_lock(quick_kdf, tmp_path, monkeypatch):
+    cwd = tmp_path / "working"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
     assert not vault.exists(tmp_path)
     with pytest.raises(ValueError):
         vault.open_workspace(tmp_path, _PASSWORD)
@@ -42,8 +46,16 @@ def test_explicit_encrypted_space_and_session_lock(quick_kdf, tmp_path):
     assert store.isolated and store.path.suffix == ".cdvault"
     if os.name == "posix":
         assert not store.path.stat().st_mode & 0o077
+    # SQLite 3.37 on Jammy names deserialized memdb handles "x". Newer
+    # releases return an empty name. Compare with an independent in-memory
+    # round trip and check that neither handle creates a file in the cwd.
+    with closing(sqlite3.connect(":memory:")) as reference:
+        reference.execute("CREATE TABLE marker (id INTEGER)")
+        reference.deserialize(reference.serialize())
+        memdb = reference.execute("PRAGMA database_list").fetchone()
+        assert memdb[2] in ("", "x")
     with store._transaction() as db:
-        assert db.execute("PRAGMA database_list").fetchone()[2] == ""
+        assert tuple(db.execute("PRAGMA database_list").fetchone()) == memdb
         assert db.execute("PRAGMA temp_store").fetchone()[0] == 2
         assert db.execute("PRAGMA journal_mode").fetchone()[0] == "memory"
     before = store.path.read_bytes()
@@ -74,6 +86,7 @@ def test_explicit_encrypted_space_and_session_lock(quick_kdf, tmp_path):
     with pytest.raises(ValueError, match="damaged"):
         restored.write("not allowed")
     assert store.path.read_bytes() == damaged
+    assert not list(cwd.iterdir())
 
 
 def test_failed_transactions_never_publish_and_never_leak(quick_kdf, tmp_path, monkeypatch):
