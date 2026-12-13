@@ -78,9 +78,19 @@ def main():
     print(f"ContextDock {VERSION} · 个人助理 / Personal assistant")
     install()
     mode = choose(
-        "1 本机浏览器 / Local    2 手机远程 / Remote (Tailscale)    3 桌面窗口 / Desktop",
-        {"1", "2", "3"},
+        "1 本机 / Local    2 手机可操作 / Full access    3 桌面窗口 / Desktop\n"
+        "4 离线交接演示 / Handoff demo    5 手机只读 / View on phone",
+        {"1", "2", "3", "4", "5"},
     )
+    if mode == "4":
+        run("contextdock", "--lang", "zh", "demo", "--regression")
+        if sys.stdin.isatty():
+            input("按回车退出 / Press Enter to exit")
+        return
+    if mode == "5":
+        print("请保留电脑上的本机服务，手机只读最近对话。Keep your local session running.")
+        run("contextdock", "--lang", "zh", "personal", "--remote", "--read-only")
+        return
     if mode == "3":
         run("contextdock", "--lang", "zh", "desktop")
         return

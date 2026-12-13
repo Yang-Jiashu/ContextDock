@@ -14,9 +14,13 @@ Windows 或 macOS 可能提示脚本未签名。请先核实来源。也可在�
 2. 选 **3 桌面窗口** 使用图形控制台（需 Python 带 Tk，Linux 可安装 python3-tk）。也可以选 **1 本机** 打开浏览器，若未自动打开，使用终端的一次性链接。选 **2 手机** 前，先在电脑和手机连接同一 Tailscale 私网，开启 MagicDNS 和 HTTPS 证书。扫码后输入一次性码，配对设备都可读写数据，请勿分享终端截图。
 3. 初次体验选 **0 无模型**，试试“明天下午3点提醒我取快递”。选 **4 Ollama** 时输入已下载的本地模型名，需支持 :local 的 Ollama。Codex 和 Claude 选项要求电脑已安装并登录相应 CLI，确认发送后可能产生费用。保持终端开启，按 Ctrl+C 停止。需要提醒时在网页设置中开启通知并发送测试。
 
+主菜单选 **4 离线交接演示** 查看两个脚本客户端如何交接、验证和回传结果。选 **5 手机只读** 时，先在另一个窗口启动 **1 本机**，保留该窗口。两台设备需加入同一 Tailscale 私网。手机可以看到近期提问和回复，接收任务完成通知，无法编辑或派发任务。需要一起启动两个服务时，选 **3 桌面窗口 → 手机只读**。
+
 ## English
 
 Install Python 3.11+ with venv and pip. Extract the complete trusted package. Keep the scripts and bundled wheel together. Open the Windows or macOS launcher above, or use the Linux commands in the table. Windows and macOS may warn about unsigned scripts. Verify the source before launching. You can also run `python3 -I -X utf8 launch.py` or `py -3 -I -X utf8 launch.py` on Windows.
+
+Choose **4 Handoff demo** in the main menu to verify the handoff with two scripted clients. For **5 View on phone**, keep a separate **1 Local** session running and join the same Tailscale network. The phone can read recent requests and replies and receive completion alerts. Only the computer can edit or send tasks. **3 Desktop → View on phone** can start both services for you.
 
 1. Choose **1** to install the local ContextDock wheel and download its dependencies into `~/.contextdock/tools/1.4.1`. No administrator rights needed. If setup fails, check Python, venv and connectivity. Back up and move the version directory if it conflicts.
 2. Choose **3** for a desktop window (requires Tk, often python3-tk on Linux), or **1** for the local browser. Choose **2** for phones after connecting both devices to the same Tailscale network and enabling MagicDNS and HTTPS certificates. Only pair your own devices. They can read and edit the space.

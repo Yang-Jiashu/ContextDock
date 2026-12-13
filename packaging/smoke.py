@@ -96,6 +96,7 @@ def check(binary: Path) -> None:
         assert notes[0]["body"] == "请继续" and notes[0]["agent"] == "codex"
         demo = run("demo")
         assert "codex" in demo and "claude" in demo and "done" in demo, demo
+        assert "2/3" in run("demo", "--regression").splitlines()[-1]
         print(f"Passed standalone CLI, Unicode, dashboard and MCP smoke tests: {binary.name}")
 
 

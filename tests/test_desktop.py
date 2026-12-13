@@ -227,3 +227,35 @@ def test_collapsed_model_summary_keeps_selection_and_fee_notice(lang, warning):
     window._summary()
     details = window.summary.configure.call_args.kwargs["text"]
     assert "Ollama" in details and "Codex" in details and warning in details
+
+
+def test_cli_observer_requires_private_personal_service(tmp_path, monkeypatch):
+    serve = Mock()
+    monkeypatch.setattr(desktop.remote, "serve_remote", serve)
+    prefix = ["--home", str(tmp_path)]
+    for args in [
+        ["personal", "--read-only"],
+        ["--project", str(tmp_path), "personal", "--remote", "--read-only"],
+        ["personal", "--remote", "--read-only", "--open"],
+        ["personal", "--remote", "--read-only", "--worker", "codex"],
+        ["personal", "--remote", "--read-only", "--adapter", "a=/tmp/foo"],
+    ]:
+        assert cli.main(prefix + args) == 1
+    serve.assert_not_called()
+    assert not list(tmp_path.iterdir())
+    assert cli.main(prefix + ["personal", "--remote", "--read-only"]) == 0
+    assert serve.call_args.args[0].isolated
+    options = serve.call_args.kwargs
+    assert options["personal"] and not options["local"] and not options["edit"]
+    assert not options["workers"] and not options["adapters"]
+    assert cli.main(prefix + ["personal", "--remote"]) == 0
+    assert serve.call_args.kwargs["edit"]
+
+
+@pytest.mark.parametrize(
+    "other", [{"local": True}, {"engines": ["codex"]}, {"ollama_model": "test"}]
+)
+def test_desktop_viewer_rejects_worker_or_local_mode(other):
+    options = {"local": False, "engines": [], "lang": "zh", **other}
+    with pytest.raises(ValueError, match="separately"):
+        desktop._Session(read_only=True, **options)
