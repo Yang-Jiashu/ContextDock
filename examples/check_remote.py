@@ -195,18 +195,25 @@ def check_push_recovery(page: Page, sender: Recorder) -> None:
     expect(page.locator("#push-status")).to_contain_text("Test sent")
 
 
+def loopback_device(browser, locale, width, height=780):
+    # The disposable loopback proxy uses a fresh self-signed certificate.
+    # Chromium trusts just its pinned key. WebKit needs a per-context exception.
+    context = browser.new_context(
+        is_mobile=True,
+        has_touch=True,
+        locale=locale,
+        ignore_https_errors=browser.browser_type.name == "webkit",
+        viewport={"width": width, "height": height},
+    )
+    context.set_default_timeout(10000)
+    return context
+
+
 def verify(browser: Browser, url: str, codes, desktop: Store, reviewer: Store, sender: Recorder):
     errors = []
 
     def device(locale, width):
-        context = browser.new_context(
-            is_mobile=True,
-            has_touch=True,
-            locale=locale,
-            ignore_https_errors=True,
-            viewport={"width": width, "height": 780},
-        )
-        context.set_default_timeout(10000)
+        context = loopback_device(browser, locale, width)
         context.add_init_script("(" + MOCK.replace("PUBLIC_KEY", sender.public_key) + ")()")
         context.on("page", lambda page: page.on("pageerror", lambda e: errors.append(str(e))))
         return context
@@ -295,10 +302,7 @@ def verify_workspace_switch(browser, origin, proxy, root):
     alpha, beta = (Store(root / name, "phone", home=root / "data") for name in ("Alpha", "Beta"))
     for project, label in ((alpha, "Alpha"), (beta, "Beta")):
         project.handoff(NOTE, task_title=label + " task")
-    with browser.new_context(
-        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, locale="en-US"
-    ) as context:
-        context.set_default_timeout(10000)
+    with loopback_device(browser, "en-US", 390, 844) as context:
         with (
             make_remote_server(alpha, origin=origin, edit=True, sender=Recorder()) as old,
             running(old),
