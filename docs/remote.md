@@ -60,7 +60,9 @@ contextdock worker claude --name reviewer
 3. Workers have two minutes to claim a dispatch. File conflicts or a busy worker may delay pickup. After expiry, review the status before dispatching again. Reassignment cancels a queued run. You can close the page while waiting. Keep the computer service running.
 4. On success the text appears in the task result. Tap **Hand off result** on a completed task or in the result opened from a notification. Review the draft, which includes the task ID, owner, title and result. Remove sensitive content, choose `reviewer`, edit the follow-up task and send. Dispatch requires a separate confirmation.
 
-The CLI runs in an empty temporary directory. Claude Code runs with tools and MCP disabled. Codex uses a read-only sandbox with shell, browser, plugins and web search disabled. ContextDock sends the task title, declared file paths and the original linked handoff text for tasks created by `phone`. It never attaches file contents or full project history, controls an open IDE or edits code. Leave out secrets. If a run fails, check blocker notes, CLI login and support for the required restrictions in your CLI version.
+The CLI runs in an empty temporary directory. Claude Code runs with tools and MCP disabled. Codex uses a read-only sandbox with shell, browser, plugins and web search disabled. ContextDock sends the task title, declared file paths and the original handoff text linked to the task, including agent-authored handoffs. It never attaches file contents or full project history, controls an open IDE or edits code. Leave out secrets. If a run fails, check blocker notes, CLI login and support for the required restrictions in your CLI version.
+
+See the [handoff and Codex gateway guide](agent-runtime.md) for an agent-to-agent example and optional Responses provider settings.
 
 For a separately launched worker, use `--once` to wait for the first explicit dispatch, process it and exit. `--interval 4` sets the polling interval in seconds and `--timeout 600` sets the per-call timeout in seconds. Stop a worker with Ctrl+C.
 

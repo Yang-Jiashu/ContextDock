@@ -24,7 +24,7 @@ def save(store, **changes):
         "steps": [
             step("查证件"),
             step("收拾行李", "2026-12-13T23:00:20Z"),
-            step("确认车次", "2026-12-13T23:00:10+00:00"),
+            step("确认车次", "2026-12-14T07:00:10+08:00"),
         ],
         "request_id": "trip",
         **changes,
@@ -225,7 +225,7 @@ def test_validate_entire_batch_before_writing(store):
     for steps in invalid:
         with pytest.raises(ValueError):
             save(store, steps=steps)
-    for due_at in (0, True, "", "2026-01-01", "2026-01-01T10:00:00+01:00", "2026-11-31T09:00:00Z"):
+    for due_at in (0, True, "", "2026-01-01", "2026-01-01T10:00:00+01:60", "2026-11-31T09:00:00Z"):
         with pytest.raises(ValueError):
             save(store, steps=[step("First"), step("Invalid", due_at)])
     with pytest.raises(ValueError):

@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from . import __version__
-from .setup_clients import CLIENTS, DisabledServerError, instruction_status, setup_clients
+from .setup_clients import CLIENTS, DisabledServerError, client_mode, instruction_status
 from .store import Store, project_paths
 
 
@@ -21,11 +21,12 @@ def diagnose(project: Path, store: Store, home: Path | None) -> dict:
     with store._transaction() as db:
         integrity = db.execute("PRAGMA quick_check(1)").fetchone()[0] == "ok"
     clients = {}
+    modes = {}
     instructions = {}
     for client in CLIENTS:
         try:
-            plan = setup_clients(project, [client], dry_run=True, home=home)
-            clients[client] = "configured" if plan["unchanged"] else "not configured"
+            modes[client] = client_mode(project, client, home)
+            clients[client] = "configured" if modes[client] else "not configured"
         except DisabledServerError:
             clients[client] = "disabled"
         except (ValueError, OSError):
@@ -42,6 +43,7 @@ def diagnose(project: Path, store: Store, home: Path | None) -> dict:
         "database_ok": integrity,
         "revision": store.read(limit=1)["revision"],
         "client_configs": clients,
+        "launch_modes": modes,
         "client_instructions": instructions,
         "note": "Configuration check only. Run contextdock demo to test the MCP transport.",
     }

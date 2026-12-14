@@ -68,6 +68,7 @@ contextdock --agent editor context pull --after 2 --limit 10
 | `pull` | 无 | `after` 默认 0，另可设置 `limit`。升序返回游标之后的记录和当前任务快照 |
 | `brief` | 无 | `limit`、`lang`（`en` 或 `zh`）、`max_chars`（500–32000）。返回 `markdown` 和 `revision` |
 | `get` | `record_type`（`note` 或 `task`）、`record_id` | 查看笔记、关联任务及文件冲突 |
+| `find` | `query` | 在笔记及有效项目记忆中查找，支持 `min_score`、`limit`（1–20，默认 10），结果为 `items` |
 | `search` | `query` | `limit`、`before`、`kind`、`author`、`to_agent`、`file`。按原文检索 |
 | `tasks` | 无 | `limit`、`before`、`status`（`open`、`claimed`、`done`）、`owner`、`to_agent` |
 | `publish` | `body`（1–4000 字符） | `kind`、`to_agent`、`files`（最多 20 个相对路径）、`task_title`（1–240 字符）、`request_id`（1–128 字符）。返回 `note` 和可为空的 `task` |
@@ -77,6 +78,8 @@ contextdock --agent editor context pull --after 2 --limit 10
 `describe` 的 `require_one_of` 列出可用的版本参数。任务写操作至少需要一个版本，若同时传入则两者都须匹配。过期请求返回 `task_changed`，含 `task_id`、当前 `task_version` 和 `revision`。先确认归属和状态再重试。[项目记忆](project-memory.zh-CN.md)的 `memory_recall` 支持 `min_score`（默认 1.5），结果提供 `matched_terms`。记忆的更正和归档仍用记忆自己的 `revision`。
 
 记录种类包括 `note`（默认）、`decision`、`progress`、`blocker` 和 `handoff`。传入任务标题会自动采用 `handoff`。笔记和任务分别编号，每个任务变更也会留下进度记录。
+
+项目记忆写入冲突会返回 `memory_changed`，含 `memory_id` 和 `current_revision`。核对当前正文再更正。
 
 ### 增量读取时避免漏掉新消息
 

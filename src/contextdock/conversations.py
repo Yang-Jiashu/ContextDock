@@ -213,11 +213,13 @@ def _review(store, db, fields, nonce, *, included=None):
     if link:
         binding.append(_step_revision(db, *link, now))
     details = {"use_tools": True} if use_tools else {}
-    if engine in ("ollama", "stdio"):
+    if engine in ("ollama", "stdio", "codex"):
         from .worker import worker_details
 
-        details.update(worker_details(db, agent, engine))
-        binding.append(details)
+        model = worker_details(db, agent, engine)
+        if model:
+            details.update(model)
+            binding.append(details)
     encoded = _encode(binding)
     signature = hmac.new(lease[0].encode(), encoded, hashlib.sha256).hexdigest()
     return {

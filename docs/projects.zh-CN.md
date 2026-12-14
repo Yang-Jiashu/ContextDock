@@ -4,7 +4,7 @@
 
 让多个编程工具共用一份本地项目记录。换工具时，接手的 Agent 可以查阅关键决策、涉及文件、测试结果和剩余任务。写入交接本身不会调用模型。
 
-[试用演示](#试一次交接) · [接入客户端](#接入实际项目) · [交接任务](#完成第一次交接) · [Git 与面板](#记录-git-状态和查看面板) · [同一 Wi-Fi](#同一-wi-fi-扫码连接) · [迁移记录](#把记录带到另一台电脑) · [23 个 MCP 工具](#23-个-mcp-工具) · [存储与使用边界](#存储与使用边界)
+[试用演示](#试一次交接) · [接入客户端](#接入实际项目) · [交接任务](#完成第一次交接) · [Git 与面板](#记录-git-状态和查看面板) · [同一 Wi-Fi](#同一-wi-fi-扫码连接) · [迁移记录](#把记录带到另一台电脑) · [24 个 MCP 工具](#24-个-mcp-工具) · [存储与使用边界](#存储与使用边界)
 
 ## 试一次交接
 
@@ -29,6 +29,8 @@ contextdock init codex claude cursor --instructions --dry-run
 contextdock init codex claude cursor --instructions
 contextdock doctor
 ```
+
+新配置用 `contextdock` 启动，默认从项目根目录解析 `.`。客户端需要在 PATH 上找到它。旧版和 `--absolute-paths` 生成的固定配置需在移动后手动调整。自定义数据目录和本地忽略规则见[配置说明](client-config.zh-CN.md)。
 
 | 客户端 | init 参数 | 项目配置 | 可选的指令文件 |
 | --- | --- | --- | --- |
@@ -113,25 +115,25 @@ contextdock watch --interval 5
 
 ## 把记录带到另一台电脑
 
-换电脑并保留任务状态及编号，先看[加密项目迁移](project-backup.zh-CN.md)。要把记录合入另一个项目，请按[明文交接指南](transfer.zh-CN.md)操作。默认导出含项目记忆和全部历史正文，包括已归档和过期内容。只交接日志可加 `--notes-only`。
+换电脑并保留任务状态及编号，请看[加密项目迁移](project-backup.zh-CN.md)。要合并记录，请看[明文交接指南](transfer.zh-CN.md)。写文件时必须明确选择范围。`--notes-only` 只包含日志，`--full` 还包含项目记忆的全部历史正文，包括已更正、归档和过期的内容。
 
 ```bash
-contextdock export switch.contextdock.json --dry-run
-contextdock export switch.contextdock.json
+contextdock export ../switch.contextdock.json --notes-only --dry-run
+contextdock export ../switch.contextdock.json --notes-only
 ```
 
-预览会列出被标记的记录编号和原因。常规导出遇到这些记录会停止。如需主动跳过，先运行 `contextdock export switch.contextdock.json --dry-run --skip-unsafe` 核对数量，确认后去掉 `--dry-run`。快照为明文，传输前请人工核对。上限为 10 MiB 和 10,000 条记录，目标文件必须不存在，目录须支持硬链接。
+预览会列出被标记的记录编号和原因。核对后再执行第二行。常规导出遇到这些记录会停止。主动舍弃被标记内容时，在两行都加 `--skip-unsafe`。请在仓库外的私密目录选择一个新文件，目标文件系统必须支持硬链接。传输前请人工复核明文快照。
 
 在另一台电脑的目标项目里执行以下命令。
 
 ```bash
-contextdock import switch.contextdock.json --dry-run
-contextdock import switch.contextdock.json --confirm SHA256
+contextdock import ../switch.contextdock.json --dry-run
+contextdock import ../switch.contextdock.json --confirm SHA256
 ```
 
 将 `SHA256` 替换为上一步返回的 `sha256`。导入保留来源并跳过重复记录。任务以历史笔记形式出现，不转移任务执行权。
 
-## 23 个 MCP 工具
+## 24 个 MCP 工具
 
 | 工具 | 用法 |
 | --- | --- |
@@ -139,6 +141,7 @@ contextdock import switch.contextdock.json --confirm SHA256
 | `context_read` | 读取近期动态与任务，或传入 `after` 获取增量 |
 | `context_get` | 传入 `record_type`（`task` 或 `note`）和 `record_id`，获取原始交接、关联任务和文件冲突 |
 | `context_wait` | 等待指定版本之后的新记录，最长 30 秒 |
+| `context_find` | 在有效项目记忆和日志笔记中联合查询，使用 `source` 区分编号 |
 | `context_search` | 用 `query` 搜索，结合 `kind`、`agent`、`to_agent`、`file` 和 `match_all` 筛选 |
 | `context_write` | 记录决策、进展、阻塞、交接或普通笔记 |
 | `context_handoff` | 传入 `body`，按需加 `to_agent`、`files`、`task_title` 和 `request_id` |
@@ -161,6 +164,10 @@ contextdock import switch.contextdock.json --confirm SHA256
 
 资源 `contextdock://project/brief` 提供 JSON 快照。`context_read` 默认返回最近 20 条动态，增量读取时把 `next_after` 作为下一次的 `after`。`has_more` 为真时继续翻页，从第一条回放用 `after=0`。搜索和任务列表使用 `next_before` 翻页。每页 1 至 50 条，每条笔记最多 4,000 字符和 20 个项目相对路径。
 
+MCP 客户端只能操作启动时绑定的项目。为避免模型任意读写本机文件、切换工作区或接触口令，项目绑定、导出导入、备份和维护只在本机 CLI 提供。请按[执行器交接指南](agent-runtime.zh-CN.md)确认哪些内容会送到模型。
+
+运行 `contextdock conflicts` 可查看已领取任务之间的所有重叠，传入路径可检查待领取的文件。兼容已有脚本，常规 JSON 命令可显式加 `--envelope` 获得统一的 `ok` 和 `result` 或 `error`。例如 `contextdock --local-time --envelope task list` 会在 UTC 时间旁增加本地偏移。机器协议继续使用 UTC。
+
 ## 移动、重命名和复制项目
 
 从 v2.1.0 起，项目标记和本机登记信息一起识别项目。
@@ -177,6 +184,8 @@ contextdock --project ./copy project separate
 ```
 
 `link` 要求原地址和标记与本机登记信息匹配，`separate` 给副本分配独立记录。两者均拒绝覆盖已有绑定。普通 Git 克隆不携带标记。标记本身不能跨电脑传送数据，换机请使用[加密项目备份](project-backup.zh-CN.md)。
+
+解除关联前停止使用副本的所有客户端。运行 `contextdock --project ./copy project unlink --from ./original --dry-run`，核对后去掉 `--dry-run`。原项目必须仍在场。该操作只删除副本登记，保留标记及原库。副本下次使用前，请选 `project separate` 新建独立空库，或再次 `project link --from ./original`。
 
 ## 存储与使用边界
 

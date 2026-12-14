@@ -78,9 +78,9 @@ function clock(){
   const d=new Date(), offset=-d.getTimezoneOffset(), n=Math.abs(offset);
   return localTime(d)+":"+pad(d.getSeconds())+(offset<0?"-":"+")+pad(Math.floor(n/60))+":"+pad(n%60);
 }
-function when(s){
+function when(s,includeZone=false){
   const d=new Date(s);
-  return d.toLocaleString(zh()?"zh-CN":"en-US",{month:"short",day:"numeric",year:d.getFullYear()===new Date().getFullYear()?undefined:"numeric",hour:"2-digit",minute:"2-digit",hour12:false});
+  return d.toLocaleString(zh()?"zh-CN":"en-US",{month:"short",day:"numeric",year:d.getFullYear()===new Date().getFullYear()?undefined:"numeric",hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZoneName:includeZone?"short":undefined});
 }
 let state=null, tag="", view="today", current=null, selected=new Set(), pending=null;
 let bearer="", revoking=false, busy=false, fresh=0, expireTimer, lastMinute="", newChat=false;
@@ -280,7 +280,7 @@ function todoRow(item,full){
   const main=el("div","grow");main.append(el("div","",item.title));
   if(item.due_at){
     const late=!item.done && Date.parse(item.due_at)<Date.now();
-    main.append(el("small",late?"late":"",(late?t("overdue")+" · ":"")+when(item.due_at)));
+    main.append(el("small",late?"late":"",(late?t("overdue")+" · ":"")+when(item.due_at,true)));
   }
   row.append(check,main);
   if(full)row.append(shareButton(item.title,item.due_at,item.id),deleteButton("remove",{item_id:item.id},item.title));
@@ -546,9 +546,15 @@ function review(op,args,body,info="",title=""){
   $("cancel").textContent=op==="brief"?tr("关闭","Close"):t("cancel");
   $("draft-text").maxLength=op==="add"?240:500;
   $("draft-text").value=edit?body:"";
+  $("draft-text").placeholder=op==="add"?tr("明天下午 3 点提醒我取快递","Remind me tomorrow at 3 pm to pick up a parcel"):"";
   $("draft-due").value=args.due_at?localTime(new Date(args.due_at)):"";
   $("due-hint").textContent=state.phone.subscribed?t("todoNote"):
     tr("当前设备未开启通知。保存后可在右上角开启。","Alerts are off. Enable them in settings after saving.");
+  if(op==="add"){
+    const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if(zone)$("due-hint").textContent=zone+" · "+$("due-hint").textContent;
+    todoAction();
+  }
   if(op==="local")$("review-title").textContent=tr("当前未连接模型","No model connected");
   $("review-info").textContent=op==="local"?t("setup"):op==="send"?
     tr("本次会调用模型，可能收费。上方内容和答复将保存在"+(state.isolated?"个人空间":"项目共享记录")+"，其他配对设备可见。","Model fees may apply. The content above and the answer will be saved in "+(state.isolated?"your personal space":"the shared project journal")+" and visible to paired devices."):
@@ -566,6 +572,52 @@ function review(op,args,body,info="",title=""){
 function draft(kind,text,due=null,fromInput=false){
   review(kind==="memory"?"remember":"add",{request_id:randomId(),due_at:due},text);
   if(pending)pending.fromInput=fromInput;
+}
+function localDue(value){
+  const d=new Date(value);
+  if(!Number.isFinite(d.getTime())||localTime(d)!==value){
+    throw Error(tr("所选时间在本地时区不存在，请另选时间。","That time does not exist in this time zone. Choose another."));
+  }
+  return d.toISOString();
+}
+function reminderDue(suggestion){
+  // Resolve wall-clock reminders with the device's offset on that date.
+  // Durations such as “in an hour” already describe an exact instant.
+  return suggestion.local_due?localDue(suggestion.local_due):suggestion.due_at;
+}
+function needsTimeReview(){
+  return !$("draft-due").value&&!pending.plain&&/提醒\s*我|\bremind\s+me\b/i.test($("draft-text").value);
+}
+function todoAction(){
+  if(pending?.op!=="add")return;
+  $("confirm").textContent=needsTimeReview()?tr("识别提醒时间","Review reminder"):
+    pending.plain&&!$("draft-due").value?tr("仅保存文字","Save text only"):t("save");
+}
+for(const id of ["draft-text","draft-due"]){
+  $(id).addEventListener("input",()=>{
+    if(pending?.op!=="add")return;
+    pending.plain=false;
+    $("review-error").textContent="";
+    todoAction();
+  });
+}
+async function reviewReminder(value){
+  // A paired device only sends typed text to the host after the user taps
+  // Review. Do not overwrite a newer edit while the preview is in flight.
+  const session=pending, result=await mutate("parse",{text:value,now:clock()});
+  if(!state||pending!==session||$("draft-text").value.trim()!==value||$("draft-due").value)return;
+  if(result.kind!=="todo"||!result.due_at){
+    pending.plain=true;
+    todoAction();
+    $("review-error").textContent=tr("未识别到有效时间。请手动选择时间，或只保存文字。","No valid reminder time found. Pick a time or save the text only.");
+    return;
+  }
+  const due=reminderDue(result);
+  pending.args.due_at=due;
+  $("draft-text").value=result.text;
+  $("draft-due").value=localTime(new Date(due));
+  $("review-info").textContent=tr("请核对标题和提醒时间，再保存。","Check the title and time before saving.");
+  todoAction();
 }
 // Only the exact draft that initiated a preview can be confirmed. A changed
 // auto route or an edited attachment list invalidates async work as well.
@@ -597,7 +649,7 @@ async function submit(){
     if(!isCurrent(stamp))return;
     if(suggestion.kind==="brief"){brief();return;}
     if(["memory","todo"].includes(suggestion.kind)){
-      draft(suggestion.kind,suggestion.text,suggestion.due_at,true);
+      draft(suggestion.kind,suggestion.text,reminderDue(suggestion),true);
       return;
     }
     if(!agent){
@@ -634,9 +686,10 @@ async function confirmAction(){
       else{
         const due=$("draft-due").value;
         if(!$("draft-due").validity.valid)throw Error(tr("请核对时间。","Check the time."));
+        if(needsTimeReview()){await reviewReminder(value);return;}
         data.title=value;
         // Preserve the actual second on relative reminders unless the time was edited.
-        data.due_at=due?new Date(due).toISOString():null;
+        data.due_at=due?localDue(due):null;
         if(args.due_at && due===localTime(new Date(args.due_at)))data.due_at=args.due_at;
         if(due && !(Date.parse(data.due_at)>Date.now()))throw Error(tr("提醒时间应在未来。","Choose a future time."));
       }

@@ -129,6 +129,12 @@ def test_shortcuts(command, kind, body):
     ("command", "title", "due"),
     [
         ("明天下午3点提醒我取快递", "取快递", "2027-01-01T07:00:00"),
+        ("试试「明天下午 3 点提醒我取快递」", "取快递", "2027-01-01T07:00:00"),
+        ("「明天 下午　3 点 提醒 我 取快递」", "取快递", "2027-01-01T07:00:00"),
+        ("添加待办：明天下午 3 点提醒我取快递", "取快递", "2027-01-01T07:00:00"),
+        ("提醒我 明天 上午 十 点 二十 分 接电话", "接电话", "2027-01-01T02:20:00"),
+        ("试试：“提醒我后天 08 : 15 出门”", "出门", "2027-01-02T00:15:00"),
+        ('"10 分钟 后提醒我看「下一篇」"', "看「下一篇」", "2026-12-31T02:30:30.123"),
         ("提醒我10分钟后出门", "出门", "2026-12-31T02:30:30.123"),
         ("请半小时后提醒我喝水", "喝水", "2026-12-31T02:50:30.123"),
         ("十五分钟后提醒我休息", "休息", "2026-12-31T02:35:30.123"),
@@ -137,6 +143,12 @@ def test_shortcuts(command, kind, body):
         ("提醒我在后天08:15出门", "出门", "2027-01-02T00:15:00"),
         ("提醒我中午12点吃饭", "吃饭", "2026-12-31T04:00:00"),
         ("Remind me tomorrow at 3 pm to call Sam", "call Sam", "2027-01-01T07:00:00"),
+        (
+            "Try “Remind me tomorrow at 3 pm to pick up a parcel”",
+            "pick up a parcel",
+            "2027-01-01T07:00:00",
+        ),
+        ("'Remind   me at 3 : 30 pm to call Sam'", "call Sam", "2026-12-31T07:30:00"),
         ("Remind me to get milk in 10 minutes.", "get milk", "2026-12-31T02:30:30.123"),
         ("Please remind me in an hour to leave", "leave", "2026-12-31T03:20:30.123"),
         ("Remind me to check at 12:30 AM tomorrow", "check", "2026-12-31T16:30:00"),
@@ -152,6 +164,18 @@ def test_suggested_due_time_uses_local_offset(command, title, due):
 def test_negative_offset_and_leap_day():
     data = personal.parse(text="明天上午9点提醒我提交", now="2028-02-28T23:50:00-03:30")
     assert datetime.fromisoformat(data["due_at"]) == datetime.fromisoformat("2028-02-29T12:30Z")
+
+
+def test_clock_times_and_durations_are_distinct_across_dst():
+    now = "2027-03-13T15:00:00-05:00"
+    # In New York, 3 pm tomorrow arrives 23 hours later. Browser drafts
+    # preserve the local time, while the old Python result is still UTC.
+    data = personal.parse(text="明天下午 3 点提醒我取快递", now=now, include_local=True)
+    assert data["local_due"] == "2027-03-14T15:00"
+    plain = personal.parse(text="明天下午 3 点提醒我取快递", now=now)
+    assert plain == {k: v for k, v in data.items() if k != "local_due"}
+    delay = personal.parse(text="24 小时后提醒我取快递", now=now, include_local=True)
+    assert "local_due" not in delay and delay["due_at"] == "2027-03-14T20:00:00.000+00:00"
 
 
 @pytest.mark.parametrize(
@@ -174,6 +198,10 @@ def test_negative_offset_and_leap_day():
         "提醒我明天下午3点",
         "明天下午3点提醒我",
         "明天下午3点提醒我后天取快递",
+        "试试「明天下午 3 点提醒我取快递？」",
+        "试试「明天下午 3 点提醒我取快递",
+        "明天下午 3 点提醒我每天取快递",
+        "Try “Remind me every day at 3 pm to call Sam”",
         "remind me to take a walk",
         "Remind me at 4 to leave",
         "Remind me every day at 3pm to work",

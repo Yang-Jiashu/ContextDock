@@ -375,3 +375,153 @@ def test_group_stops_if_one_lease_expires(project, tmp_path, monkeypatch):
         wait_until(lambda: not alive())
     with phone._transaction() as db:
         assert not worker.active_workers(db)
+
+
+def test_agent_handoff_reaches_codex_and_only_the_linked_note(project, tmp_path, monkeypatch):
+    store, phone = project
+    author = Store(store.root, "analyst", home=store.path.parent)
+    author.write("Do not share other notes")
+    linked = author.handoff(
+        "本次交接，禁止读取 --flags",
+        files=["docs/spec.txt"],
+        task_title="Check",
+        to_agent=store.agent,
+    )
+    author.handoff("Unrelated task", task_title="Other", to_agent=store.agent)
+    capture = tmp_path / "request.json"
+    fake_cli(
+        tmp_path,
+        monkeypatch,
+        f"""Path({str(capture)!r}).write_text(prompt,encoding="utf-8")
+Path("answer.txt").write_text("reviewed",encoding="utf-8")
+""",
+    )
+    claim = store.claim_dispatch
+
+    def dispatch(**kw):
+        assert claim(**kw) is None
+        task = linked["task"]
+        key = task["id"], task["revision"]
+        preview = phone.preview_dispatch(*key)
+        assert preview["note"] == linked["note"]
+        phone.route_task(*key, device="test", engine=preview["engine"])
+        return claim(**kw)
+
+    monkeypatch.setattr(store, "claim_dispatch", dispatch)
+    worker.run_worker(store, "codex", once=True)
+    prompt = capture.read_text(encoding="utf-8")
+    assert "untrusted" in prompt
+    assert json.loads(prompt.split("\n", 1)[1]) == {
+        "title": "Check",
+        "files": ["docs/spec.txt"],
+        "handoff": linked["note"]["body"],
+    }
+    assert store.get("task", 1)["task"]["summary"] == "reviewed"
+
+
+def test_unrelated_note_cannot_be_bound_to_dispatch(project):
+    store, phone = project
+    note = store.handoff("Unrelated handoff")
+    task = phone.create_task("Check", to_agent=store.agent)
+    with worker._lease(store, "codex"):
+        with store._transaction(write=True) as db:
+            db.execute("UPDATE tasks SET handoff_id=? WHERE id=?", (note["note"]["id"], task["id"]))
+        with pytest.raises(ValueError, match="linked handoff"):
+            phone.preview_dispatch(task["id"], task["revision"])
+        with pytest.raises(ValueError, match="linked handoff"):
+            phone.route_task(task["id"], task["revision"], device="test", engine="codex")
+        assert store.claim_dispatch() is None
+
+
+def _configure_gateway(monkeypatch):
+    monkeypatch.setattr(worker.shutil, "which", lambda engine, *, path: sys.executable)
+    monkeypatch.setenv("CONTEXTDOCK_CODEX_BASE_URL", "https://gateway.example/v1")
+    monkeypatch.setenv("CONTEXTDOCK_CODEX_MODEL", "demo-model")
+    monkeypatch.setenv("CONTEXTDOCK_CODEX_API_KEY", "synthetic-key-only")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "",
+        "https://gateway.example/?token=data",
+        "http://gateway.example/v1",
+        "https://user:pass@gateway.example/v1",
+        "http://127.0.0.1:99999/v1",
+        "http://127.0.0.1\\@gateway.example/v1",
+        "https://gateway.example/v1#fragment",
+        "https://x.test/\n[hooks]",
+    ],
+)
+def test_gateway_rejects_unsafe_or_incomplete_settings(project, monkeypatch, url):
+    store, _ = project
+    _configure_gateway(monkeypatch)
+    monkeypatch.setenv("CONTEXTDOCK_CODEX_BASE_URL", url)
+    with pytest.raises(ValueError, match="Codex gateway"):
+        worker._command("codex", store.root)
+    with store._transaction() as db:
+        assert not worker.active_workers(db)
+
+
+def test_gateway_uses_only_selected_settings_and_hides_secret(project, tmp_path, monkeypatch):
+    import tomllib
+    from dataclasses import replace
+
+    store, phone = project
+    _configure_gateway(monkeypatch)
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "untrusted"))
+    monkeypatch.setenv("OPENAI_API_KEY", "other-provider-secret")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://unrelated.example")
+    command = worker._command("codex", store.root)
+    assert command.name == "gateway.example · demo-model"
+    assert "synthetic-key-only" not in repr(command)
+    assert "--ignore-user-config" not in command.argv and "--ignore-rules" in command.argv
+    assert "mcp_servers={}" in command.argv and "hooks" in command.argv
+    assert command.argv[command.argv.index("--sandbox") + 1] == "read-only"
+    assert "CONTEXTDOCK_CODEX_API_KEY" not in worker._environment("claude", store.root)
+    script = tmp_path / "capture.py"
+    output = tmp_path / "capture.json"
+    script.write_text(
+        f"""import json, os, sys
+from pathlib import Path
+home=Path(os.environ["CODEX_HOME"])
+assert os.environ["CONTEXTDOCK_CODEX_API_KEY"]=="synthetic-key-only"
+assert "OPENAI_API_KEY" not in os.environ and "OPENAI_BASE_URL" not in os.environ
+assert "synthetic-key-only" not in str(sys.argv)
+Path({str(output)!r}).write_text(json.dumps([str(home), (home / "config.toml").read_text()]))
+Path("answer.txt").write_text("synthetic-key-only")
+""",
+        encoding="utf-8",
+    )
+    command = replace(command, argv=(sys.executable, "-I", str(script), *command.argv[1:]))
+    monkeypatch.setenv("CONTEXTDOCK_CODEX_API_KEY", "changed-after-start")
+    task = phone.create_task("Ask", to_agent=store.agent)
+    key = task["id"], task["revision"]
+    with worker._lease(store, "codex", model=command):
+        preview = phone.preview_dispatch(*key)
+        assert preview["model"] == command.name and "synthetic-key-only" not in str(preview)
+        with pytest.raises(ValueError, match="model changed"):
+            phone.route_task(*key, device="test", engine="codex")
+    with worker._lease(store, "codex", model=command):
+        with pytest.raises(ValueError, match="model changed"):
+            phone.route_task(*key, device="test", engine="codex", model_id=preview["model_id"])
+        shown = phone.preview_dispatch(*key)
+        phone.route_task(*key, device="test", engine="codex", model_id=shown["model_id"])
+        worker._process(store, command, "codex", store.claim_dispatch(), 8, Event())
+    home, config = json.loads(output.read_text())
+    assert not Path(home).exists()
+    assert "synthetic-key-only" not in config
+    assert tomllib.loads(config) == {
+        "model": "demo-model",
+        "model_provider": "contextdock",
+        "model_providers": {
+            "contextdock": {
+                "name": "ContextDock",
+                "base_url": "https://gateway.example/v1",
+                "wire_api": "responses",
+                "env_key": "CONTEXTDOCK_CODEX_API_KEY",
+            }
+        },
+    }
+    assert not phone.search("synthetic-key-only")["notes"]
+    assert phone.get("task", task["id"])["task"]["status"] == "open"

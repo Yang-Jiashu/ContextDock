@@ -12,6 +12,23 @@
 
 **换电脑先区分三种数据。** `project backup` 加密保存项目日志、任务和项目记忆历史。`export` 是明文交接，默认包括项目记忆的全部旧正文，不含可执行的任务状态。个人空间单独用 `backup --encrypt` 或 `backup --vault`。源码另行迁移。核对新电脑上的数据后再处理旧副本。
 
+## v2.1.0 后续复核（开发分支）
+
+下表只覆盖收到的缺陷报告。原始测试程序及其完整用例未随报告附上，回归用例使用独立临时目录和合成数据。下方原 26 项清单保留发行时的状态。开发分支的行为需要从源码安装，已经发布的 v2.1.0 安装包不包含下表修复。
+
+| 范围 | 当前行为与边界 | 复查入口 |
+| --- | --- | --- |
+| 交接与网关 | 只带当前任务关联的交接，非手机作者的正文需要设备预览确认。Codex 可显式选择流式 Responses 网关，仍隔离用户配置 | [执行器说明](docs/agent-runtime.zh-CN.md) · [回归](tests/test_worker.py) |
+| P1-1、2 | 本地项目启用 WAL，常规读取不抢写锁。SQLite 保持单写者，长事务超时后仍需要重试 | [并发说明](docs/concurrency.zh-CN.md) · [并发测试](tests/test_journal_concurrency.py) |
+| P1-3，P2-6、7 | 新配置使用相对项目路径。维护本地忽略规则，保留旧配置。固定路径须显式选择 | [配置](docs/client-config.zh-CN.md) · [测试](tests/test_setup_clients.py) |
+| P1-4、5、8 | 同一检测入口用于共享和个人写入。命令行明文导出要求明确范围。历史已有内容不自动清除，规则匹配仍可能漏报 | [凭证回归](tests/test_credentials.py) · [导出](docs/transfer.zh-CN.md) |
+| P1-6、7 | 非交互时显式从管道读口令。解绑须同时核对原目录与副本，可预演和重新连接 | [命令测试](tests/test_cli_safety.py) |
+| P1-9，P2-11、12 | 手动添加可先识别时间再保存。带时区偏移的 API 输入转为 UTC。CLI 可额外显示本地时间 | [提醒说明](docs/reminder-input.zh-CN.md) · [浏览器回归](examples/check_personal.py) |
+| P2-1 至 5 | CLI 屏蔽底层系统路径错误，常用项目命令提供可选统一 JSON，版本冲突带当前值，长度错误带实际长度，文件冲突给出 CLI 选项 | [接口测试](tests/test_cli_discovery.py) |
+| P2-8 | 新增只读 `context_find`。项目绑定、导入、导出和备份保留在 CLI，避免给模型文件系统和口令权限 | [工具清单](docs/projects.zh-CN.md#24-个-mcp-工具) |
+| P2-9、10 | 项目记忆可建立词项索引，`maintain` 支持检查、重建与压缩。全域 `find` 仍扫描候选 | [检索对照](tests/test_project_search.py) |
+| 产品 1 至 3 | 摘要补足最近三条可见决策，压缩系统事件。`find` 同时查项目笔记和有效记忆 | [摘要与搜索测试](tests/test_discovery.py) |
+
 ## 第一堆　无需改核心代码就能先做的发行与运维工作
 
 以下验收针对现有部署。原生托盘、通知和安装器仍需要产品或打包工程，不能靠一个设置全部解决。

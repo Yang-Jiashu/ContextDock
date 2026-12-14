@@ -414,11 +414,14 @@ def test_worker_engine_change_requires_new_confirmation(live, project):
     task = handoff["task"]
     with _lease(worker, "codex"):
         preview = client.api("preview", ref(task))
-        assert preview["engine"] == "codex" and preview["note"] is None
+        assert preview["engine"] == "codex" and preview["note"] == handoff["note"]
+        client.api("dispatch", dispatch(task), expect=409)
     with _lease(worker, "claude"):
-        client.api("dispatch", dispatch(task, preview["engine"]), expect=409)
+        request = dispatch(task, "claude")
+        client.api("dispatch", {**request, "handoff_digest": preview["handoff_digest"]}, expect=409)
         assert worker.claim_dispatch() is None
-        client.api("dispatch", dispatch(task, "claude"))
+        shown = client.api("preview", ref(task))
+        client.api("dispatch", {**request, "handoff_digest": shown["handoff_digest"]})
     with _lease(worker, "codex"):
         assert worker.claim_dispatch() is None
 
@@ -510,3 +513,40 @@ def test_stdio_dispatch_requires_exact_instance_and_rejects_remote_commands(live
         assert reviewer.claim_dispatch() is None
         browser.api("dispatch", request)
         assert reviewer.claim_dispatch()["task"]["id"] == task["id"]
+
+
+def test_codex_gateway_requires_current_endpoint_and_device_review(live, project, monkeypatch):
+    from contextdock import codex_gateway, conversations
+
+    phone, worker, author = project
+    monkeypatch.setenv("CONTEXTDOCK_CODEX_BASE_URL", "http://127.0.0.1:1234/private/v1")
+    monkeypatch.setenv("CONTEXTDOCK_CODEX_MODEL", "fixture-model")
+    monkeypatch.setenv("CONTEXTDOCK_CODEX_API_KEY", "test-token-only")
+    command = codex_gateway.configured(["codex"])
+    clients = [Browser(live).pair(code) for code in live.codes[:2]]
+    task = author.handoff("Reference text", to_agent=worker.agent, task_title="Review")["task"]
+    fields = {
+        "text": "Check",
+        "agent": worker.agent,
+        "thread_id": None,
+        "memory_ids": [],
+        "lang": "en",
+    }
+    with _lease(worker, "codex", model=command):
+        shown = clients[0].api("preview", ref(task))
+        assert shown["model"] == "127.0.0.1:1234 · fixture-model"
+        assert "test-token-only" not in str(shown) and "private/v1" not in str(shown)
+        chat = conversations.preview(phone, **fields)
+        assert chat["model"] == shown["model"] and chat["model_id"] == shown["model_id"]
+        request = {**dispatch(task), "handoff_digest": shown["handoff_digest"]}
+        clients[0].api("dispatch", request, expect=409)
+        request["model_id"] = shown["model_id"]
+        clients[1].api("dispatch", request, expect=409)
+        clients[0].api("dispatch", {**request, "base_url": "http://example.invalid"}, expect=409)
+        assert worker.claim_dispatch() is None
+        clients[0].api("dispatch", request)
+        assert worker.claim_dispatch()["note"]["body"] == "Reference text"
+    with _lease(worker, "codex"), pytest.raises(ValueError, match="changed"):
+        conversations.send(
+            phone, **fields, digest=chat["digest"], device="phone", request_id="send"
+        )

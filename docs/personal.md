@@ -47,7 +47,7 @@ Run `contextdock personal` in a terminal and open the one-time link on this comp
 | Remind me tomorrow at 3 pm to pick up a parcel | Check the date and time, then save the to-do. Enable notifications to receive the reminder. |
 | What do I have today? | Review today's overview. |
 
-Local rules prepare drafts for review. AI replies require a connected model. Time parsing uses your browser's current UTC offset. Check dates and times carefully around daylight saving transitions and when travelling. For alerts on the computer, open the settings in the top right of the page, choose **Enable alerts**, grant permission and select **Send test**.
+Local rules prepare drafts for review. AI replies require a connected model. You can also paste a reminder into **Add to-do** and choose **Review reminder** before saving. Times appear in your device’s time zone. See [reminder input and time zones](reminder-input.md). For alerts on the computer, open the settings in the top right of the page, choose **Enable alerts**, grant permission and select **Send test**.
 
 ## Pick up work in your browser
 

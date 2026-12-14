@@ -26,6 +26,8 @@ contextdock --project . --agent qa memory recall "支付失败"
 
 归档前用 `contextdock memory get 1` 核对当前版本。若返回的是编号 1、版本 1，运行 `contextdock memory archive 1 --revision 1`。编号和版本以实际结果为准，详见[项目记忆命令](docs/project-memory.zh-CN.md)。
 
+> **开发分支** · 下列修复尚未包含在上方的 2.1.0 下载中。用 `contextdock find "支付失败"` 同时找项目决策和阻塞记录，`brief` 默认展示至多三条最近的有效决定。把交接正文和任务一起创建，派发前可预览模型会收到的内容。[完整交接与 Codex 网关](docs/agent-runtime.zh-CN.md) · [可移植配置](docs/client-config.zh-CN.md) · [并发与维护](docs/concurrency.zh-CN.md) · [提醒示例](docs/reminder-input.zh-CN.md)
+
 ### 换电脑后，接着上次的决定做
 
 **v2.1.0** 可以把项目笔记、任务和每一版决策加密带走。先在旧电脑安装新版，暂停写入，在仓库外运行第一行。把备份和项目文件分别带到新电脑，再运行后两行。将示例路径换成实际项目目录。
@@ -38,7 +40,7 @@ contextdock --project ./new-checkout project restore ./work.cdenc
 
 恢复只接受空项目日志。已领取的任务会重新开放，请先核对旧电脑上的执行结果。两台电脑后续各自工作。[换机指南](docs/project-backup.zh-CN.md) · [旧项目改名后找回记录](docs/project-recovery.zh-CN.md) · [单独备份个人空间](docs/backup.zh-CN.md)
 
-- **给另一个项目交接**时，用[导出和导入](docs/transfer.zh-CN.md)。`export` 默认包含项目记忆及历史原文，JSON 为明文。仅需日志时加 `--notes-only`。
+- **给另一个项目交接**时，用[明文导出和导入](docs/transfer.zh-CN.md)。先用 `export FILE --dry-run` 预览。在此分支，写文件须选择 `--notes-only` 或 `--full`。**已发布的 2.1.0 直接执行 `export FILE` 会包含历史原文。**
 - **多个 Agent 协作**时，用 `--task-version` 传回领取结果中的任务版本。其他任务的变化不会使它跳号。
 - **查看召回依据**时，用 `contextdock memory recall "付款失败" --min-score 1.5`。结果会列出命中词和别名。`brief` 优先显示近期仍有效的决策正文。
 
@@ -179,7 +181,7 @@ contextdock init codex claude cursor --instructions
 contextdock doctor
 ```
 
-重启客户端，确认项目可信后启用 MCP。也支持 VS Code、Gemini CLI 和 OpenCode。[查看六种客户端配置与 23 个 MCP 工具](docs/projects.zh-CN.md#接入实际项目)。
+重启客户端，确认项目可信后启用 MCP。也支持 VS Code、Gemini CLI 和 OpenCode。[查看六种客户端配置与 24 个 MCP 工具](docs/projects.zh-CN.md#接入实际项目)。
 
 </details>
 

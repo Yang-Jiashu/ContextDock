@@ -102,8 +102,44 @@ def test_concurrent_retries_are_idempotent(store, clock):
         reminders.add(store, request_id="one", title="Different")
 
 
+@pytest.mark.parametrize(
+    ("date", "expected"),
+    [
+        ("2026-12-14T07:00:10+08:00", "2026-12-13T23:00:10.000Z"),
+        ("2026-12-13T19:30:10.123456-03:30", "2026-12-13T23:00:10.123Z"),
+        ("2027-01-01T00:30+05:45", "2026-12-31T18:45:00.000Z"),
+        ("2026-12-31T22:00-07:00", "2027-01-01T05:00:00.000Z"),
+    ],
+)
+def test_explicit_offsets_storage_and_retry(store, date, expected):
+    first = add(store, date)
+    assert first["due_at"] == expected
+    assert add(store, expected) == first
+    assert reminders.list_items(store) == [first]
+
+
+def test_offset_reminder_reaches_notification_index(store, clock):
+    before = reminders.now_utc()
+    item = add(store, "2026-12-14T07:00:10+08:00")
+    clock.seconds = 9
+    assert not reminders.due_since(store, before)[1]
+    clock.seconds += 1
+    _, due = reminders.due_since(store, before)
+    assert [tuple(r) for r in due] == [(item["id"], item["due_at"])]
+
+
 def test_input_validation(store):
-    for stamp in ("", "2026-01-01", "2026-12-12T10:00:00", "2026-02-30T00:00:00.000Z", 5):
+    for stamp in (
+        "",
+        "2026-01-01",
+        "2026-12-12T10:00:00",
+        "2026-02-30T00:00:00.000Z",
+        "2026-01-01T12:00:00+24:00",
+        "2026-01-01T12:00:00+07:60",
+        "0001-01-01T01:00+08:00",
+        "9999-12-31T22:30-04:00",
+        5,
+    ):
         with pytest.raises(ValueError):
             add(store, stamp)
     for title in ("", "a" * 241, "sk-" + "x" * 24, None):

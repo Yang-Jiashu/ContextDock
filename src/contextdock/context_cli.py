@@ -32,7 +32,16 @@ def register(commands):
     tasks = actions.add_parser("tasks", help="Page through tasks in descending ID order")
     tasks.add_argument("--owner")
     tasks.add_argument("--status", choices=("open", "claimed", "done"))
-    for action in (snapshot, pull, summary, search, tasks):
+    summary.add_argument(
+        "--limit",
+        type=int,
+        help="Restrict to a window of 1..50 (default 20 plus up to 3 current decisions)",
+    )
+    find = actions.add_parser("find", help="Find active project memories and journal notes")
+    find.add_argument("query")
+    find.add_argument("--limit", type=int, help="Result count (1..20, default 10)")
+    find.add_argument("--min-score", type=float, help="Inclusive minimum score (default 1.5)")
+    for action in (snapshot, pull, search, tasks):
         action.add_argument("--limit", type=int, help="Page size (1..50)")
     for action in (search, tasks):
         action.add_argument("--before", type=int, help="Resume at next_before")
@@ -148,7 +157,7 @@ def run(args) -> int:
         _serve(client, source)
         return 0
     # Exclude process configuration. The adapter's writer and project are fixed.
-    excluded = {"command", "project", "explicit_project", "agent", "home"}
+    excluded = {"command", "project", "explicit_project", "agent", "home", "envelope", "local_time"}
     if args.op != "brief":
         excluded.add("lang")
     data = {k: v for k, v in vars(args).items() if k not in excluded and v is not None}
@@ -163,5 +172,9 @@ def run(args) -> int:
             _reply(error("invalid_request", "Use valid UTF-8 text"))
             return 1
     response = client.request({"v": VERSION, **data})
+    if args.local_time:
+        from .cli_output import local_times
+
+        response = local_times(response)
     _reply(response)
     return 0 if response["ok"] else 1

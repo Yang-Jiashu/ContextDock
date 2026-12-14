@@ -42,19 +42,10 @@ FROM conversation_turns c JOIN tasks t ON t.id=c.task_id
 WHERE t.created_by='phone' AND t.status='done' AND t.summary IS NOT NULL
 """
 _NO_SOURCE = "Original conversation unavailable"
-_CREDENTIAL = re.compile(
-    r"(?<![a-zA-Z0-9_])(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-)[a-zA-Z0-9_-]{20,}|"
-    r"(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{35}|"
-    r"(?i:bearer\s+\S{12,}|(?:password|passwd|api[_ -]?key|access[_ -]?token|"
-    r"secret[_ -]?key|密码|密钥|令牌)[\x22\x27]?\s*(?:[:：=]|是|\bis\b)\s*\S+)"
-)
 
 
 def _checked(text, field, limit):
-    value = clean(text, field, limit)
-    if _CREDENTIAL.search(value):
-        raise ValueError(f"Possible credential in {field}. Remove it before saving.")
-    return value
+    return clean(text, field, limit)
 
 
 def _exists(db, table):
@@ -239,15 +230,16 @@ _TODO_PREFIX = re.compile(
 _DIGIT = "零一二三四五六七八九"
 _NUMBER = r"(?:[0-9]{1,6}|[一二两三四五六七八九]?十[一二三四五六七八九]?|[零一二两三四五六七八九])"
 _ZH = re.compile(
-    rf"(?P<count>{_NUMBER}|半)\s*个?(?P<unit>分钟|小时|天|秒)(?:之|以)?后|"
+    rf"(?P<count>{_NUMBER}|半)\s*(?:个\s*)?(?P<unit>分钟|小时|天|秒)\s*(?:之|以)?后|"
     r"(?:在\s*)?(?:(?P<day>今天|明天|后天|\d{4}-\d{2}-\d{2})\s*)?"
     r"(?:(?P<period>凌晨|早上|早晨|上午|中午|下午|傍晚|晚上)\s*)?"
-    rf"(?P<hour>{_NUMBER})(?:[:：](?P<colon>\d{{2}})|[点时](?:钟|(?P<minute>半|{_NUMBER}分|[0-9]{{2}}))?)"
+    rf"(?P<hour>{_NUMBER})\s*(?:[:：]\s*(?P<colon>\d{{2}})|"
+    rf"[点时](?:\s*(?:钟|(?P<minute>半|{_NUMBER}\s*分|[0-9]{{2}})))?)"
 )
 _EN = (
     r"in\s+(?P<count>[0-9]{1,6}|half an|an?|one)\s*(?P<unit>hours?|hrs?|minutes?|mins?|days?|seconds?)|"
     r"(?:(?P<day>today|tomorrow|(?:on )?\d{4}-\d{2}-\d{2})\s+)?(?:at\s+)?"
-    r"(?P<hour>\d{1,2})(?::(?P<minute>\d{2}))?(?:\s*(?P<period>am|pm))?"
+    r"(?P<hour>\d{1,2})(?:\s*:\s*(?P<minute>\d{2}))?(?:\s*(?P<period>am|pm))?"
     r"(?:\s+(?P<after>today|tomorrow))?"
 )
 _EN_SUFFIX = re.compile(r"\s+(?:" + _EN + r")$", re.IGNORECASE)
@@ -294,7 +286,7 @@ def _due(match, now):
         date = now.date() + timedelta(days={"明天": 1, "tomorrow": 1, "后天": 2}.get(day, 0))
     hour = _number(match["hour"])
     minute = match["minute"] or parts.get("colon") or "0"
-    minute = 30 if minute == "半" else _number(minute.removesuffix("分"))
+    minute = 30 if minute == "半" else _number(minute.removesuffix("分").strip())
     period = (match["period"] or "").lower()
     if period in ("am", "pm", "下午", "晚上", "傍晚", "中午"):
         if (
@@ -317,21 +309,33 @@ def _due(match, now):
     )
 
 
+_QUOTES = {"「": "」", "『": "』", "“": "”", "‘": "’", '"': '"', "'": "'"}
+
+
+def _unwrap_example(text):
+    """Accept a copied prompt, but only remove a balanced outer pair."""
+    value = re.sub(r"^(?:试(?:一)?试\s*|try\s+)[：:]?\s*", "", text, flags=re.IGNORECASE)
+    if len(value) >= 2 and _QUOTES.get(value[0]) == value[-1]:
+        return value[1:-1].strip()
+    return text
+
+
 def _reminder(command, now):
-    if command.count("提醒我") == 1:
-        before, after = (x.strip(" ，,") for x in command.split("提醒我"))
+    zh = re.split(r"提醒\s*我", command, maxsplit=2)
+    if len(zh) == 2:
+        before, after = (x.strip().strip("，,").strip() for x in zh)
         when = _ZH.fullmatch(before) if before else _ZH.match(after)
         if not when:
             return None
-        body = after if before else after[when.end() :].lstrip(" ，,")
+        body = after if before else after[when.end() :].lstrip().lstrip("，,").lstrip()
         if re.match(
             r"(?:[点时:：多后\d]|到\d|每[天周月]|下[周月]|[今明后]天|上午|下午|晚上)", body
         ):
             return None
-    elif re.search(r"\bremind me\b", command, re.IGNORECASE):
+    elif re.search(r"\bremind\s+me\b", command, re.IGNORECASE):
         before, after = (
-            x.strip(" ,")
-            for x in re.split(r"\bremind me\b", command, maxsplit=1, flags=re.IGNORECASE)
+            x.strip().strip(",").strip()
+            for x in re.split(r"\bremind\s+me\b", command, maxsplit=1, flags=re.IGNORECASE)
         )
         if before:
             when = re.fullmatch(_EN, before, re.IGNORECASE)
@@ -346,7 +350,7 @@ def _reminder(command, now):
             when = re.fullmatch(_EN, marker[1], re.IGNORECASE)
             body = marker[2]
         if not when or re.search(
-            r"\b(?:every|tomorrow|today|remind me|next|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b",
+            r"\b(?:every|tomorrow|today|remind\s+me|next|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b",
             body,
             re.IGNORECASE,
         ):
@@ -357,11 +361,11 @@ def _reminder(command, now):
         return None
     due = _due(when, now)
     if due > now:
-        return body, due.astimezone(UTC).isoformat(timespec="milliseconds")
+        return body, due, when["count"] is None
     return None
 
 
-def parse(*, text: str, now: str) -> dict:
+def parse(*, text: str, now: str, include_local: bool = False) -> dict:
     """Propose one action using the supplied clock and its fixed UTC offset."""
     text = _checked(text, "text", 2000)
     if (
@@ -380,14 +384,21 @@ def parse(*, text: str, now: str) -> dict:
     def suggestion(kind, body, due=None):
         return {"kind": kind, "text": body, "due_at": due}
 
-    command = re.sub(r"^(?:请(?:帮我)?|帮我|please\s+)\s*", "", text, flags=re.IGNORECASE)
+    command = re.sub(
+        r"^(?:请(?:帮我)?|帮我|please\s+)\s*", "", _unwrap_example(text), flags=re.IGNORECASE
+    )
     if _BRIEF.fullmatch(command):
         return suggestion("brief", text)
-    if not text.endswith(("?", "？")):
+    if not command.endswith(("?", "？")):
+        explicit_title = None
         for pattern, kind, limit in ((_MEMORY_PREFIX, "memory", 500), (_TODO_PREFIX, "todo", 240)):
             match = pattern.match(command)
             if match:
                 body = command[match.end() :].strip()
+                if kind == "todo" and body and len(body) <= limit:
+                    explicit_title = body
+                    command = _unwrap_example(body)
+                    break
                 if (
                     body
                     and len(body) <= limit
@@ -397,8 +408,20 @@ def parse(*, text: str, now: str) -> dict:
                 return suggestion("ask", text)
         try:
             task = _reminder(command, local)
+            if task:
+                title, due, wall_clock = task
+                result = suggestion(
+                    "todo", title, due.astimezone(UTC).isoformat(timespec="milliseconds")
+                )
+                if include_local and wall_clock:
+                    # The device knows the offset on the target date, including
+                    # DST changes. Relative durations must keep their exact instant.
+                    result["local_due"] = due.replace(tzinfo=None).isoformat(timespec="minutes")
+                return result
         except (ValueError, OverflowError):
-            task = None
-        if task:
-            return suggestion("todo", *task)
+            pass
+        if explicit_title and not re.match(
+            r"^(?:to\s+|提醒我|了吗)", explicit_title, re.IGNORECASE
+        ):
+            return suggestion("todo", explicit_title)
     return suggestion("ask", text)

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from contextdock.doctor import diagnose
-from contextdock.setup_clients import setup_clients
+from contextdock.setup_clients import setup_clients, stdio_launch
 from contextdock.store import Store
 
 CLIENTS = ["codex", "claude", "cursor"]
@@ -18,7 +18,7 @@ CLIENTS = ["codex", "claude", "cursor"]
 def test_setup_dry_run_never_writes(tmp_path):
     result = setup_clients(tmp_path, CLIENTS, instructions=True, dry_run=True)
     assert result["dry_run"] is True
-    assert len(result["changed"]) == 6
+    assert len(result["changed"]) == 7 and ".gitignore" in result["changed"]
     assert not list(tmp_path.iterdir())
 
 
@@ -33,7 +33,7 @@ def test_merge_repeat_and_instructions(tmp_path, monkeypatch):
     claude.write_text('{"other":7,"mcpServers":{"custom":{"url":"https://example.org"}}}')
     (root / "AGENTS.md").write_bytes(b"Existing rules\r\n")
     first = setup_clients(root, CLIENTS + ["codex"])
-    assert len(first["changed"]) == 3
+    assert len(first["changed"]) == 4
     assert (root / "AGENTS.md").read_bytes() == b"Existing rules\r\n"
     assert not (root / "CLAUDE.md").exists()
     assert codex.read_bytes().startswith(b"# keep me\r\n")
@@ -48,22 +48,13 @@ def test_merge_repeat_and_instructions(tmp_path, monkeypatch):
         ("cursor", json.loads(cursor.read_bytes())["mcpServers"]),
     ):
         spec = servers["contextdock"]
-        assert spec["command"] == os.path.abspath(sys.executable)
-        assert spec["args"] == [
-            "-P",
-            "-m",
-            "contextdock",
-            "--project",
-            str(root.resolve()),
-            "--agent",
-            name,
-            "serve",
-        ]
+        assert spec["command"] == "contextdock"
+        assert spec["args"] == ["--project", ".", "--agent", name, "serve"]
     second = setup_clients(root, CLIENTS, instructions=True)
     assert second["changed"] == ["AGENTS.md", "CLAUDE.md", ".cursor/rules/contextdock.mdc"]
     third = setup_clients(root, CLIENTS, instructions=True)
     assert third["changed"] == []
-    assert len(third["unchanged"]) == 6
+    assert len(third["unchanged"]) == 7
     assert (root / "AGENTS.md").read_bytes().startswith(b"Existing rules\r\n")
     assert "alwaysApply: true" in (root / ".cursor/rules/contextdock.mdc").read_text()
     for path in second["changed"]:
@@ -156,7 +147,7 @@ def test_custom_state_directory_shared_by_all_clients(tmp_path, monkeypatch):
         json.loads((tmp_path / ".cursor/mcp.json").read_bytes())["mcpServers"],
     ]
     for config in configs:
-        assert config["contextdock"]["args"][3:5] == ["--home", str(data.resolve())]
+        assert config["contextdock"]["args"][:2] == ["--home", "./单独的共享目录"]
 
 
 def test_more_clients_merge_existing_and_share_instructions(tmp_path, monkeypatch):
@@ -173,7 +164,7 @@ def test_more_clients_merge_existing_and_share_instructions(tmp_path, monkeypatc
         '{"model":"demo","mcp":{"servers":{"foo":{"type":"local","command":["echo"]}}}}'
     )
     result = setup_clients(tmp_path, clients, instructions=True)
-    assert len(result["changed"]) == 11
+    assert len(result["changed"]) == 12
     for name in ("AGENTS.md", "GEMINI.md", ".github/copilot-instructions.md"):
         assert (tmp_path / name).read_text().count("contextdock:start") == 1
     vs = json.loads(vscode.read_bytes())
@@ -182,8 +173,8 @@ def test_more_clients_merge_existing_and_share_instructions(tmp_path, monkeypatc
     assert vs["inputs"] == [] and ge["theme"] == "blue" and oc["model"] == "demo"
     assert vs["servers"]["foo"] == ge["mcpServers"]["foo"] == {"command": "echo"}
     assert oc["mcp"]["servers"]["foo"]["command"] == ["echo"]
-    command = os.path.abspath(sys.executable)
-    args = ["-P", "-m", "contextdock", "--project", str(tmp_path.resolve()), "--agent"]
+    command = "contextdock"
+    args = ["--project", ".", "--agent"]
     assert vs["servers"]["contextdock"] == {
         "type": "stdio",
         "command": command,
@@ -199,7 +190,7 @@ def test_more_clients_merge_existing_and_share_instructions(tmp_path, monkeypatc
     }
     repeated = setup_clients(tmp_path, clients, instructions=True)
     assert repeated["changed"] == []
-    assert len(repeated["unchanged"]) == 11
+    assert len(repeated["unchanged"]) == 12
 
 
 @pytest.mark.parametrize("with_home", [False, True])
@@ -210,7 +201,7 @@ def test_frozen_executable_has_no_module_args(tmp_path, monkeypatch, with_home):
     monkeypatch.delenv("CONTEXTDOCK_HOME", raising=False)
     home = tmp_path / "shared state" if with_home else None
     clients = [*CLIENTS, "vscode", "gemini", "opencode"]
-    setup_clients(tmp_path, clients, home=home)
+    setup_clients(tmp_path, clients, home=home, absolute_paths=True)
     specs = [
         tomllib.loads((tmp_path / ".codex/config.toml").read_text(encoding="utf-8"))["mcp_servers"],
         json.loads((tmp_path / ".mcp.json").read_bytes())["mcpServers"],
@@ -264,16 +255,17 @@ def test_preserve_jsonc_and_conflicting_settings(tmp_path, client, name, text):
 
 
 def test_preserve_old_python_launch(tmp_path):
-    setup_clients(tmp_path, ["claude", "opencode"])
+    setup_clients(tmp_path, ["claude", "opencode"], absolute_paths=True)
     for path in (tmp_path / ".mcp.json", tmp_path / "opencode.json"):
         path.write_bytes(path.read_bytes().replace(b'"-P",', b""))
     result = setup_clients(tmp_path, ["claude", "opencode"])
-    assert result["unchanged"] == [".mcp.json", "opencode.json"]
+    assert result["unchanged"] == [".mcp.json", "opencode.json", ".gitignore"]
+    assert set(result["launch_modes"].values()) == {"absolute"}
 
 
 def test_project_module_cannot_shadow_installed_package(tmp_path):
     (tmp_path / "contextdock.py").write_text('raise RuntimeError("shadowed")')
-    setup_clients(tmp_path, ["codex"], home=tmp_path / "journal")
+    setup_clients(tmp_path, ["codex"], home=tmp_path / "journal", absolute_paths=True)
     conf = tomllib.loads((tmp_path / ".codex/config.toml").read_text(encoding="utf-8"))
     spec = conf["mcp_servers"]["contextdock"]
     # Preserve the generated invocation, changing only the command to a one-shot query.
@@ -415,3 +407,136 @@ def test_preserve_edited_and_malformed_blocks(tmp_path, edited):
     summary = diagnose(tmp_path, store, None)
     assert summary["client_instructions"]["claude"] == "custom"
     assert summary["client_instructions"]["codex"] == "absent"
+
+
+def test_all_clients_can_move_without_disclosing_host_paths(tmp_path, monkeypatch):
+    root = tmp_path / "private-user"
+    root.mkdir()
+    clients = [*CLIENTS, "vscode", "gemini", "opencode"]
+    hidden = tmp_path / "private-data"
+    monkeypatch.setenv("CONTEXTDOCK_HOME", str(hidden))
+    result = setup_clients(root, clients)
+    assert result["launch_modes"] == dict.fromkeys(clients, "portable")
+    assert "CONTEXTDOCK_HOME" in str(result["notices"])
+    for name in result["changed"]:
+        text = (root / name).read_text(encoding="utf-8")
+        assert "private-user" not in text and "private-data" not in text
+        assert sys.executable not in text
+        if name != ".gitignore":
+            assert "--require-home-env" in text
+    moved = root.rename(tmp_path / "new")
+    monkeypatch.setenv("CONTEXTDOCK_HOME", str(tmp_path / "new-data"))
+    assert setup_clients(moved, clients)["changed"] == []
+    store = Store(moved, "qa")
+    assert set(diagnose(moved, store, None)["client_configs"].values()) == {"configured"}
+
+
+def test_gitignore_preserves_user_patterns_and_does_not_mark_other_clients(tmp_path):
+    path = tmp_path / ".gitignore"
+    before = b"# keep my notes\r\n*.data\r\n/.contextdock-id"
+    path.write_bytes(before)
+    setup_clients(tmp_path, ["codex"])
+    data = path.read_bytes()
+    assert data.startswith(before + b"\r\n")
+    assert data.count(b"/.contextdock-id") == 1 and data.count(b"/.contextdock/") == 1
+    assert b"\n" not in data.replace(b"\r\n", b"")
+    assert setup_clients(tmp_path, ["codex"])["changed"] == []
+    assert path.read_bytes() == data
+    s = Store(tmp_path, "dev", home=tmp_path / "state")
+    statuses = diagnose(tmp_path, s, None)["client_configs"]
+    assert statuses["codex"] == "configured" and statuses["claude"] == "not configured"
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="requires Git")
+@pytest.mark.parametrize("relative", [".", "data [a]", "nested/journal", ".contextdock"])
+def test_only_contextdock_data_is_ignored(tmp_path, relative):
+    def git(*args):
+        return subprocess.run(
+            ["git", "-C", str(tmp_path), *args], check=False, capture_output=True, timeout=10
+        )
+
+    assert git("init", "-q").returncode == 0
+    home = tmp_path / relative
+    setup_clients(tmp_path, ["claude"], home=home)
+    store = Store(tmp_path, "reviewer", home=home)
+    personal = home / "personal"
+    for file in (
+        store.path,
+        home / "project-bindings.db",
+        personal / "assistant.sqlite3",
+        Path(str(store.path) + "-wal"),
+        Path(str(store.path) + "-shm"),
+        personal / "assistant.cdvault",
+        personal / "assistant.cdvault.lock",
+    ):
+        assert git("check-ignore", "-q", file.relative_to(tmp_path).as_posix()).returncode == 0, (
+            file
+        )
+    for name in ("products.sqlite3", "journal.db", "src/app.py", ".mcp.json", "first.sqlite3-wal"):
+        assert git("check-ignore", "-q", name).returncode == 1
+    if relative != ".contextdock":
+        assert (
+            git(
+                "check-ignore", "-q", (home / "products.sqlite3").relative_to(tmp_path).as_posix()
+            ).returncode
+            == 1
+        )
+
+
+def test_gitignore_symlinks_fail_before_any_project_edits(tmp_path):
+    root = tmp_path / "project"
+    root.mkdir()
+    outside = tmp_path / "private-ignore"
+    outside.write_bytes(b"do not touch")
+    try:
+        (root / ".gitignore").symlink_to(outside)
+    except OSError:
+        pytest.skip("symlink creation not supported")
+    with pytest.raises(ValueError, match="symlink"):
+        setup_clients(root, CLIENTS, instructions=True)
+    assert list(root.iterdir()) == [root / ".gitignore"]
+    assert outside.read_bytes() == b"do not touch"
+
+
+def test_portable_launcher_uses_install_and_moved_journal(tmp_path, monkeypatch):
+    root = tmp_path / "checkout"
+    root.mkdir()
+    (root / "contextdock.py").write_text('raise RuntimeError("shadowed")')
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    monkeypatch.delenv("CONTEXTDOCK_HOME", raising=False)
+    # Exercise the installed console script even in a non-activated test venv.
+    monkeypatch.setenv("PATH", str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"])
+    launch = stdio_launch(root, "qa", root / "journal")
+    assert launch == {
+        "command": "contextdock",
+        "args": ["--home", "./journal", "--project", ".", "--agent", "qa", "serve"],
+    }
+    args = [launch["command"], *launch["args"][:-1]]
+
+    def invoke(directory, *cmd):
+        return json.loads(subprocess.check_output([*args, *cmd], cwd=directory, timeout=15))
+
+    invoke(root, "write", "retained")
+    moved = root.rename(tmp_path / "moved")
+    assert invoke(moved, "read")["notes"][0]["body"] == "retained"
+
+
+def test_cli_config_defaults_to_portable_and_guards_external_home(tmp_path, capsys, monkeypatch):
+    from contextdock.cli import main
+
+    root = tmp_path / "checkout"
+    root.mkdir()
+    hidden = tmp_path / "private"
+    monkeypatch.chdir(root)
+    monkeypatch.delenv("CONTEXTDOCK_HOME", raising=False)
+    assert main(["--home", str(hidden), "config"]) == 0
+    command = json.loads(capsys.readouterr().out)["mcpServers"]["contextdock"]
+    assert command["command"] == "contextdock"
+    assert command["args"][:2] == ["--project", "."]
+    assert command["args"][-1] == "--require-home-env"
+    assert "private" not in str(command)
+    for value in ("", "relative"):
+        monkeypatch.setenv("CONTEXTDOCK_HOME", value)
+        assert main(command["args"]) == 1
+        assert "CONTEXTDOCK_HOME" in capsys.readouterr().err
+    assert not list(root.iterdir()) and not hidden.exists()

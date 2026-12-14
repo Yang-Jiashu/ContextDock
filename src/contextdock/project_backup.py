@@ -48,15 +48,17 @@ _INTEGER = {
 
 
 def _file(store, path, passphrase, *, restoring):
-    project_memory._project(store)
+    if store is not None:
+        project_memory._project(store)
     if not isinstance(passphrase, str) or len(passphrase.strip()) < 12:
         raise ValueError("Use a project backup passphrase of at least 12 characters.")
     path = Path(path).expanduser().absolute()
     if not path.name or path.name in (".", "..") or path.is_symlink():
         raise ValueError("Choose a regular project backup file.")
     path = path.parent.resolve() / path.name
-    if path == store.path or any(
-        path == Path(str(store.path) + suffix) for suffix in ("-wal", "-shm", "-journal")
+    if store is not None and (
+        path == store.path
+        or any(path == Path(str(store.path) + suffix) for suffix in ("-wal", "-shm", "-journal"))
     ):
         raise ValueError("Use a file separate from the project journal.")
     if restoring:
@@ -272,6 +274,9 @@ def _load(store, db, stream):
             raise ValueError(_INVALID)
         db.execute("INSERT INTO sqlite_sequence(name,seq) VALUES(?,?)", (table, high))
     counts = _stats(db, counts)
+    from .project_search import rebuild
+
+    rebuild(db)
     # Record an explicit new event for each interrupted task. The task-version
     # trigger invalidates old observations. A former owner must use a fresh token.
     for task in db.execute(
@@ -298,10 +303,18 @@ def _load(store, db, stream):
 def restore(store, path, passphrase, *, dry_run=False):
     """Authenticate before parsing. A failed or previewed restore leaves no project rows."""
     path = _file(store, path, passphrase, restoring=True)
+    return restore_into(lambda: store, path, passphrase, dry_run=dry_run, staging=store.path.parent)
+
+
+def restore_into(open_store, path, passphrase, *, dry_run=False, staging=None):
+    """Authenticate before a CLI restore can register the destination."""
+    path = _file(None, path, passphrase, restoring=True)
     try:
-        with TemporaryDirectory(dir=store.path.parent) as scratch:
+        with TemporaryDirectory(dir=staging) as scratch:
             plain = Path(scratch) / "data"
             backup_crypto.unseal(path, plain, passphrase, magic=_MAGIC)
+            store = open_store()
+            project_memory._project(store)
             with plain.open("rb") as stream, store._transaction(write=True) as db:
                 original, counts = _load(store, db, stream)
                 if dry_run:

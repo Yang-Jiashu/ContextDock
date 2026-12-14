@@ -1,6 +1,27 @@
 """Portable, bounded Markdown for humans and clients without MCP."""
 
+import re
+
 from .language import language
+
+
+def _task_event(note, tasks_by_id):
+    """Hide duplicated local task transitions only when the task itself is in this brief."""
+    if note["kind"] != "progress" or note.get("origin"):
+        return False
+    match = re.fullmatch(
+        r"Task #([1-9][0-9]{0,18}) (?:opened|open|claimed|done|"
+        r"(?:assigned|dispatched) to [\w.@-]{1,64}) · (.+)",
+        note["body"],
+        re.DOTALL,
+    )
+    task = match and tasks_by_id.get(int(match[1]))
+    if not task or note["id"] > task["revision"] or note["files"] != task["files"]:
+        return False
+    title = task["title"]
+    if task["summary"] and note["id"] == task["revision"]:
+        title += "\n" + task["summary"]
+    return match[2] == title
 
 
 def brief(state: dict, lang: str | None = None, max_chars: int = 4000) -> str:
@@ -49,8 +70,11 @@ def brief(state: dict, lang: str | None = None, max_chars: int = 4000) -> str:
             text += "\n  " + task["summary"]
         return text
 
-    notes = state["notes"] + state.get("highlights", [])
     tasks = state["tasks"]
+    tasks_by_id = {task["id"]: task for task in tasks}
+    notes = [
+        n for n in state["notes"] + state.get("highlights", []) if not _task_event(n, tasks_by_id)
+    ]
     active = [t for t in tasks if t["status"] != "done"]
     mine = [t for t in active if state["agent"] in (t["owner"], t.get("to_agent"))]
     direct = [n for n in notes if n["to_agent"] == state["agent"]]
@@ -75,13 +99,18 @@ def brief(state: dict, lang: str | None = None, max_chars: int = 4000) -> str:
     if mine:
         priority.append(task_line(mine[0]))
     feature(blockers)
-    if decision := state.get("brief_decision"):
+    # Notes and memories have separate ID spaces. Rank using their own timestamps.
+    recent = state.get("brief_decisions", []) + decisions
+    recent.sort(key=lambda r: r.get("updated_at", r.get("created_at", "")), reverse=True)
+    for decision in recent[:3]:
+        if "revision" not in decision:
+            feature([decision])
+            continue
         label = "决策" if zh else "decision"
         text = " ".join(decision["body"].split())
         priority.append(f"- [{label} #{decision['id']} v{decision['revision']}] {text}")
-    # Automatic progress events belong in the timeline, not the highlights.
-    feature([n for n in notes if n["kind"] != "progress"])
-    feature(decisions)
+    # Keep general progress in the timeline so higher-priority records fit.
+    feature([n for n in notes if n["kind"] not in ("progress", "decision")])
     remaining = [n for n in notes if n["id"] not in selected]
     groups = [
         ("交接重点" if zh else "At a glance", priority),

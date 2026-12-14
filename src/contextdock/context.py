@@ -10,6 +10,7 @@ from pathlib import Path
 
 from . import project_memory
 from .brief import brief
+from .errors import MemoryVersionConflict
 from .store import KINDS, Store, TaskVersionConflict, clean
 
 VERSION = 1
@@ -25,6 +26,7 @@ _OPERATIONS = {
     "brief": ((), ("limit", "max_chars", "lang")),
     "get": (("record_type", "record_id"), ()),
     "search": (("query",), ("limit", "before", "kind", "author", "to_agent", "file")),
+    "find": (("query",), ("limit", "min_score")),
     "tasks": ((), ("limit", "before", "status", "owner", "to_agent")),
     "publish": (("body",), ("kind", "files", "to_agent", "task_title", "request_id")),
     "claim": (("task_id",), ("task_version", "revision")),
@@ -139,6 +141,10 @@ class Context:
             return {"v": VERSION, "id": ident, "ok": True, "scope": self.scope, "result": result}
         except UnicodeError:
             return error("invalid_request", "Use valid UTF-8 text", ident)
+        except MemoryVersionConflict as exc:
+            response = error("memory_changed", str(exc), ident)
+            response["error"].update(memory_id=exc.memory_id, current_revision=exc.current_revision)
+            return response
         except TaskVersionConflict as exc:
             response = error("task_changed", str(exc), ident)
             response["error"].update(
@@ -181,9 +187,12 @@ class Context:
         if op == "pull":
             return store.read(after=data.get("after", 0), limit=data.get("limit", 20))
         if op == "brief":
-            state = store.read(limit=data.pop("limit", 20))
-            indexed = project_memory.indexed(store, state, include_decision=True)
-            return {"revision": state["revision"], "markdown": brief(indexed, **data)}
+            state = project_memory.brief_state(store, limit=data.pop("limit", None))
+            return {"revision": state["revision"], "markdown": brief(state, **data)}
+        if op == "find":
+            from .find import find
+
+            return find(store, **data)
         if op == "memory_publish":
             return project_memory.publish(store, **data)
         if op == "memory_recall":

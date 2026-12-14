@@ -26,6 +26,8 @@ Everyone with project access can read this decision. Keep private preferences in
 
 Before archiving, check the current revision with `contextdock memory get 1`. For ID 1 at revision 1, run `contextdock memory archive 1 --revision 1`. Substitute the ID and revision you received. See [project memory commands](docs/project-memory.md).
 
+> **Development branch** · The changes below are pending release after the 2.1.0 downloads above. Use `contextdock find "payment failure"` to search notes and decisions together. The default brief shows up to three current decisions. Create a linked handoff and task to preview what the worker will receive. [Agent handoffs and Codex gateways](docs/agent-runtime.md) · [Portable setup](docs/client-config.md) · [Concurrency and maintenance](docs/concurrency.md) · [Reminders](docs/reminder-input.md)
+
 ### Continue on a new computer
 
 **v2.1.0** can move notes, tasks and every revision of a project decision together. Install the new version on both computers and pause writers. Run the first line outside the old checkout. Transfer the archive and source files separately, then run the last two lines on the new computer. Adjust both paths.
@@ -38,7 +40,7 @@ contextdock --project ./new-checkout project restore ./work.cdenc
 
 Restore requires an empty journal. Claimed tasks reopen for review. Check previous side effects before resuming work. Changes after the move stay local to each computer. [Move a project](docs/project-backup.md) · [Recover a renamed legacy project](docs/project-recovery.md) · [Move personal data separately](docs/backup.md)
 
-- **Share with another project.** [JSON export](docs/transfer.md) includes project memory and prior text in plaintext by default. Use `--notes-only` for a journal-only handoff.
+- **Share with another project.** Preview [plaintext exports](docs/transfer.md) with `export FILE --dry-run`. This branch requires `--notes-only` or `--full` to write. **The published 2.1.0 build includes historical text by default.**
 - **Coordinate agents.** Send the claim’s task-local version back with `--task-version`. Other tasks leave this number unchanged.
 - **Check why a decision surfaced.** Run `contextdock memory recall "payment failure" --min-score 1.5` to see matched terms and aliases. `brief` highlights recent, still-active decisions.
 
@@ -176,7 +178,7 @@ contextdock init codex claude cursor --instructions
 contextdock doctor
 ```
 
-Restart each client and review the project trust prompts. VS Code, Gemini CLI and OpenCode are also supported. [See the six client configurations and 23 MCP tools](docs/projects.md#connect-a-project).
+Restart each client and review the project trust prompts. VS Code, Gemini CLI and OpenCode are also supported. [See the six client configurations and 24 MCP tools](docs/projects.md#connect-a-project).
 
 </details>
 

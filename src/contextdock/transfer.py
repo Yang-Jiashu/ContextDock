@@ -11,8 +11,7 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
-from .personal import _CREDENTIAL
-from .store import _SECRET, KINDS, Store, _files, _note, clean, name
+from .store import KINDS, CredentialError, Store, _files, _note, clean, name
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_NOTES = 10_000
@@ -27,7 +26,6 @@ CREATE TABLE IF NOT EXISTS transfer_origins (
 )
 """
 FORMAT = "contextdock.notes.v1"
-_JWT = re.compile(r"(?<![\w-])eyJ[\w-]{4,}\.[\w-]{4,}\.[\w-]{4,}")
 _FIELDS = {"origin", "agent", "kind", "body", "files", "to_agent", "created_at"}
 # Also catch common local paths pasted into prose. Review text before sharing.
 _LOCAL_PATH = re.compile(
@@ -71,7 +69,6 @@ def _project(label: str) -> str:
         or re.search(r"[/\\]", label)
     ):
         raise ValueError("Invalid source project name")
-    _guard_content(label)
     return label
 
 
@@ -83,9 +80,7 @@ class _UnsafeNote(ValueError):
         super().__init__(reason.replace("_", " "))
 
 
-def _guard_content(body: str):
-    if _SECRET.search(body) or _CREDENTIAL.search(body) or _JWT.search(body):
-        raise _UnsafeNote("credential")
+def _guard_location(body: str):
     if _LOCAL_PATH.search(body):
         raise _UnsafeNote("local_file_path")
 
@@ -114,21 +109,15 @@ def _validate(note: dict) -> None:
     target = note["to_agent"]
     if target is not None and name(target) != target:
         raise ValueError("Invalid note recipient")
-    _guard_content(note["agent"])
-    if target:
-        _guard_content(target)
     body = note["body"]
     paths = note["files"]
     if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
         raise ValueError("Invalid project-relative file references")
     if not isinstance(body, str) or not body:
         raise ValueError("Invalid note text")
-    _guard_content(body)
-    for path in paths:
-        if _SECRET.search(path) or _CREDENTIAL.search(path) or _JWT.search(path):
-            raise _UnsafeNote("credential")
     if clean(body, "body", 4000) != body:
         raise ValueError("Invalid note text")
+    _guard_location(body)
     if len(paths) > 20 or any(not p.isprintable() or p != p.strip() for p in paths):
         raise ValueError("Invalid project-relative file references")
     # Old bundles can contain ./ segments, repeated separators and aliases.
@@ -136,6 +125,8 @@ def _validate(note: dict) -> None:
     # credentials or traversals. _files rejects unsafe paths in either form.
     try:
         note["files"] = _files(paths)
+    except CredentialError:
+        raise
     except ValueError as exc:
         raise _UnsafeNote("non_portable_reference") from exc
     _timestamp(note["created_at"])
@@ -157,6 +148,8 @@ def export_bundle(
 ) -> dict:
     """Preview or export one snapshot. Omit flagged notes only on explicit request.
 
+    This low-level API writes plaintext including project memory history
+    unless dry_run or notes_only is set. Prompt for scope at the CLI boundary.
     Preview counts and digest describe the portable subset. No note data is
     printed, including when a credential is detected. A normal export still
     refuses to create any file if it encounters a flagged entry.
@@ -190,7 +183,7 @@ def export_bundle(
                 note.setdefault("origin", {"project": original, "id": local_id})
                 try:
                     _validate(note)
-                except _UnsafeNote as error:
+                except (_UnsafeNote, CredentialError) as error:
                     if not (dry_run or skip_unsafe):
                         raise ValueError(
                             f"Cannot export note #{local_id} ({error}). "

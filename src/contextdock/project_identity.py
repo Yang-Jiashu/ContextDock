@@ -197,6 +197,21 @@ def resolve_journal(
     root: Path, home: Path, *, link_from=None, separate=False, preview: Path | None = None
 ):
     """Serialize registration across processes, including first open by multiple agents."""
+    if preview is None and link_from is None and not separate:
+        # The usual path never takes a writer lock. Look up a committed
+        # registration before opening the marker: a concurrent first open
+        # might have created the file without finishing its contents yet.
+        with _registry(home, read_only=True) as db:
+            if db.execute("SELECT 1 FROM sqlite_master WHERE name='bindings'").fetchone():
+                rows = db.execute(
+                    "SELECT token,journal,origin FROM bindings WHERE directory=? AND location=?",
+                    (_directory(root), _location(root)),
+                ).fetchall()
+                if rows:
+                    token = _read_marker(_marker_path(root))
+                    for row in rows:
+                        if token == row["token"]:
+                            return _journal(home, row["journal"]), row["origin"]
     with _registry(home, read_only=preview is not None) as db:
         return _bind(db, root, home, link_from=link_from, separate=separate, preview=preview)
 
@@ -217,12 +232,14 @@ def _registry(home, *, read_only=False):
         # A failed first registration can leave a zero-byte SQLite file.
         create_temp = read_only and meta.st_size == 0
     uri = ":memory:" if create_temp else index.as_uri() + ("?mode=ro" if read_only else "?mode=rw")
-    with closing(sqlite3.connect(uri, uri=True, timeout=10)) as db, db:
+    with closing(sqlite3.connect(uri, uri=True, timeout=5)) as db, db:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA trusted_schema=OFF")
         db.execute("BEGIN" if read_only else "BEGIN IMMEDIATE")
         if not read_only or create_temp:
             db.execute(_SCHEMA)
+        if read_only:
+            db.execute("PRAGMA query_only=ON")
         yield db
 
 
@@ -242,11 +259,14 @@ _OPTIONAL = {
     "project_memory_events",
     "project_memory_requests",
     "project_journal_origin",
+    "project_search_heads",
+    "project_search_terms",
 }
 
 
-def _inspect_journal(stack, path, *, empty=False):
-    """Check the actual file and keep a SQLite read lock until registry commit."""
+def _inspect_journal(stack, path, *, empty=False, confirming=False):
+    """Check the closed file, locking out other writers during confirmation."""
+    from .project_search import _TRIGGERS
     from .store import _VERSION_TRIGGER
 
     meta = path.lstat()
@@ -259,12 +279,19 @@ def _inspect_journal(stack, path, *, empty=False):
     stream = stack.enter_context(path.open("rb"))
     if not os.path.samestat(meta, os.fstat(stream.fileno())):
         raise ValueError("Project journal changed while opening it.")
-    # Never create WAL sidecars during preview.
-    if stream.read(20)[18:] != b"\x01\x01":
+    header = stream.read(20)[18:]
+    if header not in (b"\x01\x01", b"\x02\x02"):
         raise ValueError("Expected a closed local ContextDock project database.")
-    conn = stack.enter_context(closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)))
+    wal = header == b"\x02\x02"
+    # A read-only WAL connection can create -wal and -shm files. Only preview
+    # a closed, checkpointed file as immutable. Confirmation checks its digest
+    # again under the writer lock, since a WAL reader cannot exclude writers.
+    mode = "?mode=ro"
+    if wal:
+        mode = "?mode=rw" if confirming else "?mode=ro&immutable=1"
+    conn = stack.enter_context(closing(sqlite3.connect(path.as_uri() + mode, uri=True, timeout=5)))
     conn.execute("PRAGMA trusted_schema=OFF")
-    conn.execute("BEGIN")
+    conn.execute("BEGIN IMMEDIATE" if wal and confirming else "BEGIN")
     if (
         conn.execute("PRAGMA application_id").fetchone()[0] != 0
         or conn.execute("PRAGMA user_version").fetchone()[0] != 1
@@ -276,8 +303,8 @@ def _inspect_journal(stack, path, *, empty=False):
             continue
         if (
             kind == "trigger"
-            and name == "task_version_changed"
-            and (sql == _VERSION_TRIGGER.strip().replace(" IF NOT EXISTS", ""))
+            and name in (*_TRIGGERS, "task_version_changed")
+            and sql == _TRIGGERS.get(name, _VERSION_TRIGGER).strip().replace(" IF NOT EXISTS", "")
         ):
             continue
         if kind != "table" or not sql or not sql.upper().startswith("CREATE TABLE "):
@@ -368,10 +395,12 @@ def recover(root: Path, home: Path, original: Path, *, confirm=None):
             raise ValueError(
                 "Already registered project or copied marker. Use project link for a copy."
             )
-        counts, src_hash = _inspect_journal(stack, source)
+        counts, src_hash = _inspect_journal(stack, source, confirming=confirm is not None)
         dest_hash = None
         if bindings or os.path.lexists(dest):
-            _, dest_hash = _inspect_journal(stack, _journal(home, new), empty=True)
+            _, dest_hash = _inspect_journal(
+                stack, _journal(home, new), empty=True, confirming=confirm is not None
+            )
         binding = [
             str(home),
             str(original),
@@ -420,3 +449,43 @@ def _confirm(supplied, expected):
         or not secrets.compare_digest(supplied, expected)
     ):
         raise ValueError("Invalid or outdated confirmation. Preview recovery again.")
+
+
+def unlink(root: Path, home: Path, original: Path, *, dry_run=False):
+    """Remove only the copy's registration. The marker and shared journal stay intact."""
+    from .store import project_paths
+
+    _, other = project_paths(original)
+    token = _read_marker(_marker_path(root))
+    if not token or _read_marker(_marker_path(other)) != token:
+        raise ValueError("The copy and the original must have matching project markers.")
+    copy_id, original_id = _directory(root), _directory(other)
+    if copy_id == original_id:
+        raise ValueError("Choose a linked copy distinct from the original checkout.")
+    if not os.path.lexists(home / "project-bindings.db"):
+        raise ValueError("No registered link in this data home.")
+    with _registry(home, read_only=dry_run) as db:
+        rows = db.execute(
+            "SELECT directory,journal FROM bindings WHERE token=? ORDER BY rowid", (token,)
+        ).fetchall()
+        journals = {r["directory"]: r["journal"] for r in rows}
+        stem = journals.get(copy_id)
+        if not stem or journals.get(original_id) != stem:
+            raise ValueError("The two directories do not share a registered journal.")
+        # In a v2.1 registry, link always appended a new row after its source.
+        # Protect the initial registration even if its path has since changed.
+        first = next(r["directory"] for r in rows if r["journal"] == stem)
+        if copy_id == first:
+            raise ValueError("Cannot unlink the original registration. Run unlink on its copy.")
+        _journal(home, stem)
+        if not dry_run:
+            db.execute(
+                "DELETE FROM bindings WHERE token=? AND directory=? AND journal=?",
+                (token, copy_id, stem),
+            )
+    return {
+        "dry_run": dry_run,
+        "unlinked": not dry_run,
+        "journal_preserved": True,
+        "next": "Use project separate for an empty journal or project link --from ORIGINAL to reconnect.",
+    }

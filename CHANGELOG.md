@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Dispatch linked handoff text from any project agent after preview. Opt into a dedicated Codex Responses provider with isolated settings.
+- Check shared and personal writes for credential patterns. Plaintext CLI export requires `--full` or `--notes-only`. Preview with `--dry-run`. Project backup and restore support explicit piped passphrases.
+- Read established journals without taking a writer lock. Use WAL for local projects, disconnect copies with `project unlink` and check or compact a journal with `maintain`.
+- New client registrations use portable paths and local ignore rules. Existing pinned setups stay intact.
+- Show recent decisions in the brief, group automated activity, search shared notes and memories with `find` or `context_find` and index larger project libraries.
+- Parse the reminder examples as displayed and support explicit offsets in due times. Add opt-in local time fields and consistent CLI JSON envelopes.
+
 ## 2.1.0
 
 - Register existing project journals in place. Same-filesystem moves keep the journal, copies require an explicit choice, and `project recover` can reconnect a previously moved 2.0 project after review.
