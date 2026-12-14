@@ -39,6 +39,23 @@ def parser() -> argparse.ArgumentParser:
     )
     root.add_argument("--home", type=Path, help="Override the local ContextDock data directory")
     commands = root.add_subparsers(dest="command", required=True)
+    project = commands.add_parser("project", help="Move, recover or back up a project journal")
+    modes = project.add_subparsers(dest="operation", required=True)
+    link = modes.add_parser("link", help="Share the original project journal with this local copy")
+    link.add_argument(
+        "--from", dest="link_from", type=Path, required=True, help="Original project root"
+    )
+    modes.add_parser("separate", help="Register the copy as an independent project")
+    recover = modes.add_parser("recover", help="Preview recovery of a moved pre-2.1 project")
+    recover.add_argument(
+        "--from", dest="link_from", type=Path, required=True, help="Former root path"
+    )
+    recover.add_argument("--confirm", help="Apply the preview identified by this digest")
+    save = modes.add_parser("backup", help="Save an encrypted project migration archive")
+    save.add_argument("path", type=Path)
+    load = modes.add_parser("restore", help="Restore an encrypted archive into an empty project")
+    load.add_argument("path", type=Path)
+    load.add_argument("--dry-run", action="store_true", help="Verify without restoring records")
     context_cli.register(commands)
     docthinker_bridge.register(commands)
     setup = commands.add_parser("init", help="Configure selected MCP clients in this project")
@@ -59,16 +76,22 @@ def parser() -> argparse.ArgumentParser:
         "config", help="Print a portable MCP client configuration shape with local paths"
     )
     commands.add_parser("doctor", help="Check local data and project client configurations")
-    export = commands.add_parser("export", help="Export notes to a new plaintext JSON file")
+    export = commands.add_parser(
+        "export", help="Export notes and project memory history to plaintext JSON"
+    )
     export.add_argument("path", type=Path)
     export.add_argument(
-        "--dry-run", action="store_true", help="Review flagged note IDs without writing"
+        "--notes-only", action="store_true", help="Use v1 notes without memory history"
     )
     export.add_argument(
-        "--skip-unsafe", action="store_true", help="Omit flagged notes from the export"
+        "--dry-run", action="store_true", help="Review counts and flagged records without writing"
     )
-    restore = commands.add_parser("import", help="Import a reviewed notes bundle")
+    export.add_argument(
+        "--skip-unsafe", action="store_true", help="Omit unsafe records from the export"
+    )
+    restore = commands.add_parser("import", help="Import a reviewed v1 notes or v2 project bundle")
     restore.add_argument("path", type=Path)
+    restore.add_argument("--confirm", metavar="SHA256", help="Require the exact reviewed bundle")
     restore.add_argument(
         "--dry-run", action="store_true", help="Validate and count, without appending"
     )
@@ -262,7 +285,12 @@ def parser() -> argparse.ArgumentParser:
         op.add_argument(
             "--revision",
             type=int,
-            help="Expected task revision. For finish/release use the revision returned by claim.",
+            help="Legacy journal revision from the task. Prefer --task-version for new clients.",
+        )
+        op.add_argument(
+            "--task-version",
+            type=int,
+            help="Task-local counter. For finish/release use the claim result.",
         )
         if action == "claim":
             op.add_argument(
@@ -306,6 +334,13 @@ def _passphrase(lang, *, confirm, vault=False):
 
 
 def run(args) -> dict | None:
+    if args.command == "project" and args.operation == "recover":
+        from .project_identity import recover
+        from .store import project_paths
+
+        _, root = project_paths(args.project)
+        home = args.home or Path(os.environ.get("CONTEXTDOCK_HOME") or Path.home() / ".contextdock")
+        return recover(root, home.expanduser().resolve(), args.link_from, confirm=args.confirm)
     if args.command == "docthinker":
         return docthinker_bridge.run(args)
     if args.command == "phone-check":
@@ -479,7 +514,31 @@ def run(args) -> dict | None:
             lang=args.lang,
         )
         return None
-    store = Store(args.project, args.agent, home=args.home)
+    if getattr(args, "dry_run", False):
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as scratch:
+            return _project_command(args, Path(scratch))
+    return _project_command(args)
+
+
+def _project_command(args, preview=None):
+    store = Store(
+        args.project,
+        args.agent,
+        home=args.home,
+        project_preview=preview,
+        link_from=getattr(args, "link_from", None),
+        separate=args.command == "project" and args.operation == "separate",
+    )
+    if args.command == "project" and args.operation in ("backup", "restore"):
+        from . import project_backup
+
+        path = args.path.expanduser()
+        password = _passphrase(args.lang, confirm=args.operation == "backup")
+        if args.operation == "backup":
+            return project_backup.save(store, path, password)
+        return project_backup.restore(store, path, password, dry_run=args.dry_run)
     if args.command == "doctor":
         from .doctor import diagnose
 
@@ -488,12 +547,22 @@ def run(args) -> dict | None:
         from .transfer import export_bundle
 
         return export_bundle(
-            store, args.path.expanduser(), dry_run=args.dry_run, skip_unsafe=args.skip_unsafe
+            store,
+            args.path.expanduser(),
+            dry_run=args.dry_run,
+            skip_unsafe=args.skip_unsafe,
+            notes_only=args.notes_only,
         )
     if args.command == "import":
         from .transfer import import_bundle
 
-        return import_bundle(store, args.path.expanduser(), dry_run=args.dry_run)
+        return import_bundle(
+            store,
+            args.path.expanduser(),
+            dry_run=args.dry_run,
+            confirm=args.confirm,
+            include_digest=args.dry_run,
+        )
     if args.command == "serve":
         from .server import build_server
 
@@ -502,12 +571,13 @@ def run(args) -> dict | None:
         from .brief import brief
         from .project_memory import indexed
 
-        print(brief(indexed(store, store.read(limit=args.limit)), args.lang, args.max_chars))
+        state = indexed(store, store.read(limit=args.limit), include_decision=True)
+        print(brief(state, args.lang, args.max_chars))
     elif args.command == "board":
         from .board import serve
 
         serve(store, args.port)
-    elif args.command == "info":
+    elif args.command in ("info", "project"):
         return {
             "project": store.project,
             "root": str(store.root),
@@ -564,6 +634,7 @@ def run(args) -> dict | None:
             getattr(args, "summary", None),
             allow_overlap=getattr(args, "allow_overlap", False),
             expected_revision=args.revision,
+            expected_task_version=args.task_version,
         )
     return None
 

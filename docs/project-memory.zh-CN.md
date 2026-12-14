@@ -10,7 +10,17 @@ contextdock --agent qa brief
 contextdock --agent qa memory recall "支付重试"
 ```
 
-查看 `result.memories`。每条结果包含当前正文、版本、创建者、编辑者和时间，以及本地计算的匹配原因和相关度。执行前请核对来源。交接摘要最多列出三条有效记忆的编号和版本。日志只记录变更和引用，不复制记忆正文。
+查看 `result.memories`。每条结果包含当前正文、版本、创建者、编辑者和时间，以及本地计算的匹配原因和相关度。执行前请核对来源。交接摘要最多列出三条有效记忆的编号和版本。如果本次读取范围内有仍然有效的项目决策变更，Markdown 还会突出最近一条的当前正文，合并重复变更。原始日志和 MCP 的 JSON 快照保留引用，不复制决策正文。
+
+## 看懂召回结果
+
+```sh
+contextdock --agent qa memory recall "付款再试" --min-score 1.5
+```
+
+默认最低分为 1.5。分数表示在当前有效记忆中的相对相关度，可能随项目内容变化。阈值可设为任意有限的非负数。召回先保留大于或等于阈值的命中项，再按条数截取。要检查弱匹配或主动搜索单个字，可传 `--min-score 0`。
+
+`matched_terms` 按查询顺序列出正文中实际命中的归一化词语或中文相邻字对。例如“付款”能命中“支付”。本地内置少量别名，`alias_matches` 会列出每次替换。`match_type` 区分短语、词语、别名和单字匹配。直接问“下一步”时，可以按最近变更返回决定，这类结果的 `match_type` 为 `recent`，命中词列表为空。即使直接问“我的偏好”，也只检索主动发布到本项目的内容。可运行 `python -m pytest -q tests/test_recall_quality.py` 检查中英文改写和反例。
 
 ## 更新决定
 
@@ -34,7 +44,7 @@ contextdock --agent backend memory restore 1 --revision 3 --from-revision 2
 MCP 和 [Context v1](context.zh-CN.md) 均提供 `memory_publish`、`memory_recall`、`memory_get`、`memory_history`、`memory_list`、`memory_correct`、`memory_archive`、`memory_restore` 和 `memory_forget`。运行 `contextdock --agent reviewer context stdio --read-only` 后可逐行输入以下内容。
 
 ```jsonl
-{"v":1,"op":"memory_recall","query":"支付重试","limit":3}
+{"v":1,"op":"memory_recall","query":"支付重试","limit":3,"min_score":1.5}
 {"v":1,"op":"memory_get","memory_id":1}
 ```
 

@@ -41,8 +41,11 @@ jobs:
           python -m pip check
           contextdock --help
           if [ "${{ matrix.python }}" = "3.12" ]; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends xauth xvfb tk8.6
+            # The display packages are all on Ubuntu. Avoid unrelated third-party repositories.
+            sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+            if [[ ! -f /etc/apt/sources.list.d/ubuntu.sources ]]; then sources=(); fi
+            sudo apt-get "${sources[@]}" update
+            sudo apt-get "${sources[@]}" install -y --no-install-recommends xauth xvfb tk8.6
             python -m pip install pytest-cov
             xvfb-run -a python -c 'import tkinter; tkinter.Tk().destroy()'
             xvfb-run -a python -m pytest -q --cov=contextdock --cov-report=term --cov-report=html
@@ -84,7 +87,29 @@ jobs:
           python examples/check_graph.py
           python examples/check_remote.py
 
+  migration:
+    name: Build synthetic migration sample on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m pip install .
+          python examples/check_cross_platform.py generate sample
+      - uses: actions/upload-artifact@v6
+        with:
+          name: migration-sample
+          path: sample/
+          retention-days: 2
+          if-no-files-found: error
+
   native:
+    needs: migration
     name: Desktop and CLI / ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -136,12 +161,21 @@ jobs:
           contextdock desktop --help
           python packaging/build_quickstart.py
           python packaging/check_launcher.py
+      - uses: actions/download-artifact@v6
+        with:
+          name: migration-sample
+          path: sample/
+      - name: Restore the Linux project and merge its JSON on this platform
+        run: python examples/check_cross_platform.py verify sample
       - name: Test personal data, backup safeguards, import, search and scheduling
         run: >-
           python -m pytest -q --durations=5 -o faulthandler_timeout=8
           tests/test_desktop.py tests/test_maintenance.py tests/test_updates.py tests/test_signing.py tests/test_vault.py
           tests/test_relay.py tests/test_devices.py tests/test_phone_setup.py tests/test_release_150.py tests/test_updates_staging.py
           tests/test_assistant.py tests/test_personal.py tests/test_personal_observer.py
+          tests/test_store.py tests/test_project_identity.py tests/test_brief_memory.py
+          tests/test_task_versions.py tests/test_v21_interfaces.py tests/test_transfer_memory.py
+          tests/test_project_backup.py tests/test_recall_quality.py
           tests/test_memory_uses.py tests/test_context_graph.py
           tests/test_memory_lifecycle.py tests/test_memory_links.py tests/test_memory_rank.py
           tests/test_project_memory.py tests/test_docthinker_bridge.py tests/test_docthinker_backend.py

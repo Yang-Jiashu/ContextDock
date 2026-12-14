@@ -2,7 +2,7 @@
 
 [简体中文](phone-check.zh-CN.md) · [Desktop setup](desktop.md) · [Manage paired devices](devices.md)
 
-In ContextDock 2.0.0, select **View on phone** or **Full access** on the computer. Before starting the service, choose **Check connection**. Follow the suggested action and repeat the check. When a port is available, the desktop window uses it for the next startup.
+In ContextDock 2.1.0, select **View on phone** or **Full access** on the computer. Before starting the service, choose **Check connection**. Follow the suggested action and repeat the check. When a port is available, the desktop window uses it for the next startup.
 
 The check reads Tailscale status and existing Serve routes on this computer. It opens no listener, changes no network settings and returns no hostnames, device lists or private URLs. It checks for route conflicts on ports 8443, 8444 and 8843 in that order. It cannot reserve a port, test your phone or prove that a certificate will be issued.
 

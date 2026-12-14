@@ -48,7 +48,9 @@ def register(commands):
     for action in ("claim", "release", "finish"):
         change = actions.add_parser(action, help=f"{action.title()} a task at a known revision")
         change.add_argument("task_id", type=int)
-        change.add_argument("--revision", type=int, required=True, help="Expected task revision")
+        guard = change.add_mutually_exclusive_group(required=True)
+        guard.add_argument("--revision", type=int, help="Legacy journal revision of this task")
+        guard.add_argument("--task-version", type=int, help="Current task-local version")
         if action == "finish":
             change.add_argument("summary")
     stdio = actions.add_parser("stdio", help="Serve v1 JSON Lines on stdin/stdout until EOF")
@@ -68,6 +70,9 @@ def _register_memory(actions, prefix=""):
     publish.add_argument("--request-id", help="Unique publication key for safe retries")
     recall = op("recall", "Rank active project memories relevant to a query")
     recall.add_argument("query")
+    recall.add_argument(
+        "--min-score", type=float, help="Inclusive minimum score. Use 0 to allow weak matches"
+    )
     listing = op("list", "List active memories and metadata for inactive ones")
     get = op("get", "Get project memory at the current revision")
     history = op("history", "Read a memory's previous versions including retired text")
@@ -76,7 +81,7 @@ def _register_memory(actions, prefix=""):
     for command in (listing, history):
         command.add_argument("--before", type=int, help="Resume at next_before")
     correct = op("correct", "Replace text while retaining version history")
-    archive = op("archive", "Remove a project memory from recall")
+    archive = op("archive", "Remove a project memory from recall (requires --revision N)")
     restore = op("restore", "Reactivate or restore a previous version as a new revision")
     forget = op("forget", "Delete this project memory and its previous versions")
     for command in (get, history, correct, archive, restore, forget):

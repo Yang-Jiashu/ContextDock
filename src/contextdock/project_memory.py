@@ -6,12 +6,15 @@ journal entries never duplicate the text of a corrected or forgotten memory.
 
 import hashlib
 import json
+import re
+import secrets
 from datetime import UTC, datetime
 
 from .personal import _checked
 from .store import Store, _now, clean
 
 KINDS = ("note", "decision", "preference", "experience", "finding")
+DEFAULT_MIN_SCORE = 1.5
 _HEADS = """
 CREATE TABLE IF NOT EXISTS project_memories (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -115,12 +118,52 @@ def _current(db, memory_id):
     return row
 
 
+# Keep portable record identities independent of the receiving SQLite row IDs.
+# Null foreign keys are intentional tombstones. Reimporting an old file must
+# never recreate a record explicitly forgotten on this machine.
+_IDS = """
+CREATE TABLE IF NOT EXISTS project_memory_ids (
+    origin TEXT PRIMARY KEY NOT NULL,
+    memory_id INTEGER UNIQUE REFERENCES project_memories(id) ON DELETE SET NULL
+)
+"""
+_EVENTS = """
+CREATE TABLE IF NOT EXISTS project_memory_events (
+    note_id INTEGER PRIMARY KEY REFERENCES notes(id), memory_id INTEGER NOT NULL,
+    revision INTEGER
+)
+"""
+
+
+def _native_id(store, row):
+    """Stable fallback for pre-2.1 heads, including in a read-only export."""
+    values = [store.origin_project, row["id"], row["created_at"], row["created_by"]]
+    return hashlib.sha256(json.dumps(values, ensure_ascii=False).encode()).hexdigest()
+
+
+def _register_id(store, db, ident, *, fresh=False):
+    db.execute(_IDS)
+    if not db.execute("SELECT 1 FROM project_memory_ids WHERE memory_id=?", (ident,)).fetchone():
+        origin = secrets.token_hex(32) if fresh else _native_id(store, _current(db, ident))
+        db.execute("INSERT INTO project_memory_ids VALUES(?, ?)", (origin, ident))
+
+
+def _event(store, db, ident, version, action):
+    # Keep IDs only. A human note that happens to look like a generated
+    # message must not make the brief disclose a different record.
+    db.execute(_EVENTS)
+    detail = f"v{version} · {action}" if version is not None else action
+    note = store._add(db, f"Project memory #{ident} · {detail}", "progress", [])
+    db.execute("INSERT INTO project_memory_events VALUES(?,?,?)", (note["id"], ident, version))
+
+
 def _save(store, db, ident, version, body, kind, source_note, until, archived, action, now):
     db.execute(
         "INSERT INTO project_memory_versions VALUES (?,?,?,?,?,?,?,?,?)",
         (ident, version, body, kind, source_note, until, archived, store.agent, now),
     )
-    store._add(db, f"Project memory #{ident} · v{version} · {action}", "progress", [])
+    _register_id(store, db, ident, fresh=version == 1)
+    _event(store, db, ident, version, action)
     return {"memory": _item(_current(db, ident), now)}
 
 
@@ -181,9 +224,10 @@ def change(
         if row["revision"] != _number(revision):
             raise ValueError("Project memory changed. Refresh before editing.")
         if action == "forget":
+            _register_id(store, db, memory_id)
             db.execute("PRAGMA secure_delete=ON")
             db.execute("DELETE FROM project_memories WHERE id=?", (memory_id,))
-            store._add(db, f"Project memory #{memory_id} · forgotten", "progress", [])
+            _event(store, db, memory_id, None, "forgotten")
             return {"id": memory_id, "deleted": True}
 
         now = _now()
@@ -266,7 +310,7 @@ def page(store, *, memory_id=None, limit=10, before=None):
         return {"memories": records, "next_before": cursor}
 
 
-def recall(store, query, *, limit=5):
+def recall(store, query, *, limit=5, min_score=DEFAULT_MIN_SCORE):
     """Rank the full active project corpus. Never return retired versions."""
     from .memory_rank import rank
 
@@ -274,7 +318,7 @@ def recall(store, query, *, limit=5):
     query = _checked(query, "query", 2000)
     limit = _limit(limit)
     with store._transaction() as db:
-        return {"memories": rank(query, active(db), limit=limit)}
+        return {"memories": rank(query, active(db), limit=limit, min_score=min_score)}
 
 
 def active(db):
@@ -288,11 +332,73 @@ def active(db):
     return [_item(row, now) for row in rows]
 
 
-def indexed(store, state):
-    """Hint in brief even after memory events age out of the recent journal."""
+def _brief_events(db, state, now):
+    """Keep one event per memory. Feature only a current decision in this window."""
+    notes = []
+    seen = set()
+    tracked = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='project_memory_events'"
+    ).fetchone()
+    first = (
+        db.execute("SELECT min(note_id) FROM project_memory_events").fetchone()[0]
+        if tracked
+        else None
+    )
+    for note in state["notes"]:
+        if note["kind"] != "progress" or note["to_agent"] or note["files"]:
+            notes.append(note)
+            continue
+        if first is not None and note["id"] >= first:
+            event = db.execute(
+                "SELECT memory_id,revision FROM project_memory_events WHERE note_id=?",
+                (note["id"],),
+            ).fetchone()
+            if event is None:
+                notes.append(note)
+                continue
+            ident, version = event
+        else:
+            # Never match an unmapped, imported pointer against local IDs.
+            if note.get("origin"):
+                notes.append(note)
+                continue
+            # v2.0.0 only wrote a progress note. Accept the exact old format
+            # and still require the current version, editor and active status.
+            match = re.fullmatch(
+                r"Project memory #([1-9][0-9]{0,18}) · (?:forgotten|v([1-9][0-9]{0,18}) · "
+                r"(?:published|corrected|archived|restored))",
+                note["body"],
+            )
+            if not match or int(match[1]) >= 2**63 or int(match[2] or 0) >= 2**63:
+                notes.append(note)
+                continue
+            ident, version = int(match[1]), int(match[2] or 0)
+        if ident in seen:
+            continue
+        seen.add(ident)
+        # Journal entries are newest first. Resolve from current project rows
+        # under the same read lock, never from an old version or the note text.
+        if version and "brief_decision" not in state:
+            row = db.execute(
+                "SELECT m.id,m.revision,v.body"
+                + _LATEST
+                + " WHERE m.id=? AND m.revision=? AND v.editor=? AND v.kind='decision' AND "
+                + _LIVE,
+                (ident, version, note["agent"], now),
+            ).fetchone()
+            if row:
+                state["brief_decision"] = dict(row)
+                continue
+        notes.append(note)
+    state["notes"] = notes
+
+
+def indexed(store, state, *, include_decision=False):
+    """Keep raw snapshots pointer-only. Only Markdown opts in to a decision excerpt."""
     _project(store)
     state = state.copy()
     state.pop("project_memories", None)
+    state.pop("brief_decision", None)
     with store._transaction() as db:
         # A writer may have committed between Store.read and this connection.
         # Never attach pointers from a newer journal to the supplied snapshot.
@@ -300,14 +406,17 @@ def indexed(store, state):
             _exists(db)
             and db.execute("SELECT MAX(id) FROM notes").fetchone()[0] == state["revision"]
         ):
+            now = _now()
             rows = db.execute(
                 "SELECT m.id,m.revision"
                 + _LATEST
                 + " WHERE "
                 + _LIVE
                 + " ORDER BY m.id DESC LIMIT 3",
-                (_now(),),
+                (now,),
             ).fetchall()
             if rows:
                 state["project_memories"] = [dict(row) for row in rows]
+            if include_decision:
+                _brief_events(db, state, now)
     return state

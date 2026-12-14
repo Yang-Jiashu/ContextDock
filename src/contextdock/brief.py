@@ -75,7 +75,12 @@ def brief(state: dict, lang: str | None = None, max_chars: int = 4000) -> str:
     if mine:
         priority.append(task_line(mine[0]))
     feature(blockers)
-    feature(notes)
+    if decision := state.get("brief_decision"):
+        label = "决策" if zh else "decision"
+        text = " ".join(decision["body"].split())
+        priority.append(f"- [{label} #{decision['id']} v{decision['revision']}] {text}")
+    # Automatic progress events belong in the timeline, not the highlights.
+    feature([n for n in notes if n["kind"] != "progress"])
     feature(decisions)
     remaining = [n for n in notes if n["id"] not in selected]
     groups = [

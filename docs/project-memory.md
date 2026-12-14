@@ -10,7 +10,17 @@ contextdock --agent qa brief
 contextdock --agent qa memory recall "Payment retries"
 ```
 
-Look at `result.memories`. Each match carries the current text, revision, author, editor and timestamps. Local ranking adds a reason and a relevance score. Verify the decision against the source before acting. The brief includes up to three active memory references. Its journal entries record changes without copying the memory text.
+Look at `result.memories`. Each match carries the current text, revision, author, editor and timestamps. Local ranking adds a reason and a relevance score. Verify the decision against the source before acting. The brief includes up to three active memory references. Markdown highlights the latest active project decision changed within the requested window and collapses repeated events. The underlying journal and raw MCP JSON snapshot retain references without copying decision text.
+
+## Why a result matched
+
+```sh
+contextdock --agent qa memory recall "payment retry" --min-score 2
+```
+
+The default threshold is 1.5. Scores are relative to the active corpus and can change as the project grows. Pass any finite, nonnegative number. Recall keeps scores equal to or above the threshold before applying the result limit. Use `--min-score 0` to inspect weak matches or deliberately search for a single character.
+
+Read `matched_terms` for normalized words or overlapping Chinese character pairs found in the current text. For example, `retry` can match `retries`. The local alias list is deliberately small and `alias_matches` records each substitution. `match_type` distinguishes a phrase, terms, an alias or a single-character literal. General requests such as “next steps” can return recent decisions with `match_type: recent` and no matching terms. Even a request for “my preferences” searches only material published to this project. Check the bilingual examples and negative cases with `python -m pytest -q tests/test_recall_quality.py`.
 
 ## Keep the handoff current
 
@@ -34,7 +44,7 @@ contextdock --agent backend memory restore 1 --revision 3 --from-revision 2
 MCP and [Context v1](context.md) expose `memory_publish`, `memory_recall`, `memory_get`, `memory_history`, `memory_list`, `memory_correct`, `memory_archive`, `memory_restore` and `memory_forget`. Try these lines through `contextdock --agent reviewer context stdio --read-only`.
 
 ```jsonl
-{"v":1,"op":"memory_recall","query":"Payment retries","limit":3}
+{"v":1,"op":"memory_recall","query":"Payment retries","limit":3,"min_score":1.5}
 {"v":1,"op":"memory_get","memory_id":1}
 ```
 

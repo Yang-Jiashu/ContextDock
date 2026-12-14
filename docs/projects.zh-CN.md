@@ -4,7 +4,7 @@
 
 让多个编程工具共用一份本地项目记录。换工具时，接手的 Agent 可以查阅关键决策、涉及文件、测试结果和剩余任务。写入交接本身不会调用模型。
 
-[试用演示](#试一次交接) · [接入客户端](#接入实际项目) · [交接任务](#完成第一次交接) · [Git 与面板](#记录-git-状态和查看面板) · [同一 Wi-Fi](#同一-wi-fi-扫码连接) · [迁移记录](#把记录带到另一台电脑) · [14 个 MCP 工具](#14-个-mcp-工具) · [存储与使用边界](#存储与使用边界)
+[试用演示](#试一次交接) · [接入客户端](#接入实际项目) · [交接任务](#完成第一次交接) · [Git 与面板](#记录-git-状态和查看面板) · [同一 Wi-Fi](#同一-wi-fi-扫码连接) · [迁移记录](#把记录带到另一台电脑) · [23 个 MCP 工具](#23-个-mcp-工具) · [存储与使用边界](#存储与使用边界)
 
 ## 试一次交接
 
@@ -64,18 +64,18 @@ contextdock task list --status open --to claude
 contextdock conflicts api/search.py tests/test_search.py
 ```
 
-把例子中的 `1` 换成实际的**任务编号**，`3` 换成**本次领取返回的 revision**。领取并完成检查后，再按真实结果填写最后一条命令。
+按实际任务编号和 `task_version` 操作。新建任务从 1 开始，首次领取后为 2。用返回的新版本完成或释放任务。旧版任务首次升级时从 1 起算，旧参数 `--revision` 仍使用该任务对应的日志编号。
 
 ```bash
 contextdock show task 1
-contextdock --agent claude task claim 1
+contextdock --agent claude task claim 1 --task-version 1
 contextdock task list --owner claude
-contextdock --agent claude task finish 1 "第二页没有重复 ID。" --revision 3
+contextdock --agent claude task finish 1 "第二页没有重复 ID。" --task-version 2
 ```
 
 - 换会话后，用 `contextdock show task 1` 找回原始交接、最新任务状态和文件冲突。笔记与任务分别编号，查询笔记用 `contextdock show note 1`。
 - `handoff` 把交接记录和可选的后续任务一起保存。`--to` 指定建议接手人，项目内其他人也能查看和领取。单独建任务可用 `contextdock task create "复核分页" --file api/search.py --to reviewer --request-id review-01`。同一 Agent 重试相同请求时沿用原编号。即使任务已转派，按最初创建参数重试也会返回当前任务，保留新的接手人。
-- 已领取任务包含同一规范化路径时，新任务默认无法领取。检查只覆盖主动列出的路径，不会锁住实际文件。双方协调后可以使用 `task claim 1 --allow-overlap`。暂停时由原领取人执行 `contextdock --agent claude task release 1 --revision 3`。
+- 已领取任务包含同一规范化路径时，新任务默认无法领取。检查只覆盖主动列出的路径，不会锁住实际文件。双方协调后可以使用 `task claim 1 --allow-overlap`。暂停时由原领取人执行 `contextdock --agent claude task release 1 --task-version 2`。
 - 同一工具同时开多个会话时，建议使用不同的 Agent 名。每次领取成功请保存返回的版本号。同名 Agent 再次领取同一任务后，完成或释放时必须带上本次领取的版本。遇到冲突先查看任务记录，确认当前归属后再操作。
 - 执行器意外退出后，其他执行器的心跳或重启会检查已过期的自动领取记录。任务恢复为待领取，对话显示本轮已过期。请先确认上次操作的实际结果，再决定是否重新派发。恢复过程会保留人工领取的任务，也不会自动重发。
 - 可用 `contextdock search "第二页 游标" --all-words --kind handoff --from codex --to claude --file api/search.py` 查找上面的记录。默认按连续字符串匹配，`--all-words` 要求每个空格分隔的词都命中。
@@ -113,6 +113,8 @@ contextdock watch --interval 5
 
 ## 把记录带到另一台电脑
 
+换电脑并保留任务状态及编号，先看[加密项目迁移](project-backup.zh-CN.md)。要把记录合入另一个项目，请按[明文交接指南](transfer.zh-CN.md)操作。默认导出含项目记忆和全部历史正文，包括已归档和过期内容。只交接日志可加 `--notes-only`。
+
 ```bash
 contextdock export switch.contextdock.json --dry-run
 contextdock export switch.contextdock.json
@@ -124,12 +126,12 @@ contextdock export switch.contextdock.json
 
 ```bash
 contextdock import switch.contextdock.json --dry-run
-contextdock import switch.contextdock.json
+contextdock import switch.contextdock.json --confirm SHA256
 ```
 
-导入保留来源并跳过重复记录。任务进展会作为历史记录带过去，当前任务、归属和代码文件仍留在原处。后续更新需要再次传输。
+将 `SHA256` 替换为上一步返回的 `sha256`。导入保留来源并跳过重复记录。任务以历史笔记形式出现，不转移任务执行权。
 
-## 14 个 MCP 工具
+## 23 个 MCP 工具
 
 | 工具 | 用法 |
 | --- | --- |
@@ -141,20 +143,46 @@ contextdock import switch.contextdock.json
 | `context_write` | 记录决策、进展、阻塞、交接或普通笔记 |
 | `context_handoff` | 传入 `body`，按需加 `to_agent`、`files`、`task_title` 和 `request_id` |
 | `context_checkpoint` | 传 `dry_run=true` 预览 Git 状态，默认记录变化 |
+| `memory_publish` | 发布已核对的项目记忆 |
+| `memory_recall` | 按 `min_score` 筛选，查看 `matched_terms` 和别名 |
+| `memory_list` | 分页列出记录和状态 |
+| `memory_get` | 按编号获取当前版本 |
+| `memory_history` | 查看历史版本与原文 |
+| `memory_correct` | 按当前版本号更正正文 |
+| `memory_archive` | 按当前版本号归档，使其退出召回 |
+| `memory_restore` | 重新启用或恢复为一个新版本 |
+| `memory_forget` | 删除记录及其历史版本 |
 | `task_create` | 指定 `title`，可附 `files`、`to_agent` 和 `request_id` |
 | `task_list` | 按 `status`、`owner` 或 `to_agent` 筛选 |
 | `task_conflicts` | 查询哪些已领取任务涉及 `files` 中的路径 |
-| `task_claim` | 按 `task_id` 领取任务，可传 `expected_revision`，默认 `allow_overlap=false`。保存返回的 `revision` |
-| `task_release` | 以领取时的版本为 `expected_revision`，释放自己的任务 |
-| `task_finish` | 以领取时的版本为 `expected_revision`，附上摘要完成任务 |
+| `task_claim` | 按 `task_id` 领取任务，可传 `expected_task_version`，默认 `allow_overlap=false`。保存返回的 `task_version` |
+| `task_release` | 以领取时的版本为 `expected_task_version`，释放自己的任务 |
+| `task_finish` | 以领取时的版本为 `expected_task_version`，附上摘要完成任务 |
 
 资源 `contextdock://project/brief` 提供 JSON 快照。`context_read` 默认返回最近 20 条动态，增量读取时把 `next_after` 作为下一次的 `after`。`has_more` 为真时继续翻页，从第一条回放用 `after=0`。搜索和任务列表使用 `next_before` 翻页。每页 1 至 50 条，每条笔记最多 4,000 字符和 20 个项目相对路径。
+
+## 移动、重命名和复制项目
+
+从 v2.1.0 起，项目标记和本机登记信息一起识别项目。
+
+1. 停掉旧客户端，备份 ContextDock 数据目录。**先在原目录用新版运行一次 `contextdock info`**。记下 `database`。旧版数据库会原地登记。已经移动的旧项目请用[预览并找回](project-recovery.zh-CN.md)。
+2. 在同一台电脑、同一文件系统移动或重命名后，用相同的 `--home` 运行 `contextdock info`。数据库路径应保持不变。检查 `contextdock memory list`，并把各 MCP 客户端配置中绝对路径 `--project` 更新为新目录，重启后运行 `contextdock doctor`。
+3. Git 的标记通常位于共享的 `.git/contextdock-id`，普通目录使用 `.contextdock-id`。标记只含随机值，请保留它，不要提交到版本库。备份时一并保留数据目录里的 `project-bindings.db` 和项目数据库。
+
+用文件复制、跨盘迁移时，若出现「Copied project marker」，以下两个命令只选一个，使用实际的项目根目录。原目录可以已经移走。关联后两个目录中的 Agent 能读写**同一份**项目记录。
+
+```sh
+contextdock --project ./copy project link --from ./original
+contextdock --project ./copy project separate
+```
+
+`link` 要求原地址和标记与本机登记信息匹配，`separate` 给副本分配独立记录。两者均拒绝覆盖已有绑定。普通 Git 克隆不携带标记。标记本身不能跨电脑传送数据，换机请使用[加密项目备份](project-backup.zh-CN.md)。
 
 ## 存储与使用边界
 
 - 用 `contextdock info` 查看 SQLite 数据库路径，默认在 `~/.contextdock/`。Git 子目录和关联 worktree 共用主工作树的项目记录。独立克隆通常各自隔离。非 Git 项目请让各客户端选择同一目录。
-- 单独隔离记录可设置 `CONTEXTDOCK_HOME` 或在子命令前加 `--home /absolute/path`。初始化、命令行和面板都要指向同一目录。移动项目前先导出，备份数据库前先停用相关客户端。
-- 仅在可信的本机账号下使用。Agent 名没有身份认证功能。记录和导出文件以明文存储，本机其他进程可能访问面板。请勿写入密钥或敏感信息，自动检查可能漏报。先核对其他 Agent 留下的记录再操作。客户端读取的内容可能送到模型服务商。
+- 单独隔离记录可设置 `CONTEXTDOCK_HOME` 或在子命令前加 `--home /absolute/path`。初始化、命令行和面板都要指向同一目录。移动前先停用客户端并备份数据目录。个人空间与项目日志分别备份。
+- 仅在可信的本机账号下使用。Agent 名没有身份认证功能。项目日志和导出的 JSON 为明文，本机其他进程可能访问面板。请勿写入密钥或敏感信息，自动检查可能漏报。先核对其他 Agent 留下的记录再操作。客户端读取的内容可能送到模型服务商。
 - 停用某个 MCP 客户端时，删除相应配置里的 `contextdock` 项和指令文件里带标记的规则块。卸载软件会保留数据库。
 
 [开发指南](../CONTRIBUTING.md) 包含测试命令及可选的真实 Codex 验证。项目采用 [Apache 2.0](../LICENSE) 许可证，依赖项遵循各自许可。

@@ -133,5 +133,9 @@ def test_worker_exit_does_not_release_manual_or_newer_claims(tmp_path):
             note = worker._add(db, "Newer claim", "progress", [])
             db.execute("UPDATE tasks SET revision=? WHERE id=?", (note["id"], job["id"]))
     assert worker.get("task", manual["id"])["task"] == manual
-    assert worker.get("task", job["id"])["task"] == {**job, "revision": note["id"]}
+    assert worker.get("task", job["id"])["task"] == {
+        **job,
+        "revision": note["id"],
+        "task_version": job["task_version"] + 1,
+    }
     assert worker.revision() == note["id"]

@@ -8,7 +8,7 @@ import sqlite3
 import subprocess
 import time
 import unicodedata
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Literal
@@ -32,6 +32,20 @@ CREATE TABLE IF NOT EXISTS tasks (
     updated_at TEXT NOT NULL, revision INTEGER NOT NULL REFERENCES notes(id)
 );
 CREATE INDEX IF NOT EXISTS tasks_by_status ON tasks(status, revision);
+"""
+# Keep revision as the journal cursor and pre-2.1 claim token. A separate,
+# task-local counter starts at 1 for existing rows. An AFTER trigger also covers
+# dispatch, recovery, and writes from older clients sharing the same database.
+_VERSION_TRIGGER = """
+CREATE TRIGGER IF NOT EXISTS task_version_changed
+AFTER UPDATE OF revision, status, owner, to_agent, title, files, summary, handoff_id ON tasks
+WHEN NEW.revision IS NOT OLD.revision OR NEW.status IS NOT OLD.status
+  OR NEW.owner IS NOT OLD.owner OR NEW.to_agent IS NOT OLD.to_agent
+  OR NEW.title IS NOT OLD.title OR NEW.files IS NOT OLD.files
+  OR NEW.summary IS NOT OLD.summary OR NEW.handoff_id IS NOT OLD.handoff_id
+BEGIN
+    UPDATE tasks SET task_version=OLD.task_version+1 WHERE id=NEW.id;
+END
 """
 # Store the immutable creation event separately from the current assignment.
 # This leaves the tasks table and existing backup format unchanged.
@@ -162,6 +176,19 @@ def _legacy_files(paths: list[str]) -> list[str]:
         return paths
 
 
+class TaskVersionConflict(ValueError):
+    """A stale update rejected before mutating the task or its journal."""
+
+    def __init__(self, row: sqlite3.Row):
+        self.task_id = row["id"]
+        self.task_version = row["task_version"]
+        self.revision = row["revision"]
+        super().__init__(
+            f"Task changed. Task #{self.task_id} now has task_version={self.task_version}, "
+            f"revision={self.revision}. Refresh and check its latest state."
+        )
+
+
 class Store:
     def __init__(
         self,
@@ -171,6 +198,9 @@ class Store:
         home: Path | None = None,
         isolated: bool = False,
         vault=None,
+        project_preview: Path | None = None,
+        link_from: Path | None = None,
+        separate: bool = False,
     ):
         self.agent = name(agent)
         self.isolated = isolated
@@ -184,16 +214,37 @@ class Store:
             or Path(os.environ.get("CONTEXTDOCK_HOME") or Path.home() / ".contextdock").expanduser()
         )
         home = home.expanduser().resolve()
-        home.mkdir(parents=True, mode=0o700, exist_ok=True)
-        project_id = hashlib.sha256(os.fsencode(os.path.normcase(str(identity)))).hexdigest()
+        if project_preview is None:
+            home.mkdir(parents=True, mode=0o700, exist_ok=True)
+        self.origin_project = self.project
+        if (isolated or vault is not None or project_preview) and (link_from or separate):
+            raise ValueError("Only a writable project can be registered.")
+        if link_from is not None and separate:
+            raise ValueError("Choose either a linked or a separate project.")
         self.vault = vault
         if vault is not None:
             if not isolated or home != vault.path.parent or self.root != home:
                 raise ValueError("The vault is restricted to its personal workspace.")
             self.path = vault.path
-        else:
-            self.path = home / ("assistant.sqlite3" if isolated else f"{project_id}.sqlite3")
+        elif isolated:
+            self.path = home / "assistant.sqlite3"
             self.path.touch(mode=0o600, exist_ok=True)
+        else:
+            from .project_identity import resolve_journal
+
+            self.path, self.origin_project = resolve_journal(
+                identity, home, link_from=link_from, separate=separate, preview=project_preview
+            )
+            if project_preview is not None and self.path.parent != project_preview:
+                # Opening a legacy journal may require additive schema changes.
+                # A review must run those only against a disposable consistent snapshot.
+                scratch = project_preview / self.path.name
+                with (
+                    closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)) as source,
+                    closing(sqlite3.connect(scratch)) as target,
+                ):
+                    source.backup(target)
+                self.path = scratch
         with self._transaction(write=True) as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if version == 0:
@@ -212,9 +263,12 @@ class Store:
                 "to_agent": "TEXT",
                 "handoff_id": "INTEGER REFERENCES notes(id)",
                 "request_id": "TEXT",
+                "task_version": "INTEGER NOT NULL DEFAULT 1 "
+                "CHECK(typeof(task_version)='integer' AND task_version > 0)",
             }.items():
                 if column not in columns:
                     db.execute(f"ALTER TABLE tasks ADD COLUMN {column} {definition}")
+            db.execute(_VERSION_TRIGGER)
             db.execute(
                 "CREATE UNIQUE INDEX IF NOT EXISTS task_retries ON tasks(created_by,request_id)"
             )
@@ -223,6 +277,25 @@ class Store:
                 "CREATE TABLE IF NOT EXISTS dispatches (task_id INTEGER PRIMARY KEY REFERENCES tasks(id), "
                 "revision INTEGER NOT NULL, device TEXT NOT NULL, expires REAL NOT NULL)"
             )
+            # Restored journals retain their source label for note deduplication
+            # and memory identity, even after restarting under a different name.
+            if (
+                not isolated
+                and db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='project_journal_origin'"
+                ).fetchone()
+            ):
+                from .transfer import _project
+
+                try:
+                    origins = db.execute(
+                        "SELECT slot, origin FROM project_journal_origin LIMIT 2"
+                    ).fetchall()
+                except sqlite3.OperationalError as exc:
+                    raise ValueError("Invalid project journal origin.") from exc
+                if len(origins) != 1 or origins[0]["slot"] != 1:
+                    raise ValueError("Invalid project journal origin.")
+                self.origin_project = _project(origins[0]["origin"])
 
     @property
     def workspace_id(self) -> str:
@@ -643,6 +716,7 @@ class Store:
         *,
         allow_overlap: bool = False,
         expected_revision: int | None = None,
+        expected_task_version: int | None = None,
     ) -> dict:
         if (
             type(task_id) is not int
@@ -654,15 +728,26 @@ class Store:
             type(expected_revision) is not int or not 0 < expected_revision < 2**63
         ):
             raise ValueError("Invalid task revision")
+        if expected_task_version is not None and (
+            type(expected_task_version) is not int or not 0 < expected_task_version < 2**63
+        ):
+            raise ValueError("Invalid task version")
         summary = clean(summary, "summary", 1000) if action == "finish" else None
         with self._transaction(write=True) as db:
             row = db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
             if not row:
                 raise ValueError(f"Task #{task_id} not found")
-            if expected_revision is not None and row["revision"] != expected_revision:
-                raise ValueError("Task changed. Refresh and check its latest state.")
+            if (expected_revision is not None and row["revision"] != expected_revision) or (
+                expected_task_version is not None and row["task_version"] != expected_task_version
+            ):
+                raise TaskVersionConflict(row)
             return self._transition(
-                db, row, action, summary, allow_overlap, checked=expected_revision is not None
+                db,
+                row,
+                action,
+                summary,
+                allow_overlap,
+                checked=expected_revision is not None or expected_task_version is not None,
             )
 
     def _transition(
@@ -700,7 +785,7 @@ class Store:
                 and (claim["repeated"] or claim["revision"] != row["revision"])
             ):
                 raise ValueError(
-                    "Reclaimed task. Supply the revision returned when you claimed it."
+                    "Reclaimed task. Supply the task_version or revision returned when you claimed it."
                 )
             if (
                 action == "finish"
@@ -827,8 +912,10 @@ class Store:
         if any(type(n) is not int or not 1 <= n < 2**63 for n in (task_id, revision)):
             raise ValueError("Invalid task ID or revision")
         row = db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
-        if not row or row["status"] != "open" or row["revision"] != revision:
+        if not row:
             raise ValueError("Task changed. Refresh and check its latest state.")
+        if row["status"] != "open" or row["revision"] != revision:
+            raise TaskVersionConflict(row)
         return row
 
     @staticmethod

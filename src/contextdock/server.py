@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
-from pydantic import StrictInt
+from pydantic import StrictFloat, StrictInt
 
 from . import __version__, project_memory
 from .store import Kind, Store
@@ -39,7 +39,8 @@ def build_server(store: Store) -> FastMCP:
         open work and decisions. For the unabridged records use context_read or context_search."""
         from .brief import brief
 
-        return brief(project_memory.indexed(store, store.read()), max_chars=max_chars)
+        state = project_memory.indexed(store, store.read(), include_decision=True)
+        return brief(state, max_chars=max_chars)
 
     @server.tool(annotations=READ_ONLY)
     def context_read(after: int | None = None, limit: int = 20) -> dict[str, Any]:
@@ -137,9 +138,11 @@ def build_server(store: Store) -> FastMCP:
         )
 
     @server.tool(annotations=READ_ONLY)
-    def memory_recall(query: str, limit: StrictInt = 5) -> dict[str, Any]:
-        """Find relevant active shared memories (1..20), never private records. Verify before use."""
-        return project_memory.recall(store, query, limit=limit)
+    def memory_recall(
+        query: str, limit: StrictInt = 5, min_score: StrictFloat = project_memory.DEFAULT_MIN_SCORE
+    ) -> dict[str, Any]:
+        """Rank active project records with matched_terms. Set min_score=0 to allow weak matches."""
+        return project_memory.recall(store, query, limit=limit, min_score=min_score)
 
     @server.tool(annotations=READ_ONLY)
     def memory_list(limit: StrictInt = 10, before: StrictInt | None = None) -> dict[str, Any]:
@@ -228,25 +231,50 @@ def build_server(store: Store) -> FastMCP:
 
     @server.tool(annotations=WRITE)
     def task_claim(
-        task_id: int, allow_overlap: bool = False, expected_revision: int | None = None
+        task_id: int,
+        allow_overlap: bool = False,
+        expected_revision: StrictInt | None = None,
+        expected_task_version: StrictInt | None = None,
     ) -> dict[str, Any]:
-        """Claim an open task at its observed revision. Save the returned revision for release
-        or finish. Refresh on conflict. Set allow_overlap only after coordinating shared paths."""
+        """Claim at the observed task_version. Use the returned version to release or finish.
+        Legacy expected_revision uses the journal counter. Coordinate before allowing overlap."""
         return store.change_task(
-            task_id, "claim", allow_overlap=allow_overlap, expected_revision=expected_revision
+            task_id,
+            "claim",
+            allow_overlap=allow_overlap,
+            expected_revision=expected_revision,
+            expected_task_version=expected_task_version,
         )
 
     @server.tool(annotations=WRITE)
-    def task_release(task_id: int, expected_revision: int | None = None) -> dict[str, Any]:
-        """Return your task using the revision from task_claim. Leave a handoff first."""
-        return store.change_task(task_id, "release", expected_revision=expected_revision)
+    def task_release(
+        task_id: int,
+        expected_revision: StrictInt | None = None,
+        expected_task_version: StrictInt | None = None,
+    ) -> dict[str, Any]:
+        """Return your task with expected_task_version from task_claim. Leave a handoff first."""
+        return store.change_task(
+            task_id,
+            "release",
+            expected_revision=expected_revision,
+            expected_task_version=expected_task_version,
+        )
 
     @server.tool(annotations=WRITE)
     def task_finish(
-        task_id: int, summary: str, expected_revision: int | None = None
+        task_id: int,
+        summary: str,
+        expected_revision: StrictInt | None = None,
+        expected_task_version: StrictInt | None = None,
     ) -> dict[str, Any]:
-        """Use the revision from task_claim. Include checks and limitations (max 1000 chars)."""
-        return store.change_task(task_id, "finish", summary, expected_revision=expected_revision)
+        """Use expected_task_version from task_claim. Include checks and limitations (max 1000 chars)."""
+        return store.change_task(
+            task_id,
+            "finish",
+            summary,
+            expected_revision=expected_revision,
+            expected_task_version=expected_task_version,
+        )
 
     @server.tool(annotations=READ_ONLY)
     async def context_wait(after: int, timeout_seconds: int = 10) -> dict[str, Any]:

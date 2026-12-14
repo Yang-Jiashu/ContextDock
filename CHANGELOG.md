@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.0
+
+- Register existing project journals in place. Same-filesystem moves keep the journal, copies require an explicit choice, and `project recover` can reconnect a previously moved 2.0 project after review.
+- Move project notes, tasks and versioned decisions with [encrypted snapshots](docs/project-backup.md). Restore into an empty project. Interrupted claims reopen without worker credentials. Personal backups and source files travel separately.
+- [JSON export](docs/transfer.md) now includes shared memory history in plaintext by default. Inspect it before sending. Use `--notes-only` for v1 handoffs and `import --dry-run` before merging.
+- Each task has its own `task_version` starting at 1 on creation or upgrade. Older clients can keep using journal revisions. Conflicts report both current values.
+- Highlight recent active decisions in `brief`. Project recall exposes matching terms and aliases, with an inclusive minimum score of 1.5 across CLI, Context v1 and MCP.
+
 ## 2.0.0
 
 - Keep personal preferences, decisions, experiences and findings across sessions. Review sources, add graph links, correct a record, set an expiry, archive or restore a revision. Personal backups retain the new metadata.

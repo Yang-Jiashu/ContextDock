@@ -86,6 +86,12 @@ def _identity(db, restoring):
     for kind, name, sql in db.execute("SELECT type,name,sql FROM sqlite_master"):
         if kind == "index" or (kind == "trigger" and name == "personal_goal_step_changed"):
             continue
+        if (
+            kind == "trigger"
+            and name == "task_version_changed"
+            and sql == store._VERSION_TRIGGER.strip().replace(" IF NOT EXISTS", "")
+        ):
+            continue
         if kind != "table" or not sql or not sql.upper().startswith("CREATE TABLE "):
             raise ValueError("Unexpected object in personal database.")
         tables.add(name)
@@ -156,11 +162,24 @@ def _copy_rows(db, tables, target, restoring):
             # deleted pages, worker tokens, model leases or device authorizations.
             query = f"PRAGMA table_xinfo({table})"
             columns = list(db.execute(query))
-            if columns != [tuple(row) for row in out.execute(query)]:
+            target_columns = [tuple(row) for row in out.execute(query)]
+            # A v2.0 personal database or backup has exactly the same task
+            # layout minus the final version counter. Baseline these rows at 1
+            # without guessing a version from the unrelated project cursor.
+            if (
+                table == "tasks"
+                and target_columns[-1][1] == "task_version"
+                and columns == target_columns[:-1]
+            ):
+                selection = "*, 1"
+            elif columns == target_columns:
+                selection = "*"
+            else:
                 raise ValueError("Incompatible personal data layout.")
-            placeholders = ",".join("?" for _ in columns)
+            placeholders = ",".join("?" for _ in target_columns)
             out.executemany(
-                f"INSERT INTO {table} VALUES ({placeholders})", db.execute(f"SELECT * FROM {table}")
+                f"INSERT INTO {table} VALUES ({placeholders})",
+                db.execute(f"SELECT {selection} FROM {table}"),
             )
         # Preserve high water marks after forgotten memories and other deletions.
         out.execute("DELETE FROM sqlite_sequence")

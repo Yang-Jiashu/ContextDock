@@ -1,4 +1,4 @@
-"""Test a ContextDock 0.2.0 through 1.5.0 to 2.0.0 upgrade on Linux x86_64.
+"""Test a ContextDock 0.2.0 through 2.0.0 to 2.1.0 upgrade on Linux x86_64.
 
 Run both builds in a temporary project, replacing the executable at the original path.
 Supply trusted local builds only. The checksum in the old archive checks integrity
@@ -87,6 +87,7 @@ def exercise(root, archive, candidate, check_show):
             "1.4.0",
             "1.4.1",
             "1.5.0",
+            "2.0.0",
         },
         "Unexpected old build",
     )
@@ -131,7 +132,7 @@ def exercise(root, archive, candidate, check_show):
     shutil.copyfile(candidate, replacement)
     replacement.chmod(0o700)
     replacement.replace(executable)
-    check(invoke("human", "--version") == "ContextDock 2.0.0", "Expected a v2.0.0 build")
+    check(invoke("human", "--version") == "ContextDock 2.1.0", "Expected a v2.1.0 build")
     restored = invoke("claude", "read")
     check(previous["revision"] == restored["revision"], restored)
     ensure_retained(previous, restored, "notes")
@@ -164,7 +165,7 @@ def exercise(root, archive, candidate, check_show):
         check(detail["task"]["files"] == [] and detail["task"]["handoff_id"] is None, detail)
         ensure_retained({"tasks": [claimed]}, {"tasks": [detail["task"]]}, "tasks")
     print(
-        "v2.0.0 preserved the journal, request IDs, six MCP clients and custom rules.", flush=True
+        "v2.1.0 preserved the journal, request IDs, six MCP clients and custom rules.", flush=True
     )
 
     invoke("codex", "task", "finish", task["id"], "Non-owner", reject=True)
@@ -217,7 +218,7 @@ def exercise(root, archive, candidate, check_show):
     ensure_retained(current, final, "tasks")
     check(final["revision"] == current["revision"] and len(final["notes"]) == count, final)
     print(
-        f"PASS v{old_version} -> v2.0.0. {previous_count} original records, {count} final records, "
+        f"PASS v{old_version} -> v2.1.0. {previous_count} original records, {count} final records, "
         "ownership enforced, old and new bundles deduplicated and round-trip verified."
     )
 
@@ -231,9 +232,9 @@ def main():
         ),
     )
     parser.add_argument(
-        "archive", type=Path, help="Original v0.2.0 through v1.5.0 Linux x86_64 .tar.gz"
+        "archive", type=Path, help="Original v0.2.0 through v2.0.0 Linux x86_64 .tar.gz"
     )
-    parser.add_argument("binary", type=Path, help="New v2.0.0 Linux x86_64 executable")
+    parser.add_argument("binary", type=Path, help="New v2.1.0 Linux x86_64 executable")
     parser.add_argument(
         "--check-show", action="store_true", help="Inspect a migrated task with show task ID"
     )

@@ -4,7 +4,7 @@
 
 Connect your coding tools to one local project journal. Leave the next agent a short record of the decisions, changed files, checks and unfinished work. A project handoff alone does not dispatch a model.
 
-[Try the demo](#try-a-handoff) · [Connect clients](#connect-a-project) · [Hand off work](#hand-off-a-change) · [Git and dashboard](#follow-project-activity) · [Same Wi-Fi](#pair-on-the-same-wi-fi) · [Transfer notes](#move-notes-between-machines) · [14 MCP tools](#14-mcp-tools) · [Storage and trust](#storage-and-trust)
+[Try the demo](#try-a-handoff) · [Connect clients](#connect-a-project) · [Hand off work](#hand-off-a-change) · [Git and dashboard](#follow-project-activity) · [Same Wi-Fi](#pair-on-the-same-wi-fi) · [Transfer notes](#move-notes-between-machines) · [23 MCP tools](#23-mcp-tools) · [Storage and trust](#storage-and-trust)
 
 ## Try a handoff
 
@@ -60,18 +60,18 @@ contextdock task list --status open --to claude
 contextdock conflicts api/search.py tests/test_search.py
 ```
 
-Replace `1` with the **task ID** and `3` with the **revision returned by your claim**. Run the actual check before recording its result.
+Check the actual task ID and `task_version`. A new task starts at 1 and reaches 2 on its first claim. Use the returned version to finish or release it. Pre-upgrade tasks start at 1 on migration. Legacy `--revision` still refers to the journal entry for that task.
 
 ```sh
 contextdock show task 1
-contextdock --agent claude task claim 1
+contextdock --agent claude task claim 1 --task-version 1
 contextdock task list --owner claude
-contextdock --agent claude task finish 1 "Page two has no duplicate IDs." --revision 3
+contextdock --agent claude task finish 1 "Page two has no duplicate IDs." --task-version 2
 ```
 
 - Resume with `contextdock show task 1` for the original handoff, current task state and file conflicts. Notes have their own IDs. Use `contextdock show note 1` to look one up.
 - A handoff and its optional task are saved together. `--to` indicates the intended recipient. Anyone in the project can read the message and claim an open task. For a standalone task, use `contextdock task create "Review pagination" --file api/search.py --to reviewer --request-id review-01`. Reuse an ID only to retry the same request as the same agent. If the task has been reassigned, repeat the original creation request to get the current assignment without undoing it.
-- A claim fails if another claimed task lists the same normalized path. This check covers declared paths only. It does not lock files. Coordinate before using `task claim 1 --allow-overlap`. The owner can release unfinished work with `contextdock --agent claude task release 1 --revision 3`.
+- A claim fails if another claimed task lists the same normalized path. This check covers declared paths only. It does not lock files. Coordinate before using `task claim 1 --allow-overlap`. The owner can release unfinished work with `contextdock --agent claude task release 1 --task-version 2`.
 - Give concurrent sessions distinct names. Keep the revision from each successful claim. When the same name claims the same task again, finishing or releasing it requires that new revision. Treat a rejected update as a conflict. Review the task before taking further action.
 - If a worker disappears mid-run, another worker heartbeat or restart can recover an expired automatic claim. The task reopens and the chat shows an expired turn. Check for side effects before dispatching again. Recovery leaves manual claims in place and never repeats the request on its own.
 - Search for the example with `contextdock search "page cursor" --all-words --kind handoff --from codex --to claude --file api/search.py`. Without `--all-words`, the query is a literal substring.
@@ -104,6 +104,8 @@ For a short local project session, skip Tailscale and use `phone`. For task reas
 
 ## Move notes between machines
 
+For a full move including task state and IDs, use an [encrypted project backup](project-backup.md). To merge into another project, follow the [JSON transfer guide](transfer.md). The default plaintext export includes project memory and all previous text, even archived and expired records. Add `--notes-only` to omit memory history.
+
 ```sh
 contextdock export switch.contextdock.json --dry-run
 contextdock export switch.contextdock.json
@@ -115,12 +117,12 @@ On the receiving machine, run these commands from the destination project.
 
 ```sh
 contextdock import switch.contextdock.json --dry-run
-contextdock import switch.contextdock.json
+contextdock import switch.contextdock.json --confirm SHA256
 ```
 
-Imports preserve provenance and skip duplicates. Task events arrive as historical notes. Active tasks, ownership and code stay on the original machine. Repeat the transfer for future updates.
+Replace `SHA256` with the reviewed `sha256` from the previous step. Imports retain provenance and skip duplicates. Task events arrive as historical notes without transferring execution rights.
 
-## 14 MCP tools
+## 23 MCP tools
 
 | Tool | Purpose |
 | --- | --- |
@@ -132,20 +134,46 @@ Imports preserve provenance and skip duplicates. Task events arrive as historica
 | `context_write` | Record a decision, progress update, blocker, handoff or note |
 | `context_handoff` | Send `body` with optional `to_agent`, `files`, `task_title` and `request_id` |
 | `context_checkpoint` | Preview Git status with `dry_run=true` or record a change |
+| `memory_publish` | Publish reviewed project memory |
+| `memory_recall` | Filter by `min_score` and inspect `matched_terms` and aliases |
+| `memory_list` | Page through records and their status |
+| `memory_get` | Look up the current revision by ID |
+| `memory_history` | Read revision history including retired text |
+| `memory_correct` | Correct the current revision |
+| `memory_archive` | Archive a revision to remove it from recall |
+| `memory_restore` | Reactivate or restore a revision as a new version |
+| `memory_forget` | Delete a project memory and its revisions |
 | `task_create` | Open a task with `title` and optional `files`, `to_agent` and `request_id` |
 | `task_list` | Filter by `status`, `owner` or `to_agent` |
 | `task_conflicts` | Find claimed tasks sharing paths in `files` |
-| `task_claim` | Claim by `task_id` with optional `expected_revision` and `allow_overlap=false` by default. Save the returned `revision` |
-| `task_release` | Return your task with the claim revision as `expected_revision` |
-| `task_finish` | Close your task with a result summary and the claim revision as `expected_revision` |
+| `task_claim` | Claim by `task_id` with optional `expected_task_version` and `allow_overlap=false` by default. Save the returned `task_version` |
+| `task_release` | Return your task with the claim revision as `expected_task_version` |
+| `task_finish` | Close your task with a result summary and the claim revision as `expected_task_version` |
 
 The resource `contextdock://project/brief` returns a JSON snapshot. `context_read` defaults to 20 recent notes. Use `next_after` for incremental reads and continue while `has_more` is true. Start at `after=0` for full history. Search and task lists paginate using `next_before`. Page sizes are 1–50. Notes accept 4,000 characters and up to 20 project-relative file references.
+
+## Move, rename or copy a project
+
+From v2.1.0, a marker and a local registration identify each project.
+
+1. Stop clients and back up the ContextDock data directory. **Run `contextdock info` once at the old location using the new build** and note the database path. This registers a legacy journal in place. For a legacy project already moved, [preview recovery](project-recovery.md).
+2. After a rename or move on the same filesystem and computer, run `contextdock info` with the same data home. The database path should match. Check `contextdock memory list`, update absolute `--project` paths in MCP client configurations, restart clients and run `contextdock doctor`.
+3. Keep the random marker, normally `.git/contextdock-id` in shared Git metadata or `.contextdock-id` in a plain directory. Keep it out of version control. Back up `project-bindings.db` with the journals in the data home.
+
+If a copied or cross-volume project reports “Copied project marker”, choose **one** command below. Use actual project roots. The original directory may already have moved. Linking gives both directories read and write access to **one journal**.
+
+```sh
+contextdock --project ./copy project link --from ./original
+contextdock --project ./copy project separate
+```
+
+`link` requires a matching original location and marker in this data home. `separate` gives a copy independent storage. Neither replaces an existing binding. Independent Git clones omit the marker. A marker alone cannot transfer data to a new computer. Use an [encrypted project backup](project-backup.md).
 
 ## Storage and trust
 
 - Run `contextdock info` to locate the SQLite journal under `~/.contextdock/`. Git subdirectories and linked worktrees share the main checkout identity. Independent clones normally have separate journals. Without Git, select the same directory for each client.
-- For separate storage, set `CONTEXTDOCK_HOME` or use `--home /absolute/path` before the command during setup and later use. Export before moving a checkout. Stop clients before backing up the database.
-- Use a trusted local account. Labels do not authenticate participants. Storage and exports are plaintext. Local processes can reach a running dashboard. Keep secrets out of notes and check shared claims before acting. Pattern checks can miss sensitive content. Client reads may reach a model provider.
+- For separate storage, set `CONTEXTDOCK_HOME` or use `--home /absolute/path` before the command during setup and later use. Stop clients and back up the data directory before a move. Personal and project backups are separate.
+- Use a trusted local account. Labels do not authenticate participants. The project journal and JSON exports are plaintext. Local processes can reach a running dashboard. Keep secrets out of notes and check shared claims before acting. Pattern checks can miss sensitive content. Client reads may reach a model provider.
 - To disconnect an MCP client, remove its `contextdock` entry and any marked instruction block. Uninstalling the package leaves the database in place.
 
 See [CONTRIBUTING.md](../CONTRIBUTING.md) for tests and the optional real Codex check. Project code uses the [Apache License 2.0](../LICENSE). Dependencies have their own licenses.

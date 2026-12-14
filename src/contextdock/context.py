@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import project_memory
 from .brief import brief
-from .store import KINDS, Store, clean
+from .store import KINDS, Store, TaskVersionConflict, clean
 
 VERSION = 1
 MAX_LINE = 65536
@@ -27,11 +27,11 @@ _OPERATIONS = {
     "search": (("query",), ("limit", "before", "kind", "author", "to_agent", "file")),
     "tasks": ((), ("limit", "before", "status", "owner", "to_agent")),
     "publish": (("body",), ("kind", "files", "to_agent", "task_title", "request_id")),
-    "claim": (("task_id", "revision"), ()),
-    "release": (("task_id", "revision"), ()),
-    "finish": (("task_id", "revision", "summary"), ()),
+    "claim": (("task_id",), ("task_version", "revision")),
+    "release": (("task_id",), ("task_version", "revision")),
+    "finish": (("task_id", "summary"), ("task_version", "revision")),
     "memory_publish": (("body",), ("kind", "source_note", "valid_until", "request_id")),
-    "memory_recall": (("query",), ("limit",)),
+    "memory_recall": (("query",), ("limit", "min_score")),
     "memory_list": ((), ("limit", "before")),
     "memory_get": (("memory_id",), ()),
     "memory_history": (("memory_id",), ("limit", "before")),
@@ -45,6 +45,7 @@ _WRITE = {"publish", "claim", "release", "finish", "memory_publish"} | _MEMORY_C
 _NUMBERS = {
     "record_id",
     "task_id",
+    "task_version",
     "revision",
     "limit",
     "before",
@@ -80,11 +81,16 @@ def _parameters(op: str, data: dict) -> None:
     for key in required:
         if key not in data:
             raise ValueError(f"Missing {key}")
+    if op in ("claim", "release", "finish") and not {"revision", "task_version"}.intersection(data):
+        raise ValueError("Supply task_version or revision from the current task")
     for key, value in data.items():
         if key in _NUMBERS:
             minimum = 0 if key == "after" else 1
             if type(value) is not int or not minimum <= value < 2**63:
                 raise ValueError(f"Invalid integer for {key}")
+        elif key == "min_score":
+            if type(value) not in (int, float):
+                raise ValueError("min_score must be a number")
         elif key == "files":
             if not isinstance(value, list) or not all(isinstance(p, str) for p in value):
                 raise ValueError("files must be an array of relative path strings")
@@ -133,6 +139,12 @@ class Context:
             return {"v": VERSION, "id": ident, "ok": True, "scope": self.scope, "result": result}
         except UnicodeError:
             return error("invalid_request", "Use valid UTF-8 text", ident)
+        except TaskVersionConflict as exc:
+            response = error("task_changed", str(exc), ident)
+            response["error"].update(
+                task_id=exc.task_id, task_version=exc.task_version, revision=exc.revision
+            )
+            return response
         except ValueError as exc:
             return error("invalid_request", str(exc), ident)
         except (sqlite3.Error, OSError):
@@ -154,6 +166,11 @@ class Context:
                         "required": list(req),
                         "optional": list(opt),
                         "writes": method in _WRITE,
+                        **(
+                            {"require_one_of": ["task_version", "revision"]}
+                            if method in ("claim", "release", "finish")
+                            else {}
+                        ),
                     }
                     for method, (req, opt) in _OPERATIONS.items()
                     if not (self._read_only and method in _WRITE)
@@ -165,10 +182,8 @@ class Context:
             return store.read(after=data.get("after", 0), limit=data.get("limit", 20))
         if op == "brief":
             state = store.read(limit=data.pop("limit", 20))
-            return {
-                "revision": state["revision"],
-                "markdown": brief(project_memory.indexed(store, state), **data),
-            }
+            indexed = project_memory.indexed(store, state, include_decision=True)
+            return {"revision": state["revision"], "markdown": brief(indexed, **data)}
         if op == "memory_publish":
             return project_memory.publish(store, **data)
         if op == "memory_recall":
@@ -193,6 +208,11 @@ class Context:
                 raise ValueError("task_title requires kind handoff")
             return {"note": store.write(kind=kind, **data), "task": None}
         if op in ("claim", "release", "finish"):
-            revision = data.pop("revision")
-            return {"task": store.change_task(action=op, expected_revision=revision, **data)}
+            revision = data.pop("revision", None)
+            version = data.pop("task_version", None)
+            return {
+                "task": store.change_task(
+                    action=op, expected_revision=revision, expected_task_version=version, **data
+                )
+            }
         raise ValueError("Unsupported operation")

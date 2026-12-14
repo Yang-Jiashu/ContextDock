@@ -10,7 +10,7 @@ tools="${ANDROID_BUILD_TOOLS:-$sdk/build-tools/35.0.0}"
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 mkdir -p build "$work"/{classes,gen,dex}
-out="$PWD/build/ContextDock-2.0.0-android-test.apk"
+out="$PWD/build/ContextDock-2.1.0-android-test.apk"
 # Keep the launcher and in-app portrait in sync with the shared Dori artwork.
 cp -R res "$work/res"
 mkdir -p "$work/res/drawable-nodpi"

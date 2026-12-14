@@ -1,5 +1,5 @@
 <p align="center">
-  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v2.0.0</a> · <a href="docs/graph.md">Graph</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
+  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v2.1.0</a> · <a href="docs/graph.md">Graph</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
 </p>
 
 <h1 align="center"><img src="src/contextdock/icon-192.png" width="36" alt=""> ContextDock</h1>
@@ -9,7 +9,7 @@ Last week you agreed to retry failed payments three times. Today a QA agent in a
 
 ContextDock keeps **personal memories, project decisions and agent handoffs** on your computer. Dori finds relevant records locally. You choose which ones to share. With private networking configured and the computer online, you can continue on your phone over cellular.
 
-[Download 2.0.0][release] · [Memory guide](docs/memory.md) · [Connect DocThinker](docs/docthinker.md) · [Project memory and MCP](docs/project-memory.md) · [Back up before upgrading](docs/backup.md)
+[Download 2.1.0][release] · [Memory guide](docs/memory.md) · [Connect DocThinker](docs/docthinker.md) · [Project memory and MCP](docs/project-memory.md) · [Back up before upgrading](docs/backup.md)
 
 [![Dori’s memory workspace with example data](docs/brand/memory-v2.webp)](docs/memory.md)
 
@@ -23,6 +23,24 @@ contextdock --project . --agent qa memory recall "failed payments"
 ```
 
 Everyone with project access can read this decision. Keep private preferences in Dori’s Memory tab. Select and preview them when you want to share with one agent or a pair. Your MCP, CLI and JSON Lines tools can all use the same project.
+
+Before archiving, check the current revision with `contextdock memory get 1`. For ID 1 at revision 1, run `contextdock memory archive 1 --revision 1`. Substitute the ID and revision you received. See [project memory commands](docs/project-memory.md).
+
+### Continue on a new computer
+
+**v2.1.0** can move notes, tasks and every revision of a project decision together. Install the new version on both computers and pause writers. Run the first line outside the old checkout. Transfer the archive and source files separately, then run the last two lines on the new computer. Adjust both paths.
+
+```sh
+contextdock --project ./old-checkout project backup ./work.cdenc
+contextdock --project ./new-checkout project restore ./work.cdenc --dry-run
+contextdock --project ./new-checkout project restore ./work.cdenc
+```
+
+Restore requires an empty journal. Claimed tasks reopen for review. Check previous side effects before resuming work. Changes after the move stay local to each computer. [Move a project](docs/project-backup.md) · [Recover a renamed legacy project](docs/project-recovery.md) · [Move personal data separately](docs/backup.md)
+
+- **Share with another project.** [JSON export](docs/transfer.md) includes project memory and prior text in plaintext by default. Use `--notes-only` for a journal-only handoff.
+- **Coordinate agents.** Send the claim’s task-local version back with `--task-version`. Other tasks leave this number unchanged.
+- **Check why a decision surfaced.** Run `contextdock memory recall "payment failure" --min-score 1.5` to see matched terms and aliases. `brief` highlights recent, still-active decisions.
 
 ### Continue on desktop and phone
 
@@ -145,7 +163,7 @@ Codex changes pagination. Claude Code takes the regression test. Cursor checks t
 
 [![The Atlas project dashboard shows three agents, recent handoffs and task status](docs/dashboard.png)](docs/projects.md)
 
-**Try a handoff without a model.** With the CLI installed, run `contextdock demo --board`. Two local MCP clients create, claim and complete a sample task in a temporary project. Open the printed address to see the result. Press Ctrl+C to exit. If you use a standalone build, replace `contextdock` with the executable path.
+**Try a handoff without a model.** `contextdock demo` shows two MCP clients handing off a task in the terminal. `demo --board` also serves a dashboard. `demo --regression` runs a separate search regression scenario. Both use temporary projects and need no model key. With a standalone build, replace `contextdock` with its path. Press Ctrl+C to close the dashboard.
 
 <details>
 <summary><strong>Install from source and connect your own project</strong></summary>
@@ -158,7 +176,7 @@ contextdock init codex claude cursor --instructions
 contextdock doctor
 ```
 
-Restart each client and review the project trust prompts. VS Code, Gemini CLI and OpenCode are also supported. [See the six client configurations and 14 MCP tools](docs/projects.md#connect-a-project).
+Restart each client and review the project trust prompts. VS Code, Gemini CLI and OpenCode are also supported. [See the six client configurations and 23 MCP tools](docs/projects.md#connect-a-project).
 
 </details>
 
@@ -166,11 +184,11 @@ Restart each client and review the project trust prompts. VS Code, Gemini CLI an
 
 [Personal guide](docs/personal.md) · [Project guide](docs/projects.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v2.0.0
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.0.0/ContextDock-2.0.0-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.0.0/ContextDock-2.0.0-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.0.0/ContextDock-2.0.0-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.0.0/ContextDock-2.0.0-linux-x86_64.tar.gz
-[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.0.0/ContextDock-2.0.0-Quickstart.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.0.0/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.0.0/ContextDock-2.0.0.zip
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v2.1.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0-linux-x86_64.tar.gz
+[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0-Quickstart.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0.zip

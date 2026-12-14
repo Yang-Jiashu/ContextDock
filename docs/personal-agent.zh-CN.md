@@ -1,4 +1,4 @@
-# ContextDock 2.0.0 的个人助理如何工作
+# ContextDock 2.1.0 的个人助理如何工作
 
 [English](personal-agent.md) · [桌面控制窗口](desktop.zh-CN.md) · [双人接力](relay.zh-CN.md) · [加密空间](vault.zh-CN.md)
 

@@ -1,5 +1,5 @@
 <p align="center">
-  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v2.0.0</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
+  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v2.1.0</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
 </p>
 
 <h1 align="center"><img src="src/contextdock/icon-192.png" width="36" alt=""> ContextDock</h1>
@@ -9,7 +9,7 @@
 
 ContextDock 把**个人长期记忆、项目决策和多 Agent 协作**放在你自己的电脑上。小渡在本地找出相关记录，由你决定给谁看。电脑保持在线并配置好私网后，手机用流量也能接着做。
 
-[下载 2.0.0][release] · [长期记忆入门](docs/memory.zh-CN.md) · [连接 DocThinker](docs/docthinker.zh-CN.md) · [项目记忆与 MCP](docs/project-memory.zh-CN.md) · [升级前备份](docs/backup.zh-CN.md)
+[下载 2.1.0][release] · [长期记忆入门](docs/memory.zh-CN.md) · [连接 DocThinker](docs/docthinker.zh-CN.md) · [项目记忆与 MCP](docs/project-memory.zh-CN.md) · [升级前备份](docs/backup.zh-CN.md)
 
 [![小渡的记忆工作区，使用示例数据](docs/brand/memory-v2.zh-CN.webp)](docs/memory.zh-CN.md)
 
@@ -23,6 +23,24 @@ contextdock --project . --agent qa memory recall "支付失败"
 ```
 
 这条决策对项目成员可见。个人偏好可以单独保存在小渡的「记忆」里，需要时选中、预览，再交给一位或两位 Agent。通过 MCP、CLI 或 JSON Lines 接入的工具也能共用同一个项目。
+
+归档前用 `contextdock memory get 1` 核对当前版本。若返回的是编号 1、版本 1，运行 `contextdock memory archive 1 --revision 1`。编号和版本以实际结果为准，详见[项目记忆命令](docs/project-memory.zh-CN.md)。
+
+### 换电脑后，接着上次的决定做
+
+**v2.1.0** 可以把项目笔记、任务和每一版决策加密带走。先在旧电脑安装新版，暂停写入，在仓库外运行第一行。把备份和项目文件分别带到新电脑，再运行后两行。将示例路径换成实际项目目录。
+
+```sh
+contextdock --project ./old-checkout project backup ./work.cdenc
+contextdock --project ./new-checkout project restore ./work.cdenc --dry-run
+contextdock --project ./new-checkout project restore ./work.cdenc
+```
+
+恢复只接受空项目日志。已领取的任务会重新开放，请先核对旧电脑上的执行结果。两台电脑后续各自工作。[换机指南](docs/project-backup.zh-CN.md) · [旧项目改名后找回记录](docs/project-recovery.zh-CN.md) · [单独备份个人空间](docs/backup.zh-CN.md)
+
+- **给另一个项目交接**时，用[导出和导入](docs/transfer.zh-CN.md)。`export` 默认包含项目记忆及历史原文，JSON 为明文。仅需日志时加 `--notes-only`。
+- **多个 Agent 协作**时，用 `--task-version` 传回领取结果中的任务版本。其他任务的变化不会使它跳号。
+- **查看召回依据**时，用 `contextdock memory recall "付款失败" --min-score 1.5`。结果会列出命中词和别名。`brief` 优先显示近期仍有效的决策正文。
 
 ### 在电脑和手机上接着做
 
@@ -148,7 +166,7 @@ Codex 改完分页，Claude Code 补回归测试，Cursor 检查移动端。每�
 
 [![Atlas 项目看板显示三名 Agent、交接记录和团队任务状态](docs/dashboard-zh.png)](docs/projects.zh-CN.md)
 
-**无需模型就能试交接。** 已安装命令行工具时，运行 `contextdock --lang zh demo --board`。两个本地 MCP 客户端会在临时项目里演示交接、领取和完成。打开终端打印的地址看结果，按 Ctrl+C 退出。使用独立包时，把命令里的 `contextdock` 换成实际程序路径。
+**无需模型就能试交接。** `contextdock demo` 在终端演示两个 MCP 客户端如何交接任务。`demo --board` 再打开可查阅的项目面板，`demo --regression` 则单独演示搜索回归测试。 演示使用临时项目，无需模型密钥。使用独立程序时，把 `contextdock` 换成程序路径。按 Ctrl+C 退出面板。
 
 <details>
 <summary><strong>从源码安装，接入自己的项目</strong></summary>
@@ -161,7 +179,7 @@ contextdock init codex claude cursor --instructions
 contextdock doctor
 ```
 
-重启客户端，确认项目可信后启用 MCP。也支持 VS Code、Gemini CLI 和 OpenCode。[查看六种客户端配置与 14 个 MCP 工具](docs/projects.zh-CN.md#接入实际项目)。
+重启客户端，确认项目可信后启用 MCP。也支持 VS Code、Gemini CLI 和 OpenCode。[查看六种客户端配置与 23 个 MCP 工具](docs/projects.zh-CN.md#接入实际项目)。
 
 </details>
 
@@ -169,11 +187,11 @@ contextdock doctor
 
 [个人助理指南](docs/personal.zh-CN.md) · [设计依据与已有项目接入](docs/personal-agent.zh-CN.md) · [更新记录](CHANGELOG.md) · [参与开发](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v2.0.0
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.0.0/ContextDock-2.0.0-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.0.0/ContextDock-2.0.0-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.0.0/ContextDock-2.0.0-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.0.0/ContextDock-2.0.0-linux-x86_64.tar.gz
-[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.0.0/ContextDock-2.0.0-Starter.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.0.0/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.0.0/ContextDock-2.0.0.zip
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v2.1.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0-linux-x86_64.tar.gz
+[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0-Starter.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0.zip

@@ -24,15 +24,15 @@ contextdock --agent qa context snapshot
 contextdock --agent qa context tasks --status open --to qa
 ```
 
-Use the returned task's `id` and `revision`. A fresh journal usually returns task 1 at revision 2. The claim returns a **new** revision, usually 3 in this example. After performing the review, include that claim revision when recording the outcome.
+Read the task’s `id` and `task_version`. A new task starts at 1. Use the new version returned by the claim to record the outcome. Legacy `--revision` continues to use the journal counter.
 
 ```sh
-contextdock --agent qa context claim 1 --revision 2
-contextdock --agent qa context finish 1 "Reviewed the empty case" --revision 3
+contextdock --agent qa context claim 1 --task-version 1
+contextdock --agent qa context finish 1 "Reviewed the empty case" --task-version 2
 contextdock --agent editor context pull --after 2 --limit 10
 ```
 
-Use `context publish -` for multiline UTF-8 stdin, `context release 1 --revision 3` to give the claim back instead of finishing, or `context get task 1` to check the latest state. If a revision fails, reread the record and verify ownership before any new action.
+Use `context publish -` for multiline UTF-8 stdin, `context release 1 --task-version 2` to give the claim back instead of finishing, or `context get task 1` to check the latest state. If a revision fails, reread the record and verify ownership before any new action.
 
 The [Node.js example](../examples/context_client.mjs) runs two independent clients against a temporary journal and deletes it afterwards. It needs Node.js 20+ and the CLI. From a source checkout run `node examples/context_client.mjs`, optionally followed by the executable path.
 
@@ -71,8 +71,10 @@ Run `contextdock context describe` to discover required and optional fields and 
 | `search` | `query` | `limit`, `before`, `kind`, `author`, `to_agent`, `file`. Literal journal search |
 | `tasks` | — | `limit`, `before`, `status` (`open`, `claimed`, `done`), `owner`, `to_agent` |
 | `publish` | `body` (1–4000 characters) | `kind`, `to_agent`, `files` (up to 20 relative paths), `task_title` (1–240), `request_id` (1–128). Returns `note` and `task` or null |
-| `claim`, `release` | `task_id`, `revision` | Returns the updated `task` |
-| `finish` | `task_id`, `revision`, `summary` (1–1000 characters) | Returns the completed `task` |
+| `claim`, `release` | `task_id`, `task_version` / `revision` | Returns the updated `task` |
+| `finish` | `task_id`, `task_version` / `revision`, `summary` (1–1000 characters) | Returns the completed `task` |
+
+`describe` advertises `require_one_of`. Supply at least one guard for task updates. Both must match when provided. A stale request returns `task_changed` with `task_id`, current `task_version` and `revision`. Review ownership and status before retrying. [Project memory](project-memory.md) supports `memory_recall` with `min_score` (default 1.5) and returns `matched_terms`. Memory edits and archival still use each memory’s `revision`.
 
 Publication kinds are `note` (default), `decision`, `progress`, `blocker` and `handoff`. Providing a task title implies `handoff`. Note and task IDs are separate. Each task change also creates a progress note.
 

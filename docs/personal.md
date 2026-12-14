@@ -4,7 +4,7 @@
 
 Dori is ContextDock’s personal assistant. Your computer stores your conversations, goals, to-dos and saved memories. You can manage to-dos and preferences without a phone, Tailscale or an AI account. Connect Codex, Claude or local Ollama when you want a model response.
 
-**v2.0.0** · Start locally. Use [Check connection](phone-check.md) before joining by phone. Read-only phones can see recent chats and completion alerts. Choose full access to edit and send tasks. [Revoke old devices](devices.md) from the computer.
+**v2.1.0** · Start locally. Use [Check connection](phone-check.md) before joining by phone. Read-only phones can see recent chats and completion alerts. Choose full access to edit and send tasks. [Revoke old devices](devices.md) from the computer.
 
 To encrypt personal records on disk, select [Encrypted space](vault.md). In the CLI start with `contextdock personal --create-vault --open`, adding `--import-existing` to copy the ordinary records and keep the original. On subsequent launches use `personal --vault` for each session including a separate read-only viewer. Omitting this flag opens the ordinary space.
 
@@ -32,10 +32,10 @@ Use Python 3.11+ on Windows, macOS or Linux. Before upgrading, stop running serv
 | Installation | On your computer |
 | --- | --- |
 | [uv](https://docs.astral.sh/uv/) | Run `uv tool install .` in the extracted source directory. Use `uv tool install --force .` for upgrades. |
-| Virtual environment | Activate it and run `python -m pip install --upgrade ./contextdock-2.0.0-py3-none-any.whl`, or run `python -m pip install --upgrade .` from source. |
+| Virtual environment | Activate it and run `python -m pip install --upgrade ./contextdock-2.1.0-py3-none-any.whl`, or run `python -m pip install --upgrade .` from source. |
 | Standalone | [Choose a build for your OS and CPU](../packaging/README.md). Keep the original path or update existing MCP client configurations. |
 
-Check `contextdock --version` against the build you installed. The wheel above is the v2.0.0 example. `contextdock check-update` queries GitHub for the latest stable release on demand. Standalone builds support [automatic staging and verified launch](updates.md). If Windows PowerShell cannot find a uv installation, run `uv tool update-shell` and reopen the terminal. For a standalone build, use your actual path, for example `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" personal --open`.
+Check `contextdock --version` against the build you installed. The wheel above is the v2.1.0 example. `contextdock check-update` queries GitHub for the latest stable release on demand. Standalone builds support [automatic staging and verified launch](updates.md). If Windows PowerShell cannot find a uv installation, run `uv tool update-shell` and reopen the terminal. For a standalone build, use your actual path, for example `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" personal --open`.
 
 ## Get started on your computer
 

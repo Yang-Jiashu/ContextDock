@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "contextdock"
-version = "2.0.0"
+version = "2.1.0"
 description = "Local personal memory, shared project recall and explicit handoffs for CLI and MCP agents."
 readme = "README.md"
 license = "Apache-2.0"
@@ -35,7 +35,7 @@ contextdock = "contextdock.cli:main"
 packages = ["src/contextdock"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/", "tests/", "examples/", "docs/", "mobile/", "packaging/", "LICENSE", "NOTICE", "README.zh-CN.md", "CONTRIBUTING.md", "CHANGELOG.md", "README.md", "pyproject.toml", "uv.lock"]
+include = ["src/", "tests/", "examples/", "docs/", "mobile/", "packaging/", "LICENSE", "NOTICE", "README.zh-CN.md", "CONTRIBUTING.md", "CHANGELOG.md", "REVIEW.md", "README.md", "pyproject.toml", "uv.lock"]
 exclude = ["mobile/android/build/", "mobile/ios/build/", "mobile/ios/*.xcodeproj/", "**/*.apk", "**/*.p12", "**/*.key", "**/*.keystore"]
 
 [dependency-groups]

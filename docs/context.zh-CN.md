@@ -24,15 +24,15 @@ contextdock --agent qa context snapshot
 contextdock --agent qa context tasks --status open --to qa
 ```
 
-按实际返回的任务 `id` 和 `revision` 领取。空白项目里通常是任务 1、版本 2。领取后会返回**新版本**，这个示例通常为 3。完成实际复核后，用领取时返回的新版本提交结果。
+先读取任务的 `id` 和 `task_version`。新任务的独立版本从 1 开始。完成复核后，用领取结果中更新后的版本提交。旧参数 `--revision` 仍对应日志编号。
 
 ```sh
-contextdock --agent qa context claim 1 --revision 2
-contextdock --agent qa context finish 1 "已复核空关键词" --revision 3
+contextdock --agent qa context claim 1 --task-version 1
+contextdock --agent qa context finish 1 "已复核空关键词" --task-version 2
 contextdock --agent editor context pull --after 2 --limit 10
 ```
 
-多行正文可用 `context publish -` 从 UTF-8 标准输入读取。要放回任务可执行 `context release 1 --revision 3`。如果版本失效，用 `context get task 1` 确认任务归属与最新状态，再决定下一步。
+多行正文可用 `context publish -` 从 UTF-8 标准输入读取。要放回任务可执行 `context release 1 --task-version 2`。如果版本失效，用 `context get task 1` 确认任务归属与最新状态，再决定下一步。
 
 [Node.js 示例](../examples/context_client.mjs)会启动两个独立客户端，使用临时数据目录，结束后清理。安装 Node.js 20 或更高版本和 ContextDock CLI 后，在源码根目录运行 `node examples/context_client.mjs`。也可在命令后面指定独立版可执行文件路径。
 
@@ -71,8 +71,10 @@ contextdock --agent editor context pull --after 2 --limit 10
 | `search` | `query` | `limit`、`before`、`kind`、`author`、`to_agent`、`file`。按原文检索 |
 | `tasks` | 无 | `limit`、`before`、`status`（`open`、`claimed`、`done`）、`owner`、`to_agent` |
 | `publish` | `body`（1–4000 字符） | `kind`、`to_agent`、`files`（最多 20 个相对路径）、`task_title`（1–240 字符）、`request_id`（1–128 字符）。返回 `note` 和可为空的 `task` |
-| `claim`、`release` | `task_id`、`revision` | 返回更新后的 `task` |
-| `finish` | `task_id`、`revision`、`summary`（1–1000 字符） | 返回已完成的 `task` |
+| `claim`、`release` | `task_id`、`task_version` / `revision` | 返回更新后的 `task` |
+| `finish` | `task_id`、`task_version` / `revision`、`summary`（1–1000 字符） | 返回已完成的 `task` |
+
+`describe` 的 `require_one_of` 列出可用的版本参数。任务写操作至少需要一个版本，若同时传入则两者都须匹配。过期请求返回 `task_changed`，含 `task_id`、当前 `task_version` 和 `revision`。先确认归属和状态再重试。[项目记忆](project-memory.zh-CN.md)的 `memory_recall` 支持 `min_score`（默认 1.5），结果提供 `matched_terms`。记忆的更正和归档仍用记忆自己的 `revision`。
 
 记录种类包括 `note`（默认）、`decision`、`progress`、`blocker` 和 `handoff`。传入任务标题会自动采用 `handoff`。笔记和任务分别编号，每个任务变更也会留下进度记录。
 
