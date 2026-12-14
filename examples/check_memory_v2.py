@@ -162,15 +162,12 @@ def desktop(page, app):
 
     # Closing a review while verification is pending cancels the insertion.
     matches.click()
-    endpoint = "**/api/personal/memory_suggest"
-    pending = []
-    page.route(endpoint, pending.append)
-    with page.expect_request(endpoint):
-        find(".memory-insert").click()
-    find("#memory-done").click()
-    with page.expect_response(endpoint):
-        pending[0].continue_()
-    page.unroute(endpoint)
+    # Dispatch both clicks in one event loop turn, before fetch can resolve.
+    with page.expect_response("**/api/personal/memory_suggest"):
+        page.evaluate("""() => {
+            document.querySelector(".memory-insert").click();
+            document.getElementById("memory-done").click();
+        }""")
     matches.click()
     expect(draft).to_have_value(query)
     project_memory.change(app, "forget", ident, 2)
