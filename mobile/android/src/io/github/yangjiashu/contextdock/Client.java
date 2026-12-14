@@ -31,7 +31,19 @@ final class Client {
 
     JSONObject get() throws Exception { return request("/api/personal", null); }
 
-    JSONObject post(String action, JSONObject payload) throws Exception {
+    static boolean canEdit(JSONObject state) {
+        JSONObject phone = state == null ? null : state.optJSONObject("phone");
+        return phone != null && phone.optBoolean("edit",false) && !phone.optBoolean("read_only",false);
+    }
+
+    static JSONObject forgetRequest(JSONObject memory) throws Exception {
+        // Legacy, never-edited notes omit the initial revision.
+        long revision = memory.has("revision") ? memory.getLong("revision") : 1;
+        return new JSONObject().put("memory_id",memory.getLong("id")).put("expected_revision",revision);
+    }
+
+    synchronized JSONObject post(String action, JSONObject payload) throws Exception {
+        if (cached != null && !canEdit(cached)) throw new Error(403);
         return request("/api/personal/" + action, payload);
     }
 

@@ -4,6 +4,12 @@
 
 The computer stores the journal and runs the agents. Your phone connects to one project over private HTTPS. Before leaving home, pair your phone, test notifications, turn off Wi-Fi on the phone and refresh the page over cellular data.
 
+## When you switch projects
+
+After switching projects or restarting the computer service at the same address, open a fresh page and check the project name before confirming a task. Updated browsers stop syncing the old tab. An earlier notification cannot open a task or reminder in the new session, even if its number matches. Reopen the original workspace to review the result.
+
+Upgrade the phone companion alongside the server. Older apps that omit the memory version cannot delete a record on the updated server. If the computer changed a memory after you opened it, refresh and review the new text before deciding whether to delete it.
+
 ## Install or upgrade
 
 Use Python 3.11+ on Windows, macOS or Linux. Before upgrading, locate the database with `contextdock info`, stop running clients and services, then back it up. Use the same installation method as before.

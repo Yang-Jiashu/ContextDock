@@ -180,7 +180,7 @@ To disconnect a copy, stop clients using it and run `contextdock --project ./cop
 
 ## Storage and trust
 
-- Run `contextdock info` to locate the SQLite journal under `~/.contextdock/`. Git subdirectories and linked worktrees share the main checkout identity. Independent clones normally have separate journals. Without Git, select the same directory for each client.
+- Run `contextdock info` to locate the SQLite journal under `~/.contextdock/`. Git subdirectories and linked worktrees normally share the main checkout identity. A standalone directory moved inside a checkout keeps its own `.contextdock-id` boundary. Check `info` before writing. Its Git checkpoint will refuse to capture changes from the enclosing repository. Independent clones normally have separate journals. Without Git, select the same directory for each client.
 - For separate storage, set `CONTEXTDOCK_HOME` or use `--home /absolute/path` before the command during setup and later use. Stop clients and back up the data directory before a move. Personal and project backups are separate.
 - Use a trusted local account. Labels do not authenticate participants. The project journal and JSON exports are plaintext. Local processes can reach a running dashboard. Keep secrets out of notes and check shared claims before acting. Pattern checks can miss sensitive content. Client reads may reach a model provider.
 - To disconnect an MCP client, remove its `contextdock` entry and any marked instruction block. Uninstalling the package leaves the database in place.

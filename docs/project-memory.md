@@ -23,6 +23,8 @@ contextdock --agent backend find "payment retries"
 
 `items` ranks the text of notes and active project memories together. Identify each match by both `source` and `id`. For `note`, inspect `contextdock show note ID`. For `memory`, use `contextdock memory get ID`. The same ID can occur in both sets. Notes written separately remain available after you archive a memory.
 
+Local task transitions with no written summary appear only after matching content, at most once per task. Use `search` to inspect the full transition history. Both `find` and `memory recall` recognize `C++`, `C#` and `F#` as separate terms. With an older index these queries fall back to a scan until the index is rebuilt.
+
 The default limit is 10. Adjust it with `--limit` from 1 to 20. `--min-score` and matching terms work as in `memory recall`. Scores can differ because the two commands rank different sets of records. Use `search` for literal substring, file and author filters. Read-only clients can also call `context_find` in MCP or `find` in Context v1.
 
 ## Why a result matched

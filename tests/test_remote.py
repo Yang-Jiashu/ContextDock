@@ -72,8 +72,8 @@ class Browser:
         assert status == expect, (path, status, payload)
         return json.loads(payload)
 
-    def pair(self, code):
-        status, raw, headers = self.request("/api/pair", {"code": code})
+    def pair(self, code, *, headers=None):
+        status, raw, headers = self.request("/api/pair", {"code": code}, headers=headers)
         assert status == 200 and json.loads(raw) == {"paired": True}
         (cookie,) = SimpleCookie(headers["Set-Cookie"]).values()
         assert cookie.key.startswith("__Host-contextdock")
@@ -118,6 +118,68 @@ def ref(task):
 
 def subscription(endpoint):
     return {"subscription": {"endpoint": endpoint}, "lang": "zh"}
+
+
+def test_board_identity_changes_even_with_matching_revisions(tmp_path):
+    stores = []
+    for name in ("Alpha", "Beta"):
+        folder = tmp_path / name
+        folder.mkdir()
+        store = Store(folder, "phone", home=tmp_path / "app")
+        store.create_task(name)
+        stores.append(store)
+    with remote(stores[0], edit=True) as old:
+        first = Browser(old).pair(old.codes[0])
+        previous = first.request("/api/board")[2]["ETag"]
+    with remote(stores[1], edit=True) as current:
+        second = Browser(current).pair(current.codes[0])
+        assert old.scope != current.scope
+        headers = {"If-None-Match": previous}
+        board = second.api("board", headers=headers)
+        assert board["tasks"][0]["title"] == "Beta"
+        assert board["phone"]["scope"] == current.scope
+        headers["X-ContextDock-Scope"] = old.scope
+        second.api("board", headers=headers, expect=412)
+        # A previously active personal app should clear even when the same
+        # address now hosts the project-only board.
+        second.api("personal", headers=headers, expect=412)
+        second.api("personal/add", {}, headers=headers, expect=412)
+        second.api(
+            "task", {"action": "claim", "task_id": 1, "revision": 1}, headers=headers, expect=412
+        )
+        assert stores[1].get("task", 1)["task"]["status"] == "open"
+
+
+def test_scoped_browser_requires_the_rendered_service_even_for_an_open_dialog(project):
+    phone = project[0]
+    with remote(phone, edit=True, personal=True) as server:
+        app = Browser(server)
+        for path in ("/", "/board"):
+            assert f'data-service-scope="{server.scope}"'.encode() in app.request(path)[1]
+        headers = {"X-ContextDock-Scope": server.scope}
+        wrong = {"X-ContextDock-Scope": "previous"}
+        code = server.codes[0]
+        app.api("pair", {"code": code}, headers=wrong, expect=412)
+        app.pair(code, headers=headers)
+        assert app.api("personal", headers=headers)["phone"]["scope"] == server.scope
+        item = {"title": "Sample", "due_at": None, "request_id": "create-one"}
+        for stale in (wrong, None):
+            app.api("board", headers=stale, expect=412)
+            app.api("personal", headers=stale, expect=412)
+            app.api("handoff", {"body": "wrong project"}, headers=stale, expect=412)
+            app.api("personal/add", item, headers=stale, expect=412)
+            app.api("disconnect", {}, headers=stale, expect=412)
+        assert not app.api("personal", headers=headers)["todos"]
+        assert not app.api("board", headers=headers)["notes"]
+        app.api("personal/add", item, headers=headers)
+        assert len(app.api("personal", headers=headers)["todos"]) == 1
+        app.api("disconnect", {}, headers=headers)
+        assert not server._scoped_sessions
+        replacement = Browser(server).pair(server.codes[0], headers=headers)
+        label = replacement.api("personal", headers=headers)["phone"]["device_label"]
+        assert server.revoke_device(label)
+        replacement.api("personal", headers=headers, expect=401)
+        assert not server._scoped_sessions
 
 
 def test_https_origin_and_limits(project):
@@ -296,6 +358,7 @@ def test_devices_have_independent_push_and_disconnect(live, project):
     endpoint, payload = live.sender.sent[0]
     assert endpoint == "B" and payload["task_id"] == task["id"]
     assert "confidential" not in json.dumps(payload)
+    assert payload["scope"] == live.scope
     live.sender.result = "gone"
     second.api("push/test", {}, expect=502)
     assert second.api("board")["phone"]["subscribed"] is False

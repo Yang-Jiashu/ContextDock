@@ -173,10 +173,33 @@ def test_snapshot_tracks_memory_and_todo_even_without_task_updates(private):
         post(client, "set_done", {"item_id": added["id"], "done": True})
         assert client.get(API).json()["todos"][0]["done"]
         post(client, "remove", {"item_id": added["id"]})
-        post(client, "forget", {"memory_id": memory["id"]})
+        post(client, "forget", {"memory_id": memory["id"], "expected_revision": 1})
         final = client.get(API).json()
         assert final["todos"] == final["memories"] == []
         assert private.revision() == 0
+
+
+def test_remote_forget_requires_the_exact_reviewed_revision(private):
+    with session(private, local=False) as (server, client):
+        pair(server, client)
+        target = {"memory_id": post(client, "remember", MEMORY)["id"]}
+        post(
+            client,
+            "memory_revise",
+            {
+                **target,
+                "body": "Answer in English",
+                "kind": "note",
+                "valid_until": None,
+                "expected_revision": 1,
+            },
+        )
+        for extra in [{}, *({"expected_revision": value} for value in (None, True, 0, 1))]:
+            assert client.post(API + "/forget", json={**target, **extra}).status_code == 409
+        history = post(client, "memory_history", target)["revisions"]
+        assert [row["body"] for row in history] == ["Answer in English", MEMORY["body"]]
+        post(client, "forget", {**target, "expected_revision": 2})
+        assert client.get(API).json()["memories"] == []
 
 
 def test_remote_reminder_arrives_without_a_page_poll(private, monkeypatch):

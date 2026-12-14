@@ -5,7 +5,7 @@
 ContextDock **v2.2.0** can move ordinary and encrypted personal spaces on Windows, macOS and Linux. Version 1.4.1 only handled plaintext backups. ContextDock does not upload these files. Keep them private and only restore files you trust.
 
 **Before upgrading to 2.2**, stop all older clients and save a separate backup with your current version. Keep it for rollback. A v2 personal backup includes memory revisions, links and imported references. Project journals and DocThinker source databases need their own backups. Never open an upgraded space with a 1.x client. It cannot enforce the new retirement rules.
-Use a separate [encrypted project backup](project-backup.md) for shared notes, tasks and project memory.
+Use a separate [encrypted project backup](project-backup.md) for shared notes, tasks and project memory. If you used `contextdock --project DIR personal`, also make a [private backup for that project](attached-backup.md).
 
 ## Choose the space you want to move
 
@@ -34,7 +34,7 @@ In the desktop window, select the space first. Under **Check setup** choose **Ba
 3. At the prompt, enter and confirm a unique passphrase of at least 12 characters. Save it separately in a password manager. **A lost passphrase cannot be recovered.** Keep it out of commands and shell history.
 4. Check the returned file path and record counts. Transfer the single file securely. Keep the original data until you verify the restore.
 
-The default data folder is `~/.contextdock`. If you already use `CONTEXTDOCK_HOME`, the commands respect it. An explicit `--home` before the command takes priority. Shared project databases are excluded and `--project` is refused.
+The default data folder is `~/.contextdock`. If you already use `CONTEXTDOCK_HOME`, the commands respect it. An explicit `--home` before the command takes priority. The standalone commands on this page exclude project databases. Only the separate `--attached` mode accepts `--project` for personal backup and restore.
 
 ## On the new computer
 

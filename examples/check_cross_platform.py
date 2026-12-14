@@ -4,7 +4,15 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from contextdock import project_backup, project_memory, transfer
+from contextdock import (
+    assistant,
+    attached_backup,
+    personal,
+    project_backup,
+    project_memory,
+    reminders,
+    transfer,
+)
 from contextdock.store import Store
 
 # Public test data. This passphrase protects no private information.
@@ -26,7 +34,11 @@ def generate(base, folder):
     project_memory.change(store, "correct", 1, 1, body=_CURRENT)
     store.create_task("Verify policy", files=["src/支付.py"])
     store.change_task(1, "claim", expected_task_version=1)
+    phone = assistant.workspace(store.root, store.path.parent)
+    personal.remember(phone, body="Private assistant preference", request_id="preference")
+    reminders.add(phone, title="核对迁移结果", request_id="check")
     project_backup.save(store, folder / "project.enc", _FIXTURE)
+    attached_backup.save(phone, folder / "assistant.cdenc", _FIXTURE)
     transfer.export_bundle(store, folder / "project.json")
 
 
@@ -38,6 +50,15 @@ def verify(base, folder):
     assert task["status"] == "open" and task["task_version"] == 3
     assert task["files"] == ["src/支付.py"]
     assert migrated.origin_project == "来源"
+    phone = assistant.workspace(migrated.root, migrated.path.parent)
+    assert not personal.memories(phone) and not reminders.list_items(phone)
+    # The matching private archive must survive both the change of operating
+    # system and automatic reopening of a previously claimed project task.
+    attached_backup.restore(phone, folder / "assistant.cdenc", _FIXTURE, dry_run=True)
+    assert not personal.memories(phone) and not reminders.list_items(phone)
+    attached_backup.restore(phone, folder / "assistant.cdenc", _FIXTURE)
+    assert [m["body"] for m in personal.memories(phone)] == ["Private assistant preference"]
+    assert [t["title"] for t in reminders.list_items(phone)] == ["核对迁移结果"]
     assert transfer.import_bundle(migrated, folder / "project.json")["revisions_imported"] == 0
     merged = checkout(base, "合并")
     merged.write("Unrelated note")

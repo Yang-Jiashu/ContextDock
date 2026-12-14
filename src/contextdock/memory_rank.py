@@ -8,7 +8,9 @@ from heapq import nlargest
 
 from . import memory_lifecycle, memory_links, personal, project_memory
 
-_WORD = re.compile(r"[\u3400-\u9fff]+|[^\W_\u3400-\u9fff]+", re.UNICODE)
+# Preserve programming language names, including adjacent version numbers
+# (C++20) and Chinese prose. Match before the ordinary word alternative.
+_WORD = re.compile(r"c\+\+|[cf]#|[\u3400-\u9fff]+|[^\W_\u3400-\u9fff]+", re.UNICODE)
 _STOP = frozenset(
     "the and for what where when how did can you your my with our we is it in a an to of on about "  # noqa: SIM905
     "from after before please could should do this that as me are has have was were many times be may "

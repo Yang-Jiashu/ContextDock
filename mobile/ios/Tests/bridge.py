@@ -13,7 +13,7 @@ from threading import Thread
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from contextdock import assistant, planner, remote
+from contextdock import assistant, memory_lifecycle, planner, remote
 from contextdock.store import Store
 from contextdock.worker import _lease
 
@@ -30,7 +30,7 @@ def relay(server, packet):
         )
         result = conn.getresponse()
         if result.status == 409:
-            assert packet["path"] == "/api/personal/cancel"
+            assert packet["path"] in {"/api/personal/cancel", "/api/personal/forget"}
         else:
             assert result.status in (200, 304), (packet["path"], result.status)
         return {
@@ -67,9 +67,21 @@ def run(root):
         thread.start()
         try:
             print(server.codes[0], file=swift.stdin, flush=True)
-            sent = scheduled = 0
+            sent = scheduled = deletions = 0
             for line in swift.stdout:
                 packet = json.loads(line)
+                if packet["path"] == "/api/personal/forget":
+                    deletions += 1
+                    request = json.loads(base64.b64decode(packet["body"]))
+                    assert request["expected_revision"] == deletions
+                    if deletions == 1:
+                        memory_lifecycle.revise(
+                            private,
+                            **request,
+                            body="Corrected on desktop",
+                            kind="note",
+                            valid_until=None,
+                        )
                 result = relay(server, packet)
                 if packet["path"].endswith("/preview"):
                     assert reviewer.claim_dispatch(token=token) is None
@@ -97,7 +109,7 @@ def run(root):
                     if sent == 3:
                         assert writer.claim_dispatch(token=second_token) is not None
                 print(json.dumps(result), file=swift.stdin, flush=True)
-            assert swift.wait(timeout=5) == 0 and sent == 3 and scheduled == 3
+            assert swift.wait(timeout=5) == 0 and sent == 3 and scheduled == 3 and deletions == 2
         finally:
             swift.stdin.close()
             server.shutdown()

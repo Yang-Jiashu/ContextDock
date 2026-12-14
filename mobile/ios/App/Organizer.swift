@@ -218,7 +218,7 @@ struct Memories: View {
     let state: Snapshot
     @State private var draft = ""
     @State private var request = UUID()
-    @State private var removal: Int?
+    @State private var removal: Snapshot.Memory?
 
     private var text: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -257,7 +257,7 @@ struct Memories: View {
                             Text(verbatim: memory.body)
                             Spacer()
                             if state.phone.edit {
-                                Button(role: .destructive) { removal = memory.id } label: {
+                                Button(role: .destructive) { removal = memory } label: {
                                     Image(systemName: "trash")
                                 }
                                 .buttonStyle(.borderless)
@@ -273,13 +273,13 @@ struct Memories: View {
             .scrollDismissesKeyboard(.interactively)
             .refreshable { await dock.refresh() }
             .confirmationDialog(
-                "删除后，历史对话和项目记录中的副本仍会保留。",
+                "将删除这条记忆的全部版本。历史对话和项目记录中的副本仍会保留。",
                 isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }),
                 titleVisibility: .visible,
                 presenting: removal
-            ) { id in
+            ) { memory in
                 Button("删除记忆", role: .destructive) {
-                    Task { await dock.perform { try await $0.forget(id) } }
+                    Task { await dock.perform { try await $0.forget(memory) } }
                 }
             }
         }

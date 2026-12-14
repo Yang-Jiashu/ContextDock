@@ -3,13 +3,16 @@
 import json
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 from threading import Event
+from types import SimpleNamespace
 
 import pytest
 
 from contextdock import worker
-from contextdock.store import Store
+from contextdock.store import JournalBusyError, Store
 
 
 @pytest.fixture
@@ -155,6 +158,129 @@ def test_stale_worker_never_finishes_or_releases_newer_claim(project, monkeypatc
     monkeypatch.setattr(worker, "_answer", lambda *args: "Stale result")
     worker._process(store, [], "codex", job, 1, Event())
     assert phone.get("task", task_id)["task"] == newer
+
+
+def test_worker_idle_poll_is_read_only_and_heartbeat_retries_contention(project, monkeypatch):
+    store, phone = project
+    monkeypatch.setattr("contextdock.store._BUSY_SECONDS", 0.03)
+    monkeypatch.setattr(worker, "_HEARTBEAT", 0.03)
+    blocked = Event()
+    transaction = store._transaction
+
+    @contextmanager
+    def tracked(*, write=False):
+        try:
+            with transaction(write=write) as db:
+                yield db
+        except JournalBusyError:
+            blocked.set()
+            raise
+
+    def expiry():
+        with phone._transaction() as db:
+            return db.execute("SELECT expires FROM worker_leases").fetchone()[0]
+
+    monkeypatch.setattr(store, "_transaction", tracked)
+    with worker._lease(store, "codex") as (lost, token):
+        with phone._transaction(write=True):
+            previous = expiry()
+            assert store.claim_dispatch(token=token) is None
+            assert blocked.wait(4)
+        wait_until(lambda: expiry() > previous)
+        assert not lost.is_set()
+
+
+def test_worker_rechecks_reassignment_after_reading_dispatch(project, monkeypatch):
+    store, phone = project
+    task = phone.create_task("Reassign before pickup", to_agent=store.agent)
+    with worker._lease(store, "codex") as (_, token):
+        queued = phone.route_task(task["id"], task["revision"], device="phone")
+        transaction = store._transaction
+
+        @contextmanager
+        def racing(*, write=False):
+            with transaction(write=write) as db:
+                yield db
+            if not write:
+                phone.route_task(task["id"], queued["revision"], to_agent="new")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(store, "_transaction", racing)
+            assert store.claim_dispatch(token=token) is None
+        current = phone.get("task", task["id"])["task"]
+        assert (current["status"], current["to_agent"]) == ("open", "new")
+
+
+@pytest.mark.parametrize("case", ["stop", "short-deadline", "overslept"])
+def test_contention_does_not_retry_after_stop_or_deadline(monkeypatch, case):
+    # Exercise both sides of the backoff without relying on OS timer precision.
+    now = 10.0
+    calls = []
+    stop = Event()
+    monkeypatch.setattr(worker, "time", SimpleNamespace(monotonic=lambda: now))
+
+    def busy():
+        calls.append(1)
+        if case == "stop":
+            stop.set()
+        raise JournalBusyError()
+
+    def wait(delay):
+        nonlocal now
+        assert case == "overslept", "A retry cannot fit before the deadline"
+        now += delay + 5
+        return False
+
+    if case != "stop":
+        monkeypatch.setattr(stop, "wait", wait)
+    deadline = now + (0.01 if case == "short-deadline" else 5)
+    with pytest.raises(JournalBusyError):
+        worker._retry_busy(stop, busy, deadline=deadline)
+    assert calls == [1]
+
+
+@pytest.mark.parametrize("phase", ["claim", "finish"])
+def test_worker_waits_for_writer_without_replaying_model(project, monkeypatch, phase):
+    store, phone = project
+    monkeypatch.setattr("contextdock.store._BUSY_SECONDS", 0.03)
+    blocked = Event()
+    calls = []
+
+    def answer(*args):
+        calls.append(1)
+        return "Reviewed"
+
+    def observe(method):
+        def run(*args, **kwargs):
+            try:
+                return method(*args, **kwargs)
+            except JournalBusyError:
+                blocked.set()
+                raise
+
+        return run
+
+    monkeypatch.setattr(worker, "_answer", answer)
+    with worker._lease(store, "codex") as (lost, token), ThreadPoolExecutor(1) as pool:
+        task = phone.create_task("Check once", to_agent=store.agent)
+        phone.route_task(task["id"], task["revision"], device="phone")
+        if phase == "claim":
+            monkeypatch.setattr(store, "claim_dispatch", observe(store.claim_dispatch))
+        else:
+            job = store.claim_dispatch(token=token)
+            monkeypatch.setattr(store, "change_task", observe(store.change_task))
+        with phone._transaction(write=True):
+            if phase == "claim":
+                future = pool.submit(
+                    worker._poll, store, [], "codex", lost, token, interval=1, once=True
+                )
+            else:
+                future = pool.submit(worker._process, store, [], "codex", job, 3, lost)
+            assert blocked.wait(4)
+        future.result(timeout=5)
+        assert not lost.is_set() and calls == [1]
+        assert phone.get("task", task["id"])["task"]["summary"] == "Reviewed"
+        assert store.claim_dispatch(token=token) is None
 
 
 def test_ctrl_c_releases_and_removes_lease(project, tmp_path, monkeypatch):

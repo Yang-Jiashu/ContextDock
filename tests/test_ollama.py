@@ -213,7 +213,11 @@ def test_standalone_worker_checks_model_before_prompt_and_filters_answer(
         assert updated["status"] == "done" and updated["summary"] == "先做计划。"
     else:
         assert updated["status"] == "open" and not updated["summary"]
-        assert phone.search("Check local Ollama")["notes"]
+        if issue == "secret":
+            assert phone.search("possible credential", kind="blocker")["notes"]
+            assert not phone.search("Check local Ollama")["notes"]
+        else:
+            assert phone.search("Check local Ollama")["notes"]
         assert not phone.search("zzzzzzzz")["notes"]
     assert any(r.url.path == "/api/chat" for r in api.requests) == (issue != "changed")
 

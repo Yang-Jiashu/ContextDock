@@ -1,27 +1,7 @@
 """Portable, bounded Markdown for humans and clients without MCP."""
 
-import re
-
 from .language import language
-
-
-def _task_event(note, tasks_by_id):
-    """Hide duplicated local task transitions only when the task itself is in this brief."""
-    if note["kind"] != "progress" or note.get("origin"):
-        return False
-    match = re.fullmatch(
-        r"Task #([1-9][0-9]{0,18}) (?:opened|open|claimed|done|"
-        r"(?:assigned|dispatched) to [\w.@-]{1,64}) · (.+)",
-        note["body"],
-        re.DOTALL,
-    )
-    task = match and tasks_by_id.get(int(match[1]))
-    if not task or note["id"] > task["revision"] or note["files"] != task["files"]:
-        return False
-    title = task["title"]
-    if task["summary"] and note["id"] == task["revision"]:
-        title += "\n" + task["summary"]
-    return match[2] == title
+from .task_events import task_for_event
 
 
 def brief(state: dict, lang: str | None = None, max_chars: int = 4000) -> str:
@@ -48,8 +28,28 @@ def brief(state: dict, lang: str | None = None, max_chars: int = 4000) -> str:
         lines.append("还没有共享记录。" if zh else "No shared records yet.")
         return "\n".join(lines)
 
+    tasks = state["tasks"]
+    linked = {t["handoff_id"]: t for t in tasks if t.get("handoff_id")}
+    linked.update((t["handoff_id"], t) for t in state.get("brief_handoffs", []))
+
+    def assignee(task):
+        return task["owner"] or task.get("to_agent")
+
+    def for_me(note):
+        task = linked.get(note["id"])
+        if task:
+            return task["status"] != "done" and assignee(task) == state["agent"]
+        return note["to_agent"] == state["agent"]
+
     def note_line(n):
         recipient = f" → {n['to_agent']}" if n["to_agent"] else ""
+        if task := linked.get(n["id"]):
+            if task.get("to_agent") and task["to_agent"] != n["to_agent"]:
+                label = "已改派给" if zh else "reassigned to"
+                recipient += f" ({label} {task['to_agent']})"
+            if task["owner"] and task["owner"] != task.get("to_agent"):
+                label = "领取人" if zh else "claimed by"
+                recipient += f" ({label} {task['owner']})"
         origin = n.get("origin")
         source = f" [{origin['project']} #{origin['id']}]" if origin else ""
         text = f"- #{n['id']} [{n['kind']}] {n['agent']}{recipient}{source} · {n['body']}"
@@ -58,10 +58,8 @@ def brief(state: dict, lang: str | None = None, max_chars: int = 4000) -> str:
         return text
 
     def task_line(task):
-        who = task["owner"] or ("未分配" if zh else "unassigned")
+        who = assignee(task) or ("未分配" if zh else "unassigned")
         text = f"- #{task['id']} [{task['status']}] {who} · {task['title']}"
-        if task.get("to_agent") and not task["owner"]:
-            text += f" → {task['to_agent']}"
         if task.get("handoff_id"):
             text += (" · 交接 #" if zh else " · handoff #") + str(task["handoff_id"])
         if task.get("files"):
@@ -70,21 +68,32 @@ def brief(state: dict, lang: str | None = None, max_chars: int = 4000) -> str:
             text += "\n  " + task["summary"]
         return text
 
-    tasks = state["tasks"]
     tasks_by_id = {task["id"]: task for task in tasks}
     notes = [
-        n for n in state["notes"] + state.get("highlights", []) if not _task_event(n, tasks_by_id)
+        n
+        for n in state["notes"] + state.get("highlights", [])
+        if not task_for_event(n, tasks_by_id)
     ]
+    # Importing an old record gives it a new cursor, not a new creation time.
+    notes.sort(key=lambda n: (n["created_at"], n["id"]), reverse=True)
     active = [t for t in tasks if t["status"] != "done"]
-    mine = [t for t in active if state["agent"] in (t["owner"], t.get("to_agent"))]
-    direct = [n for n in notes if n["to_agent"] == state["agent"]]
+    mine = [t for t in active if assignee(t) == state["agent"]]
+    direct = [n for n in notes if for_me(n)]
     blockers = [n for n in notes if n["kind"] == "blocker"]
     decisions = [n for n in notes if n["kind"] == "decision"]
     # Reserve room for each signal before any single category consumes the budget.
-    # A linked task generates a progress note right after the handoff itself.
+    # Pair the featured task with the exact handoff a dispatched worker receives.
+    handoff = mine[0].get("handoff_id") if mine else None
     messages = (
-        [n for n in direct if n["kind"] != "progress"]
-        or [n for n in notes if n["kind"] == "handoff" and not n["to_agent"]]
+        [n for n in direct if n["id"] == handoff]
+        or [n for n in direct if n["kind"] != "progress"]
+        or [
+            n
+            for n in notes
+            if n["kind"] == "handoff"
+            and not n["to_agent"]
+            and (n["id"] not in linked or not assignee(linked[n["id"]]))
+        ]
         or direct
     )
     priority = []
@@ -110,13 +119,13 @@ def brief(state: dict, lang: str | None = None, max_chars: int = 4000) -> str:
         text = " ".join(decision["body"].split())
         priority.append(f"- [{label} #{decision['id']} v{decision['revision']}] {text}")
     # Keep general progress in the timeline so higher-priority records fit.
-    feature([n for n in notes if n["kind"] not in ("progress", "decision")])
+    feature([n for n in notes if n["kind"] not in ("progress", "decision", "handoff")])
     remaining = [n for n in notes if n["id"] not in selected]
     groups = [
         ("交接重点" if zh else "At a glance", priority),
         (
             "给你的消息" if zh else "For you",
-            [note_line(n) for n in remaining if n["to_agent"] == state["agent"]],
+            [note_line(n) for n in remaining if for_me(n)],
         ),
         (
             "未完成任务" if zh else "Open work",
@@ -124,7 +133,7 @@ def brief(state: dict, lang: str | None = None, max_chars: int = 4000) -> str:
         ),
         (
             "近期记录" if zh else "Recent updates",
-            [note_line(n) for n in remaining if n["to_agent"] != state["agent"]],
+            [note_line(n) for n in remaining if not for_me(n)],
         ),
         ("已完成" if zh else "Done", [task_line(t) for t in tasks if t["status"] == "done"]),
     ]

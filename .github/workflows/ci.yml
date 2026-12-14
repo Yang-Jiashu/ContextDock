@@ -86,10 +86,12 @@ jobs:
           python examples/check_relay.py
           python examples/check_graph.py
           python examples/check_remote.py
-      - name: Check long handoffs and memory titles in WebKit
+      - name: Check handoffs, memory reviews and remote project switching in WebKit
         run: |
           python examples/check_relay.py --browser webkit
           python examples/check_graph.py --browser webkit
+          python examples/check_memory_v2.py --browser webkit
+          python examples/check_remote.py --browser webkit
 
   migration:
     name: Build synthetic migration sample on Linux
@@ -179,7 +181,8 @@ jobs:
           tests/test_assistant.py tests/test_personal.py tests/test_personal_observer.py
           tests/test_store.py tests/test_project_identity.py tests/test_brief_memory.py
           tests/test_task_versions.py tests/test_v21_interfaces.py tests/test_transfer_memory.py
-          tests/test_project_backup.py tests/test_recall_quality.py
+          tests/test_project_backup.py tests/test_attached_backup.py
+          tests/test_brief_handoffs.py tests/test_recall_quality.py
           tests/test_journal_concurrency.py tests/test_setup_clients.py tests/test_credentials.py
           tests/test_cli_safety.py tests/test_cli_discovery.py tests/test_discovery.py tests/test_project_search.py
           tests/test_memory_uses.py tests/test_context_graph.py

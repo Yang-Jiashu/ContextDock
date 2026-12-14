@@ -309,6 +309,9 @@ async function check(payload, tag, hash, expected) {
   assert.deepEqual(message,expected);
 }
 (async()=>{
+  const scope="8".repeat(32);
+  await check({todo_id:5,scope},"contextdock-todo-5-"+scope,"#todo=5&scope="+scope,{todo:5,scope});
+  await check({task_id:12,scope},"contextdock-task-12-"+scope,"#task=12&scope="+scope,{task:12,scope});
   await check({todo_id:5},"contextdock-todo-5","#todo=5",{todo:5});
   await check({task_id:12},"contextdock-task-12","#task=12",{task:12});
   await check({todo_id:"oops"},"contextdock-test","",undefined);

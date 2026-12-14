@@ -23,6 +23,8 @@ contextdock --agent backend find "支付重试"
 
 `items` 按相关度列出命中正文的共享笔记和当前有效的项目记忆。每一项用 `source` 和 `id` 共同定位。`note` 表示日志笔记，用 `contextdock show note ID` 查看。`memory` 表示项目记忆，用 `contextdock memory get ID` 查看。两类编号可以相同。项目内单独抄写的笔记不随记忆归档而删除。
 
+没有附加总结的本地任务状态排在正文之后，每个任务最多一条。用 `search` 查看完整的状态变化。用 `find` 或 `memory recall` 查 `C++`、`C#` 和 `F#` 时，符号会保留。旧索引尚未重建时，这类查询会自动扫描正文。
+
 默认返回 10 条，可用 `--limit` 调整为 1 至 20 条。`--min-score` 和命中词解释与 `memory recall` 一致。由于参与排序的正文不同，同一记录的分数可能不同。按文件、作者等条件筛选或需要逐字匹配时，请使用 `search`。只读客户端也能调用 MCP 的 `context_find` 和 Context v1 的 `find`。
 
 ## 看懂召回结果

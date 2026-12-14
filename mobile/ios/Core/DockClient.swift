@@ -99,6 +99,9 @@ struct Snapshot: Decodable {
     var scheduled: [Plan] { plans ?? [] }
     let memories: [Memory]
 
+    // An observer receives an empty, redacted list even if reminders still exist.
+    var reminderItems: [ToDo]? { phone.edit ? todos : nil }
+
     func reminderScope(_ origin: DockOrigin) -> String {
         if let workspaceId, !workspaceId.isEmpty {
             return "\(origin.value)\nworkspace\n\(isolated)\n\(workspaceId)"
@@ -124,7 +127,11 @@ struct Snapshot: Decodable {
         let name, engine: String
         var id: String { name }
     }
-    struct Memory: Decodable, Identifiable { let id: Int; let body: String }
+    struct Memory: Decodable, Identifiable {
+        let id: Int
+        let body: String
+        let revision: Int? // Legacy, unedited notes omit revision 1.
+    }
 }
 
 struct Goal: Decodable, Identifiable {
@@ -423,8 +430,10 @@ final class DockClient {
         _ = try await call("personal/remember", ["body": text, "request_id": id.uuidString])
     }
 
-    func forget(_ id: Int) async throws {
-        _ = try await call("personal/forget", ["memory_id": id])
+    func forget(_ memory: Snapshot.Memory) async throws {
+        _ = try await call("personal/forget", [
+            "memory_id": memory.id, "expected_revision": memory.revision ?? 1
+        ])
     }
 
     private func checkTime(_ time: Date) throws {

@@ -5,12 +5,13 @@
 Use **project backup** when the new computer needs your existing task board, note IDs and complete decision history. The archive represents one point in time. Changes on the two computers will diverge if both stay active.
 
 - To merge reviewed records into an existing project, follow the [plaintext transfer guide](transfer.md). `export --notes-only` writes journal notes. `export --full` also includes all versions of shared memories.
-- To move your private assistant, follow [personal backup](backup.md) separately.
+- Move the default private assistant with [personal backup](backup.md). For the assistant opened with `personal --project`, use the [separate encrypted companion](attached-backup.md) before resuming work.
+- **Compatibility**. Builds from the updated source can restore older project archives. They write a newer snapshot format to verify the matching private archive. Upgrade the receiving computer first. The original 2.2.0 downloads cannot read that format.
 - Copy or clone your working files separately. A Git clone carries no ContextDock journal.
 
 ## On the original computer
 
-Install ContextDock 2.2.0 on both computers. Stop workers and other writers and check any pending external actions. Run this command from a private local directory outside the repository. Replace the example project path with your checkout.
+Install the same updated build of ContextDock on both computers. Stop workers and other writers and check any pending external actions. Run this command from a private local directory outside the repository. Replace the example project path with your checkout.
 
 ```sh
 contextdock --project ./old-checkout project backup ./work.cdenc

@@ -449,11 +449,29 @@ def _older_decisions(db, state):
     known = {n["id"] for n in state["notes"] + highlights}
     extra = [
         _note(row)
-        for row in db.execute("SELECT * FROM notes WHERE kind='decision' ORDER BY id DESC LIMIT 3")
+        for row in db.execute(
+            "SELECT * FROM notes WHERE kind='decision' ORDER BY created_at DESC,id DESC LIMIT 3"
+        )
         if row["id"] not in known
     ]
     annotate_origins(db, extra)
     state["highlights"] = highlights + extra
+
+
+def _omitted_handoffs(db, state):
+    """A recent note can refer to a task outside the bounded task list."""
+    visible = {task["handoff_id"] for task in state["tasks"]}
+    ids = [n["id"] for n in state["notes"] if n["kind"] == "handoff" and n["id"] not in visible]
+    if ids:
+        params = ",".join("?" for _ in ids)
+        state["brief_handoffs"] = [
+            dict(row)
+            for row in db.execute(
+                "SELECT handoff_id,status,owner,to_agent FROM tasks "
+                f"WHERE handoff_id IN ({params})",
+                ids,
+            )
+        ]
 
 
 def brief_state(store, *, limit=None):
@@ -473,6 +491,7 @@ def indexed(store, state, *, include_decision=False, supplement=False):
     state.pop("project_memories", None)
     state.pop("brief_decision", None)
     state.pop("brief_decisions", None)
+    state.pop("brief_handoffs", None)
     with store._transaction() as db:
         # A writer may have committed between Store.read and this connection.
         # Never attach pointers from a newer journal to the supplied snapshot.
@@ -480,6 +499,8 @@ def indexed(store, state, *, include_decision=False, supplement=False):
             return state
         if include_decision and supplement:
             _older_decisions(db, state)
+        if include_decision and state.get("tasks_truncated"):
+            _omitted_handoffs(db, state)
         if _exists(db):
             now = _now()
             rows = db.execute(

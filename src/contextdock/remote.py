@@ -23,6 +23,7 @@ from .store import Store
 from .webpush import PushSender
 
 _COOKIE = "__Host-contextdock"
+_SCOPE_HEADER = "X-ContextDock-Scope"
 _PUBLIC = {
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
     "/sw.js": ("sw.js", "text/javascript"),
@@ -46,7 +47,7 @@ _ROUTES = _SESSION_ROUTES | {
 }
 
 
-def _document(personal=False):
+def _document(scope, personal=False):
     def read(name):
         return files("contextdock").joinpath(name).read_text(encoding="utf-8")
 
@@ -69,7 +70,11 @@ def _document(personal=False):
                 read(n) for n in ("phone-client.js", "remote-client.js", "phone.js", "remote-ui.js")
             ),
         )
-        .replace('<html lang="zh-CN">', '<html lang="zh-CN" data-phone data-remote>', 1)
+        .replace(
+            '<html lang="zh-CN">',
+            f'<html lang="zh-CN" data-phone data-remote data-service-scope="{scope}">',
+            1,
+        )
         .replace(
             "<head>",
             """<head>
@@ -143,7 +148,11 @@ class RemoteServer(AddressHTTPServer):
         self.local = local
         self.lang = lang
         self.capture_limit = threading.BoundedSemaphore(2)
-        self.document = b"" if self.tasks_only else _document(personal)
+        # Public, opaque instance identity. Cookies can change underneath an open
+        # tab after a restart. A task number and revision alone cannot spot that.
+        self.scope = secrets.token_hex(16)
+        self._scoped_sessions: set[bytes] = set()
+        self.document = b"" if self.tasks_only else _document(self.scope, personal)
         self.public = {
             k: (files("contextdock").joinpath(f).read_bytes(), mime)
             for k, (f, mime) in _PUBLIC.items()
@@ -189,10 +198,12 @@ class RemoteServer(AddressHTTPServer):
                 }[name.split(".")[-1]]
                 content = files("contextdock").joinpath(name).read_bytes()
                 if name == "personal.html":
-                    scope = b' data-read-only="true"' if self.tasks_only else b""
+                    attrs = f' data-service-scope="{self.scope}"'.encode()
+                    if self.tasks_only:
+                        attrs += b' data-read-only="true"'
                     content = content.replace(
                         b'lang="zh-CN"',
-                        b'lang="zh-CN" data-language="' + (lang or "auto").encode() + b'"' + scope,
+                        b'lang="zh-CN" data-language="' + (lang or "auto").encode() + b'"' + attrs,
                         1,
                     )
                 self.public["/" if name == "personal.html" else "/" + name] = (content, mime)
@@ -224,6 +235,7 @@ class RemoteServer(AddressHTTPServer):
             self.sender,
             reminders_enabled=personal and edit,
             conversations_only=self.tasks_only,
+            scope=self.scope,
         )
         super().__init__(("127.0.0.1", port), RemoteRequest)
         if local:
@@ -333,6 +345,7 @@ class RemoteServer(AddressHTTPServer):
             del self.sessions[digest]
             self._devices.pop(digest, None)
             self._revoking.discard(digest)
+            self._scoped_sessions.discard(digest)
 
     def server_close(self):
         super().server_close()
@@ -437,6 +450,15 @@ class RemoteRequest(PhoneRequest):
                 return s.sessions.get(digest)
         return None
 
+    def _matches_scope(self, digest):
+        # Clients paired with a page scope must keep sending it. Native clients
+        # have independent cookie jars and can still use the original protocol.
+        values = self.headers.get_all(_SCOPE_HEADER)
+        if values is not None:
+            return values == [self.server.scope]
+        with self.server.lock:
+            return digest not in self.server._scoped_sessions
+
     def do_GET(self):
         s = self.server
         if not self._same_site():
@@ -448,9 +470,11 @@ class RemoteRequest(PhoneRequest):
         if self.path in s.public:
             data, mime = s.public[self.path]
             return self._respond(200, data, mime=mime)
+        digest = self._credential()
+        if not self._matches_scope(digest):
+            return self._respond(412, {"error": "Service changed. Reload the page."})
         if self.path != "/api/board" and not (s.personal and self.path == "/api/personal"):
             return self._respond(404, {"error": "Unknown endpoint"})
-        digest = self._credential()
         device = self._session(digest)
         if not device:
             return self._respond(401, {"error": "Pair this browser"})
@@ -469,6 +493,7 @@ class RemoteRequest(PhoneRequest):
                     s.store,
                     {
                         "agent": "phone",
+                        "scope": s.scope,
                         "edit": s.edit,
                         "read_only": s.tasks_only,
                         "device_label": label,
@@ -488,7 +513,7 @@ class RemoteRequest(PhoneRequest):
                 return self._respond(200, body, tag=etag)
 
             def tag(key):
-                return f'"{key}-{int(subscribed)}"'
+                return f'"{s.scope}-{key}-{int(subscribed)}"'
 
             if self.headers.get("If-None-Match") == tag(s.store.remote_tag()):
                 return self._respond(304, b"")
@@ -499,6 +524,7 @@ class RemoteRequest(PhoneRequest):
             return self._respond(401, {"error": "Pair this browser"})
         state["phone"] = {
             "agent": "phone",
+            "scope": s.scope,
             "edit": s.edit,
             "expires_at": s.expiry,
             "push_key": s.sender.public_key,
@@ -510,9 +536,11 @@ class RemoteRequest(PhoneRequest):
         s = self.server
         if not self._same_site(post=True):
             return self._respond(403, {"error": "Invalid origin"})
+        digest = self._credential()
+        if not self._matches_scope(digest):
+            return self._respond(412, {"error": "Service changed. Reload the page."})
         if self.path not in _ROUTES and not (s.personal and self.path in assistant.ROUTES):
             return self._respond(404, {"error": "Unknown endpoint"})
-        digest = self._credential()
         if self.path != "/api/pair" and not self._session(digest):
             return self._respond(401, {"error": "Pair this browser"})
         # No direct task lookup by ID. The visible replies are already included
@@ -538,6 +566,8 @@ class RemoteRequest(PhoneRequest):
                     status, token = s.issue(data["code"])
                     if not token:
                         return self._respond(status, {"error": "Pairing unavailable"})
+                    if _SCOPE_HEADER in self.headers:
+                        s._scoped_sessions.add(_digest(token))
                     if s.local:
                         return self._respond(200, {"paired": True, "session": token})
                     return self._respond(200, {"paired": True}, cookie=token)

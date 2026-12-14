@@ -104,3 +104,43 @@ def test_import_and_backup_refresh_search_in_same_snapshot(project, tmp_path, mo
         assert size == 1 and len(list(hits)) == 1
     monkeypatch.setattr(pm, "_now", lambda: "2099-01-05T00:00:00.000+00:00")
     assert not pm.recall(restored, "登录")["memories"]
+
+
+def test_language_names_survive_old_postings_and_mixed_writers(project):
+    from contextdock.find import find
+
+    texts = ["核心库使用Ｃ＋＋20编译", "移动端保留C#接口", "A small F# worker", "C compiler", "Go"]
+    for body in texts:
+        pm.publish(project, body, kind="decision")
+
+    def check_matches():
+        for query, term, expected in (
+            ("C++", "c++", texts[0]),
+            ("Ｃ＃", "c#", texts[1]),
+            ("F#", "f#", texts[2]),
+            ("Go", "go", texts[4]),
+        ):
+            hits = pm.recall(project, query)["memories"]
+            assert [m["body"] for m in hits] == [expected]
+            assert [m["body"] for m in find(project, query)["items"]] == [expected]
+            assert hits[0]["matched_terms"] == [term]
+
+    check_matches()
+    maintain(project, reindex=True)
+    with project._transaction() as db:
+        size, rows = project_search.shortlist(db, _now(), "c++")
+        assert size == 5 and [r["id"] for r in rows] == [1]
+    check_matches()
+    # v2.2.0 creates a head but no postings for C#. It can also do so after
+    # another client rebuilds the journal. Reads must see the term immediately.
+    with project._transaction(write=True) as db:
+        db.execute("DELETE FROM project_search_terms WHERE memory_id=2")
+    with project._transaction() as db:
+        assert project_search.shortlist(db, _now(), "C#") is None
+        assert project_search.shortlist(db, _now(), "Go") is not None
+    check_matches()
+    pm.change(project, "correct", 2, 1, body="Use Go instead")
+    with project._transaction() as db:
+        _, rows = project_search.shortlist(db, _now(), "C#")
+        assert list(rows) == []
+    assert pm.recall(project, "C#")["memories"] == []

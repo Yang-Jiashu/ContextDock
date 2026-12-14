@@ -148,6 +148,33 @@ def desktop(page, app):
     expect(draft).to_have_value("Check release timestamps\n\n" + entry)
     assert not personal.memories(app)
 
+    old, new = "支付失败最多重试三次。", "支付失败最多重试一次。"
+    query = "支付失败"
+    ident = project_memory.publish(app, old, kind="decision")["memory"]["id"]
+    draft.fill(query)
+    matches = find(".memory-matches")
+    expect(matches).to_contain_text(old)
+    project_memory.change(app, "correct", ident, 1, body=new)
+    matches.click()
+    find(".memory-insert").click()
+    expect(matches).to_contain_text(new)
+    expect(draft).to_have_value(query)
+
+    # Closing a review while verification is pending cancels the insertion.
+    matches.click()
+    # Dispatch both clicks in one event loop turn, before fetch can resolve.
+    with page.expect_response("**/api/personal/memory_suggest"):
+        page.evaluate("""() => {
+            document.querySelector(".memory-insert").click();
+            document.getElementById("memory-done").click();
+        }""")
+    matches.click()
+    expect(draft).to_have_value(query)
+    project_memory.change(app, "forget", ident, 2)
+    find(".memory-insert").click()
+    expect(matches).to_have_count(0)
+    expect(draft).to_have_value(query)
+
 
 def paired(browser, home, errors, tls):
     """Drafts stay on the paired phone until opt-in. Late results do not replace newer ones."""

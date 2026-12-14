@@ -47,10 +47,10 @@ struct Contract {
         let plain = try DockOrigin("https://a-b.c.ts.net:443/")
         precondition(plain.value == "https://a-b.c.ts.net")
         precondition(old.reminderScope(plain) == plain.value + "\ntrue\nprivate")
-        func project(_ id: String) throws -> Snapshot {
+        func project(_ id: String, edit: Bool = true) throws -> Snapshot {
             let data = Data("""
             {"project":"demo","isolated":false,"workspace_id":"\(id)",
-             "phone":{"edit":true,"expires_at":"2026-12-01T10:00:00Z"},
+             "phone":{"edit":\(edit),"expires_at":"2026-12-01T10:00:00Z"},
              "workers":[],"threads":[],"todos":[],"memories":[]}
             """.utf8)
             return try decoder.decode(Snapshot.self, from: data)
@@ -58,6 +58,9 @@ struct Contract {
         let a = try project("space-a"), b = try project("space-b"), again = try project("space-a")
         precondition(a.reminderScope(plain) == again.reminderScope(plain))
         precondition(a.reminderScope(plain) != b.reminderScope(plain))
+        let observer = try project("space-a", edit: false)
+        precondition(observer.reminderScope(plain) == a.reminderScope(plain))
+        precondition(observer.reminderItems == nil && a.reminderItems?.isEmpty == true)
         let custom = AgentLabel(engine: "stdio")
         precondition(custom.external && custom.display("helper", model: "helper") == "helper · 外部程序 · stdio")
         precondition(AgentLabel(engine: "other-v2").title.contains("other-v2"))
@@ -192,7 +195,17 @@ struct Contract {
             try await service.cancel(second)
             fatalError("cancelled an already dispatched task")
         } catch DockError.cancel {}
-        try await service.forget(selected.id)
+        // The bridge corrects the memory after we reviewed this version.
+        do {
+            try await service.forget(selected)
+            fatalError("deleted an unseen revision")
+        } catch DockError.conflict {}
+        let revised = try await service.fetch()!
+        let updated = revised.memories.first { $0.id == selected.id }!
+        precondition(updated.revision == 2)
+        try await service.forget(updated)
+        let final = try await service.fetch()!
+        precondition(!final.memories.contains { $0.id == selected.id })
         try await service.disconnect()
         do {
             _ = try await service.fetch()

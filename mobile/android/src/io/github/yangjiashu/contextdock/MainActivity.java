@@ -286,6 +286,7 @@ public final class MainActivity extends Activity {
         String draft = sharedDraft;
         if (draft == null || snapshot == null || (popup != null && popup.isShowing())) return;
         sharedDraft = null;
+        if (!Client.canEdit(snapshot)) {notice("只读连接无法导入分享的文字。");return;}
         LinearLayout form = cardContainer();
         text(form,"文字来自其他应用。请检查内容并删除隐私信息。选好用途后仍需确认。",14,muted);
         EditText edit = field(form,"分享的文字",2000);
@@ -365,12 +366,16 @@ public final class MainActivity extends Activity {
         text(panel,"凭证仅保存在内存中。进程被系统关闭后，需要使用新码。",14,muted);
     }
 
-    private void connected() {
+    private void configureTools(boolean editable) {
         tools.removeAllViews();
-        toolbarAction("搜索",R.drawable.search,this::search);
+        if (editable) toolbarAction("搜索",R.drawable.search,this::search);
         toolbarAction("刷新",R.drawable.refresh,this::refresh);
         toolbarAction("设置",R.drawable.settings,this::settings);
-        tabs.setVisibility(View.VISIBLE);
+        tabs.setVisibility(editable ? View.VISIBLE : View.GONE);
+    }
+
+    private void connected() {
+        configureTools(false);
         panel.removeAllViews();
         text(panel,"正在同步个人空间…",16,muted);
     }
@@ -426,7 +431,8 @@ public final class MainActivity extends Activity {
         if (code == 401 || code == 410) {
             login();
             reason = "配对码或会话已失效，请使用新的配对码。";
-        } else if (code == 409) reason = "未提交。请检查内容、执行器状态和预览有效期。";
+        } else if (code == 403) reason = "只读连接无法修改数据。";
+        else if (code == 409) reason = "未提交。请刷新后重新检查内容、版本和执行器状态。";
         else if (code == 429) reason = "尝试过多，请等待一分钟。";
         else if (code == 404) reason = "请确认电脑运行的是 personal --remote。";
         status.setText(reason);
@@ -474,6 +480,7 @@ public final class MainActivity extends Activity {
             data.getJSONArray("workers");
             data.getJSONArray("plans");
             Instant.parse(data.getJSONObject("phone").getString("expires_at"));
+            if (Client.canEdit(snapshot) != Client.canEdit(data)) configureTools(Client.canEdit(data));
             snapshot = data;
             draw();
         }
@@ -481,7 +488,8 @@ public final class MainActivity extends Activity {
     }
 
     private void showStatus() {
-        status.setText((snapshot.optBoolean("isolated") ? "个人空间" : snapshot.optString("project"))
+        status.setText((Client.canEdit(snapshot) ? "" : "只读  ·  ")
+            + (snapshot.optBoolean("isolated") ? "个人空间" : snapshot.optString("project"))
             + "  ·  " + snapshot.optJSONArray("workers").length() + " 个助手在线  ·  "
             + (AlertService.running ? "已开启提醒" : "同步正常"));
     }
@@ -489,13 +497,15 @@ public final class MainActivity extends Activity {
     private void draw() {
         if (snapshot == null || active == null) return;
         showStatus();
+        boolean editable = Client.canEdit(snapshot);
+        if (!editable) page=1;
         boolean changed=shownPage!=page || shownThread!=thread;
         if (changed) historyExpanded=false;
         shownPage=page;
         shownThread=thread;
         shownDate=LocalDate.now();
         tabs.removeAllViews();
-        for (int i = 0; i < pages.length; i++) {
+        for (int i = 0; editable && i < pages.length; i++) {
             if (i==4 && snapshot.optJSONArray("goals")==null) continue;
             int target = i;
             boolean selected = page == i;
@@ -634,6 +644,7 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request,result,data);
         if (request!=PICK_EVENT || result!=RESULT_OK || data==null || active==null || busy) return;
+        if (!Client.canEdit(snapshot)) return;
         Uri uri = data.getData();
         if (uri==null || !"content".equals(uri.getScheme())) {notice("请选择日历文件。");return;}
         Client session = active;
@@ -679,6 +690,7 @@ public final class MainActivity extends Activity {
     }
 
     private void create(boolean memory, String draft, Instant imported) {
+        if (!Client.canEdit(snapshot)) {notice("只读连接无法保存待办或记忆。");return;}
         LinearLayout form = cardContainer();
         EditText value = field(form,memory?"输入想保存的偏好":"例如  订周末车票",memory?500:240);
         value.setText(draft);
@@ -693,18 +705,32 @@ public final class MainActivity extends Activity {
             form.addView(time);
             form.addView(btn("清除时间",paper,() -> {due[0]=null;time.setText(label);}));
         }
-        text(form,"仅保存到电脑。所有配对设备都可查看，请勿填写密钥。",14,muted);
+        text(form,"仅保存到电脑。有编辑权限的设备都可查看，请勿填写密钥。",14,muted);
+        HashMap<String,String> attempts=new HashMap<>();
         AlertDialog dialog = dialog(memory?"新增记忆":"添加待办",form,"保存");
         dialog.getButton(-1).setOnClickListener(v -> {
             String input=value.getText().toString().trim();
             if (input.isEmpty()) {value.setError("请先输入内容"); return;}
             if (due[0]!=null && !due[0].isAfter(Instant.now())) {notice("请选择未来的提醒时间"); return;}
-            dialog.dismiss();
-            page=memory?3:0; thread=0;
-            change(memory?"remember":"add",() -> {
-                JSONObject args=new JSONObject().put("request_id",key());
-                if (memory) return args.put("body",input);
-                return args.put("title",input).put("due_at",due[0]==null?JSONObject.NULL:due[0].toString());
+            Client client=active;
+            Instant at=due[0];
+            String requestId=attempts.computeIfAbsent(at+"\n"+input, ignored -> key());
+            awaiting(dialog,"正在保存…",() -> {
+                JSONObject args=new JSONObject().put("request_id",requestId);
+                if (memory) return client.post("remember",args.put("body",input));
+                return client.post("add",args.put("title",input).put("due_at",at==null?JSONObject.NULL:at.toString()));
+            },reply -> {
+                if (client!=active) return;
+                if (dialog.isShowing() && popup==dialog) {
+                    if (!input.equals(value.getText().toString().trim()) || !java.util.Objects.equals(at,due[0])) {
+                        showStatus();
+                        notice("上次提交的内容已保存。新的修改仍在草稿中。");
+                        return;
+                    }
+                    dialog.dismiss();
+                    page=memory?3:0; thread=0;
+                }
+                refresh();
             });
         });
     }
@@ -721,11 +747,11 @@ public final class MainActivity extends Activity {
             text(row,memory.getString("body"),17,ink);
             row.addView(btn("删除",fog,() -> {
                 LinearLayout msg=cardContainer();
-                text(msg,"删除记忆不会删除已经分享的历史副本。",15,muted);
+                text(msg,"将删除这条记忆的全部版本。已分享的历史副本仍会保留。",15,muted);
                 AlertDialog dialog=dialog("删除这条记忆？",msg,"删除");
                 dialog.getButton(-1).setOnClickListener(v -> {
                     dialog.dismiss();
-                    change("forget",() -> new JSONObject().put("memory_id",memory.getLong("id")));
+                    change("forget",() -> Client.forgetRequest(memory));
                 });
             }));
         }
@@ -1017,9 +1043,13 @@ public final class MainActivity extends Activity {
         boolean online=snapshot.getJSONArray("workers").length()>0;
         if (thread==0) {
             text(panel,"对话",24,ink);
-            if (online) panel.addView(btn("＋ 新对话",amber,() -> compose("",false)));
-            else text(panel,"还没有助手在线。请在电脑上启动助手，连接后就能发消息。",15,muted);
-            if (all.length()==0 && online) text(panel,"从一个问题开始。还可以请不同的助手接着做。",15,muted);
+            if (!Client.canEdit(snapshot)) {
+                text(panel,"只读连接仅显示近期对话。待办、预约、记忆和目标不可见。可在设置中开启任务完成提醒。",15,muted);
+                if (all.length()==0) text(panel,"暂无近期对话。",15,muted);
+            } else if (online) {
+                panel.addView(btn("＋ 新对话",amber,() -> compose("",false)));
+                if (all.length()==0) text(panel,"从一个问题开始。还可以请不同的助手接着做。",15,muted);
+            } else text(panel,"还没有助手在线。请在电脑上启动助手，连接后就能发消息。",15,muted);
             for (AgentChoice.Activity group : AgentChoice.Activity.values()) {
                 ArrayList<JSONObject> matches=new ArrayList<>();
                 for (int i=0;i<all.length();i++) {
@@ -1054,6 +1084,7 @@ public final class MainActivity extends Activity {
         }
         JSONObject last=turns.getJSONObject(count-1);
         turnCard(last);
+        if (!Client.canEdit(snapshot)) return;
         AgentChoice.Activity activity=AgentChoice.activity(turns);
         if (activity==AgentChoice.Activity.WAITING) {
             text(panel,"收到答复后可以继续提问。",15,muted);
@@ -1090,6 +1121,7 @@ public final class MainActivity extends Activity {
     }
 
     private void compose(String draft, boolean scheduled, JSONObject step, String previousAgent) {
+        if (!Client.canEdit(snapshot)) return;
         JSONArray workers=snapshot.optJSONArray("workers");
         JSONArray memories=snapshot.optJSONArray("memories");
         LinearLayout form=cardContainer();
@@ -1261,7 +1293,8 @@ public final class MainActivity extends Activity {
         Client client=active;
         text(form,client.endpoint.origin,14,ink);
         if(snapshot!=null) text(form,"会话到期  "+when(snapshot.optJSONObject("phone").optString("expires_at")),14,muted);
-        text(form,"开启后每 30 秒通过私网检查一次对话完成、待办到期和预约异常，系统会显示持续通知。会消耗流量和电量。移除任务、系统限制或服务关闭会停止提醒。",15,muted);
+        String events=Client.canEdit(snapshot)?"对话完成、待办到期和预约异常":"对话完成状态";
+        text(form,"开启后每 30 秒通过私网检查一次"+events+"，系统会显示持续通知。会消耗流量和电量。移除任务、系统限制或服务关闭会停止提醒。",15,muted);
         form.addView(btn(AlertService.running?"停止提醒":"开启系统提醒",fog,() -> {
             popup.dismiss();
             if(AlertService.running) {

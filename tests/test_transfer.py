@@ -29,7 +29,12 @@ def test_snapshot_round_trip(pair):
     src.change_task(task["id"], "claim")
     src.change_task(task["id"], "finish", "all checks passed")
     out = export_bundle(src, path)
-    assert out == {"project": "甲", "notes": 4, "bytes": path.stat().st_size}
+    assert out == {
+        "project": "甲",
+        "notes": 4,
+        "bytes": path.stat().st_size,
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+    }
     text = path.read_text(encoding="utf-8")
     for excluded in ("never copy file contents", str(src.root), "request_id", "hidden_request_key"):
         assert excluded not in text
@@ -82,6 +87,25 @@ def test_overlapping_bundles_and_same_name_projects(pair):
         results = list(pool.map(lambda _: import_bundle(copy, full), range(4)))
     assert sum(r["imported"] for r in results) == 1
     assert copy.read()["revision"] == 3
+
+
+def test_notes_only_reports_digest_of_actual_bytes(pair):
+    src, _, path = pair
+    src.write("First draft")
+    preview = export_bundle(src, path, dry_run=True, notes_only=True)
+    src.write("Another agent updated the journal")
+    actual = export_bundle(src, path, notes_only=True)
+    assert actual["sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
+    assert actual["sha256"] != preview["sha256"]
+
+
+@pytest.mark.parametrize(
+    "unsafe",
+    ["../test", "a\\b", "a\nb", "a\u2028b", "a\u202eb", "a\x00b", "\u200d", ".\u200d."],
+)
+def test_project_labels_still_reject_controls_paths_and_empty_labels(unsafe):
+    with pytest.raises(ValueError):
+        transfer._project(unsafe)
 
 
 def test_atomic_export_no_overwrite(pair):

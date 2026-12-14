@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from contextdock import assistant, project_memory, transfer
+from contextdock.checkpoint import checkpoint
 from contextdock.cli import main
 from contextdock.context import Context
 from contextdock.project_identity import recover
@@ -204,6 +205,53 @@ def test_git_marker_stays_out_of_status_and_independent_clone(folders, tmp_path)
     sub = moved / "nested"
     sub.mkdir()
     assert Store(sub, "bob", home=home).path == first.path
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="requires git")
+def test_standalone_project_moved_under_git_keeps_its_scope(folders, tmp_path):
+    root, home = folders
+    original = seed(root, home)
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    parent = Store(repo, "parent", home=home)
+    parent.write("Parent only")
+    moved = root.rename(repo / "standalone")
+    sub = moved / "src"
+    sub.mkdir()
+    ordinary = repo / "ordinary"
+    ordinary.mkdir()
+
+    nested = Store(moved, "alice", home=home)
+    assert nested.workspace_id == original.workspace_id
+    assert project_memory.page(nested) == project_memory.page(original)
+    assert Store(sub, "alice", home=home).root == moved.resolve()
+    Store(sub, "alice", home=home).write("Nested only")
+    assert Store(ordinary, "parent", home=home).path == parent.path
+    assert [n["body"] for n in parent.read()["notes"]] == ["Parent only"]
+    with pytest.raises(ValueError, match="Git"):
+        checkpoint(nested)
+    # Git would also discover the enclosing repo through an incomplete .git.
+    (moved / ".git").mkdir()
+    with pytest.raises(ValueError, match="Git"):
+        checkpoint(nested, dry_run=True)
+    restored = moved.rename(tmp_path / "outside")
+    assert Store(restored, "alice", home=home).read()["notes"][0]["body"] == "Nested only"
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="requires git")
+def test_nested_copy_or_bad_marker_cannot_fall_back_to_git_parent(folders, tmp_path):
+    root, home = folders
+    original = seed(root, home)
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    copy = shutil.copytree(root, repo / "nested")
+    with pytest.raises(ValueError, match="Copied project marker"):
+        Store(copy, "bob", home=home)
+    assert Store(copy, "bob", home=home, link_from=root).path == original.path
+    (copy / ".contextdock-id").write_bytes(b"bad marker")
+    with pytest.raises(ValueError, match="marker"):
+        Store(copy, "bob", home=home)
+    assert not (repo / ".git/contextdock-id").exists()
 
 
 def test_moved_project_without_marker_does_not_silently_start_over(folders, tmp_path):

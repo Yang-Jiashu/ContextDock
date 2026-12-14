@@ -32,11 +32,12 @@ final class DeviceAlerts: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func reconcile(_ origin: DockOrigin, _ state: Snapshot) async -> Set<Int> {
+        guard let todos = state.reminderItems else { return [] }
         let prefix = scope(origin, state)
         let pending = await center.pendingNotificationRequests()
         var obsolete = Set(pending.map(\.identifier).filter { $0.hasPrefix(prefix) })
         var active = Set<Int>()
-        for item in state.todos where item.reminderDate() != nil {
+        for item in todos where item.reminderDate() != nil {
             if obsolete.remove(key(prefix, item)) != nil { active.insert(item.id) }
         }
         if !obsolete.isEmpty { center.removePendingNotificationRequests(withIdentifiers: Array(obsolete)) }
@@ -67,6 +68,7 @@ final class DeviceAlerts: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func clearWorkspace(_ origin: DockOrigin, _ state: Snapshot) async {
+        guard state.phone.edit else { return }
         let prefix = scope(origin, state)
         let pending = await center.pendingNotificationRequests()
         let ids = pending.map(\.identifier).filter { $0.hasPrefix(prefix) }

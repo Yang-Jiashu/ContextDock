@@ -7,6 +7,7 @@ import os
 import re
 import sqlite3
 import tempfile
+import unicodedata
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
@@ -62,11 +63,16 @@ def annotate_origins(db: sqlite3.Connection, notes: list[dict]) -> None:
 
 
 def _project(label: str) -> str:
+    if clean(label, "project", 255) != label:
+        raise ValueError("Invalid source project name")
+    # isprintable() rejects normal Unicode spaces and the joiners used in
+    # emoji and scripts such as Persian. Keep their exact spelling in the
+    # origin and digest, but check the visible text for unsafe labels too.
+    visible = label.replace("\u200c", "").replace("\u200d", "")
     if (
-        clean(label, "project", 255) != label
-        or not label.isprintable()
-        or label in (".", "..")
-        or re.search(r"[/\\]", label)
+        any(not c.isprintable() and unicodedata.category(c) != "Zs" for c in visible)
+        or re.search(r"[/\\]", visible)
+        or clean(visible, "project", 255) in (".", "..")
     ):
         raise ValueError("Invalid source project name")
     return label
@@ -209,14 +215,18 @@ def export_bundle(
     encoded = _encode(data) + b"\n"
     if len(encoded) > MAX_BYTES:
         raise ValueError("Bundle too large")
-    result = {"project": project, "notes": len(data["notes"]), "bytes": len(encoded)}
+    result = {
+        "project": project,
+        "notes": len(data["notes"]),
+        "bytes": len(encoded),
+        "sha256": hashlib.sha256(encoded).hexdigest(),
+    }
     if with_memory:
         result.update(
             format=data["format"],
             memories=len(data["memories"]),
             revisions=sum(m["revision"] for m in data["memories"]),
             memories_skipped=memories_skipped,
-            sha256=hashlib.sha256(encoded).hexdigest(),
         )
     if dry_run or skip_unsafe:
         result.update(
@@ -228,7 +238,6 @@ def export_bundle(
             issues=issues,
             issues_truncated=len(issues) < flagged + memories_skipped,
             kinds=dict(Counter(n["kind"] for n in data["notes"])),
-            sha256=hashlib.sha256(encoded).hexdigest(),
         )
     if dry_run:
         return result

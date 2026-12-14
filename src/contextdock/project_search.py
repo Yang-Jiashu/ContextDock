@@ -47,6 +47,11 @@ def _key(term):
     return hashlib.blake2b(term.encode("utf-8"), digest_size=16).digest()
 
 
+# One reserved posting per live head distinguishes older writers that
+# silently omitted C++, C# and F#. Old clients erase it on a head refresh.
+_SYMBOLS = _key("\0language-symbols-v1")
+
+
 def _ready(db):
     return (
         db.execute(
@@ -66,7 +71,7 @@ def _insert(db, ident, text, archived, expiry):
     if not archived:
         db.executemany(
             "INSERT OR IGNORE INTO project_search_terms VALUES(?,?)",
-            ((_key(word), ident) for word in set(_terms(_normalize(text)))),
+            ((key, ident) for key in {_SYMBOLS, *map(_key, _terms(_normalize(text)))}),
         )
 
 
@@ -104,8 +109,8 @@ def shortlist(db, now, query):
     intent = query.strip(" .!?,。！？，")
     if len(query) < 2 or _PREF.fullmatch(intent) or _PROGRESS.fullmatch(intent):
         return None
-    keys = {_key(term) for variants in _query_terms(query).values() for term in variants}
-    if not keys:
+    terms = {term for variants in _query_terms(query).values() for term in variants}
+    if not terms:
         return None
     complete = db.execute(
         "SELECT (SELECT count(*) FROM project_memories) = "
@@ -116,6 +121,15 @@ def shortlist(db, now, query):
     size = db.execute(
         "SELECT count(*) FROM project_search_heads WHERE live_until>?", (now,)
     ).fetchone()[0]
+    if terms.intersection({"c++", "c#", "f#"}):
+        covered = db.execute(
+            "SELECT count(*) FROM project_search_terms t JOIN project_search_heads h "
+            "ON h.memory_id=t.memory_id WHERE t.term=? AND h.live_until>?",
+            (_SYMBOLS, now),
+        ).fetchone()[0]
+        if covered != size:
+            return None
+    keys = {_key(term) for term in terms}
     marks = ",".join("?" for _ in keys)
     rows = db.execute(
         "SELECT m.id,v.kind,v.body,v.updated_at"

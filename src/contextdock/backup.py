@@ -100,6 +100,19 @@ def _identity(db, restoring):
         allowed.update(_LEASES)
     if not _CORE <= tables <= allowed:
         raise ValueError("Unexpected or missing personal tables.")
+    _validate_private(db, tables)
+    if restoring and db.execute("SELECT 1 FROM dispatches LIMIT 1").fetchone():
+        raise ValueError("Unexpected active dispatches in backup.")
+    if (
+        db.execute("PRAGMA integrity_check").fetchone() != ("ok",)
+        or db.execute("PRAGMA foreign_key_check").fetchone()
+    ):
+        raise ValueError("Personal database failed integrity checks.")
+    return tables
+
+
+def _validate_private(db, tables):
+    """Check private references for both isolated and project-attached assistants."""
     for required in (
         {"personal_memories", "personal_memory_requests"},
         {"personal_goals", "personal_goal_steps"},
@@ -141,14 +154,6 @@ def _identity(db, restoring):
         ).fetchone()
     ):
         raise ValueError("Invalid memory source in personal database.")
-    if restoring and db.execute("SELECT 1 FROM dispatches LIMIT 1").fetchone():
-        raise ValueError("Unexpected active dispatches in backup.")
-    if (
-        db.execute("PRAGMA integrity_check").fetchone() != ("ok",)
-        or db.execute("PRAGMA foreign_key_check").fetchone()
-    ):
-        raise ValueError("Personal database failed integrity checks.")
-    return tables
 
 
 def _copy_rows(db, tables, target, restoring):

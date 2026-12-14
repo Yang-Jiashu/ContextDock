@@ -115,6 +115,29 @@ def test_restore_preserves_imports_and_deduplication(tmp_path, pair):
     assert transfer.import_bundle(target, public)["imported"] == 0
 
 
+@pytest.mark.parametrize("label", ["演示\u3000项目", "👩\u200d💻 team"])
+def test_unicode_origin_survives_rename_export_and_encrypted_restore(tmp_path, label):
+    source = _open(tmp_path, label)
+    source.write("original note")
+    project_memory.publish(source, "original decision", kind="decision", source_note=1)
+    before = tmp_path / "before.json"
+    transfer.export_bundle(source, before)
+    new_root = source.root.rename(tmp_path / "renamed")
+    moved = Store(new_root, "writer", home=source.path.parent)
+    assert moved.origin_project == label
+    archive = tmp_path / "archive.cdenc"
+    project_backup.save(moved, archive, _KEY)
+    target = _open(tmp_path, "receiver")
+    project_backup.restore(target, archive, _KEY)
+    reopened = _open(tmp_path, "receiver")
+    assert reopened.origin_project == label
+    assert project_memory.page(reopened) == project_memory.page(moved)
+    transfer.export_bundle(reopened, tmp_path / "after.json")
+    result = transfer.import_bundle(reopened, before)
+    assert result["imported"] == result["memories_imported"] == 0
+    assert result["memories_skipped"] == 1
+
+
 def test_rejects_wrong_password_tampering_and_wrong_envelope(pair, tmp_path):
     source, target, file = pair
     source.write("journal")
