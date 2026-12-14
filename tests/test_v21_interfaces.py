@@ -109,7 +109,7 @@ def test_portable_cli_and_reviewed_json(tmp_path, cli, monkeypatch):
     assert (
         cli("memory", "history", 1, machine="B")["result"] == cli("memory", "history", 1)["result"]
     )
-    cli("export", bundle, machine="B")
+    cli("export", bundle, "--full", machine="B")
     preview = cli("import", bundle, "--dry-run", machine="C")
     assert preview["memories"] == 1 and preview["revisions"] == 2
     cli("import", bundle, "--confirm", "0" * 64, machine="C", code=1)

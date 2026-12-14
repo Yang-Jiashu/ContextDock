@@ -15,13 +15,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-# Patch the prompt only in the disposable CLI process. Keep the real encryption.
 _CHILD = """
-import getpass, runpy, sys
+import runpy, sys
 package = sys.argv.pop(1)
 if package:
     sys.path.insert(0, package)
-getpass.getpass = lambda *args: "synthetic migration fixture only"
 runpy.run_module("contextdock", run_name="__main__", alter_sys=True)
 """
 
@@ -49,6 +47,9 @@ def client(root, package, home, project):
         cmd.extend(
             ["--lang", "en", "--home", str(home), "--project", str(project), "--agent", "alice"]
         )
+        transferring = args[:2] in (("project", "backup"), ("project", "restore"))
+        if transferring:
+            args = (*args, "--passphrase-stdin")
         result = subprocess.run(
             [*cmd, *map(str, args)],
             check=False,
@@ -56,7 +57,7 @@ def client(root, package, home, project):
             env=env,
             capture_output=True,
             encoding="utf-8",
-            stdin=subprocess.DEVNULL,
+            input="synthetic migration fixture only\n" if transferring else "",
             timeout=60,
         )
         if result.returncode:
@@ -117,7 +118,7 @@ def exercise(root, old, new):
     print("PASS  Encrypted restore to fresh home, source note, history, safe reclaim")
 
     bundle = root / "migration.json"
-    exported = restored("export", bundle)
+    exported = restored("export", bundle, "--full")
     same(exported["format"], "contextdock.project.v2")
     third = client(root, new, root / "home C", root / "Shared project")
     third("write", "Keep this project-local note")  # Force source note ID remapping.

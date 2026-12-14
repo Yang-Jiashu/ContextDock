@@ -42,12 +42,12 @@ def fits(page: Page):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
-def device(browser: Browser, sender: Recorder, width: int, errors: list):
+def device(browser: Browser, sender: Recorder, width: int, errors: list, zone="Asia/Shanghai"):
     context = browser.new_context(
         is_mobile=True,
         has_touch=True,
         locale="zh-CN",
-        timezone_id="Asia/Shanghai",
+        timezone_id=zone,
         ignore_https_errors=True,
         viewport={"width": width, "height": 780},
     )
@@ -103,14 +103,32 @@ def confirm(page: Page):
 
 
 def organize(page: Page, other: Page, desktop: Store, sender: Recorder):
+    prompt = "试试「明天下午 3 点提醒我取快递」"
+    preview(page, prompt)
+    expect(page.locator("#draft-text")).to_have_value("取快递")
+    assert page.locator("#draft-due").input_value().endswith("T15:00")
+    page.locator("#cancel").tap()
     preview(page, "添加待办 " + TODO)
     expect(page.locator("#draft-text")).to_have_value(TODO)
     assert not reminders.list_items(desktop)
     confirm(page)
     expect(page.locator("#todos-list")).to_be_visible()
-    page.locator("#nav-today").tap()
-    preview(page, "明天下午3点提醒我" + REMINDER)
-    expect(page.locator("#draft-text")).to_have_value(REMINDER)
+    # Manual to-do entry also reviews a reminder before saving. The draft
+    # stays on the paired device until the user explicitly requests a preview.
+    page.locator("#add-todo").tap()
+    previews = []
+    page.on(
+        "request", lambda r: previews.append(r.url) if r.url.endswith("/personal/parse") else None
+    )
+    page.locator("#draft-text").fill(prompt)
+    expect(page.locator("#confirm")).to_have_text("识别提醒时间")
+    assert not previews
+    page.locator("#confirm").tap()
+    expect(page.locator("#draft-text")).to_have_value("取快递")
+    expect(page.locator("#confirm")).to_have_text("保存")
+    expect(page.locator("#due-hint")).to_contain_text("Asia/Shanghai")
+    assert len(previews) == 1 and len(reminders.list_items(desktop)) == 1
+    page.locator("#draft-text").fill(REMINDER)
     tomorrow = page.evaluate("""
         () => {
           const d = new Date();
@@ -122,6 +140,13 @@ def organize(page: Page, other: Page, desktop: Store, sender: Recorder):
     assert page.locator("#draft-due").input_value().endswith("T15:00")
     confirm(page)
     expect(page.locator("#todos-list")).to_contain_text(REMINDER)
+    expect(page.locator("#todos-list")).to_contain_text("15:00")
+    page.locator("#add-todo").tap()
+    page.locator("#draft-text").fill("每天早上提醒我喝水")
+    page.locator("#confirm").tap()
+    expect(page.locator("#confirm")).to_have_text("仅保存文字")
+    expect(page.locator("#draft-due")).to_have_value("")
+    page.locator("#cancel").tap()
     items = {item["title"]: item for item in reminders.list_items(desktop)}
     assert items[TODO]["due_at"] is None
     due = datetime.fromisoformat(items[REMINDER]["due_at"])
@@ -142,6 +167,10 @@ def organize(page: Page, other: Page, desktop: Store, sender: Recorder):
     other.locator("#nav-todos").tap()
     expect(other.locator("#todos-list")).to_contain_text(TODO, timeout=12000)
     expect(other.locator("#todos-list")).to_contain_text(REMINDER, timeout=12000)
+    # The same instant falls at 02:00 or 03:00 in New York.
+    ny = other.evaluate("iso => String(new Date(iso).getHours()).padStart(2,'0')+':00'", tomorrow)
+    assert ny in ("02:00", "03:00")
+    expect(other.locator("#todo-" + str(items[REMINDER]["id"]))).to_contain_text(ny)
     other.locator("#todos-list").get_by_role("checkbox", name=TODO).tap()
     page.locator("#nav-todos").tap()
     expect(page.locator("#todos-list").get_by_role("checkbox", name=TODO)).to_be_checked(
@@ -235,12 +264,22 @@ def verify(browser: Browser, url: str, codes, desktop: Store, sender: Recorder):
     with (
         _lease(desktop, "codex") as (_, lease),
         device(browser, sender, 390, errors) as first,
-        device(browser, sender, 320, errors) as second,
+        device(browser, sender, 320, errors, "America/New_York") as second,
     ):
         primary = first.new_page()
         pair(primary, url, codes[0])
         alternate = second.new_page()
         pair(alternate, url, codes[1])
+        # March 14, 2027 skips from 01:59 to 03:00 in New York. Check the
+        # date's own offset and ensure invalid civil times cannot silently shift.
+        assert alternate.evaluate(
+            """() => {
+              const due=reminderDue({local_due:"2027-03-14T15:00",due_at:"2027-03-14T20:00:00Z"});
+              if(due!=="2027-03-14T19:00:00.000Z")return false;
+              try{localDue("2027-03-14T02:30");}catch{return true;}
+              return false;
+            }"""
+        )
         enable_alerts(primary, sender)
         todo = organize(primary, alternate, desktop, sender)
         task = converse(primary, alternate, desktop, lease, sender)

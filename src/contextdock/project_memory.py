@@ -162,6 +162,9 @@ def _save(store, db, ident, version, body, kind, source_note, until, archived, a
         "INSERT INTO project_memory_versions VALUES (?,?,?,?,?,?,?,?,?)",
         (ident, version, body, kind, source_note, until, archived, store.agent, now),
     )
+    from .project_search import refresh
+
+    refresh(db, ident)
     _register_id(store, db, ident, fresh=version == 1)
     _event(store, db, ident, version, action)
     return {"memory": _item(_current(db, ident), now)}
@@ -222,7 +225,9 @@ def change(
     with store._transaction(write=True) as db:
         row = _current(db, memory_id)
         if row["revision"] != _number(revision):
-            raise ValueError("Project memory changed. Refresh before editing.")
+            from .errors import MemoryVersionConflict
+
+            raise MemoryVersionConflict(memory_id, row["revision"])
         if action == "forget":
             _register_id(store, db, memory_id)
             db.execute("PRAGMA secure_delete=ON")
@@ -233,6 +238,8 @@ def change(
         now = _now()
         archived = row["archived"]
         until = row["valid_until"]
+        if action != "correct" and body is not None:
+            raise ValueError("Only corrections accept replacement text")
         if action == "archive":
             if archived:
                 raise ValueError("Already archived")
@@ -245,6 +252,9 @@ def change(
                 ).fetchone()
                 if not row:
                     raise ValueError("Unknown project memory revision")
+            # Old versions may predate credential screening. Allow retiring
+            # unsafe text without making it searchable again via a restore.
+            body = _checked(row["body"], "memory", 1000)
             archived = 0
         elif action == "correct":
             body = _checked(body, "memory", 1000)
@@ -318,7 +328,30 @@ def recall(store, query, *, limit=5, min_score=DEFAULT_MIN_SCORE):
     query = _checked(query, "query", 2000)
     limit = _limit(limit)
     with store._transaction() as db:
-        return {"memories": rank(query, active(db), limit=limit, min_score=min_score)}
+        now = _now()
+        from .project_search import shortlist
+
+        size, rows = shortlist(db, now, query) or (None, _rank_rows(db, now))
+        hits = rank(query, rows, limit=limit, min_score=min_score, population=size)
+        for hit in hits:
+            hit.update(_item(_current(db, hit["id"]), now))
+        return {"memories": hits}
+
+
+def _rank_rows(db, now):
+    """Stream only fields needed by rank. Fetch metadata for the winning IDs in the same snapshot."""
+    if not _exists(db):
+        return
+    rows = db.execute(
+        "SELECT m.id,v.kind,v.body,v.updated_at"
+        + _LATEST
+        + " WHERE "
+        + _LIVE
+        + " ORDER BY m.id DESC",
+        (now,),
+    )
+    for ident, kind, text, when in rows:
+        yield {"id": ident, "kind": kind, "body": text, "updated_at": when}
 
 
 def active(db):
@@ -332,8 +365,21 @@ def active(db):
     return [_item(row, now) for row in rows]
 
 
-def _brief_events(db, state, now):
-    """Keep one event per memory. Feature only a current decision in this window."""
+def _brief_events(db, state, now, *, supplement):
+    """Drop automatic pointers. Resolve decision text only from current, active heads."""
+    decisions = []
+    if supplement:
+        decisions = [
+            dict(row)
+            for row in db.execute(
+                "SELECT m.id,m.revision,v.body,v.updated_at"
+                + _LATEST
+                + " WHERE v.kind='decision' AND "
+                + _LIVE
+                + " ORDER BY v.updated_at DESC, m.id DESC LIMIT 3",
+                (now,),
+            )
+        ]
     notes = []
     seen = set()
     tracked = db.execute(
@@ -378,34 +424,63 @@ def _brief_events(db, state, now):
         seen.add(ident)
         # Journal entries are newest first. Resolve from current project rows
         # under the same read lock, never from an old version or the note text.
-        if version and "brief_decision" not in state:
+        if not supplement and version and len(decisions) < 3:
             row = db.execute(
-                "SELECT m.id,m.revision,v.body"
+                "SELECT m.id,m.revision,v.body,v.updated_at"
                 + _LATEST
                 + " WHERE m.id=? AND m.revision=? AND v.editor=? AND v.kind='decision' AND "
                 + _LIVE,
                 (ident, version, note["agent"], now),
             ).fetchone()
             if row:
-                state["brief_decision"] = dict(row)
-                continue
-        notes.append(note)
+                decisions.append(dict(row))
+    if decisions:
+        state["brief_decisions"] = decisions
+        state["brief_decision"] = {k: decisions[0][k] for k in ("id", "revision", "body")}
     state["notes"] = notes
 
 
-def indexed(store, state, *, include_decision=False):
+def _older_decisions(db, state):
+    """Read up to three decisions even when the recent page is all progress."""
+    from .store import _note
+    from .transfer import annotate_origins
+
+    highlights = state.get("highlights", [])
+    known = {n["id"] for n in state["notes"] + highlights}
+    extra = [
+        _note(row)
+        for row in db.execute("SELECT * FROM notes WHERE kind='decision' ORDER BY id DESC LIMIT 3")
+        if row["id"] not in known
+    ]
+    annotate_origins(db, extra)
+    state["highlights"] = highlights + extra
+
+
+def brief_state(store, *, limit=None):
+    """Use a wider decision summary by default. Respect explicitly bounded memory windows."""
+    return indexed(
+        store,
+        store.read(limit=20 if limit is None else limit),
+        include_decision=True,
+        supplement=limit is None,
+    )
+
+
+def indexed(store, state, *, include_decision=False, supplement=False):
     """Keep raw snapshots pointer-only. Only Markdown opts in to a decision excerpt."""
     _project(store)
     state = state.copy()
     state.pop("project_memories", None)
     state.pop("brief_decision", None)
+    state.pop("brief_decisions", None)
     with store._transaction() as db:
         # A writer may have committed between Store.read and this connection.
         # Never attach pointers from a newer journal to the supplied snapshot.
-        if (
-            _exists(db)
-            and db.execute("SELECT MAX(id) FROM notes").fetchone()[0] == state["revision"]
-        ):
+        if db.execute("SELECT MAX(id) FROM notes").fetchone()[0] != state["revision"]:
+            return state
+        if include_decision and supplement:
+            _older_decisions(db, state)
+        if _exists(db):
             now = _now()
             rows = db.execute(
                 "SELECT m.id,m.revision"
@@ -418,5 +493,5 @@ def indexed(store, state, *, include_decision=False):
             if rows:
                 state["project_memories"] = [dict(row) for row in rows]
             if include_decision:
-                _brief_events(db, state, now)
+                _brief_events(db, state, now, supplement=supplement)
     return state

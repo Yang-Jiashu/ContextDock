@@ -16,7 +16,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile
 from threading import Event, Thread
 
-from . import ollama, stdio
+from . import codex_gateway, ollama, stdio
 from .store import Store, clean, name
 
 _HEARTBEAT = 8
@@ -51,25 +51,24 @@ def worker_details(db: sqlite3.Connection, agent: str, engine: str) -> dict[str,
         if not row:
             raise ValueError("External worker is offline. Preview again.")
         return {"model": agent, "model_id": hashlib.sha256(row[0].encode()).hexdigest()}
-    if engine == "ollama":
-        return ollama_details(db, agent)
-    raise ValueError("This worker has no model binding")
-
-
-def ollama_details(db: sqlite3.Connection, agent: str) -> dict[str, str]:
-    """Bind the preview to the model digest and worker instance without exposing its token."""
+    if engine not in ("ollama", "codex"):
+        raise ValueError("This worker has no model binding")
+    # Historically called worker_ollama. Reuse its ephemeral model binding
+    # for an explicitly configured Codex provider without changing backups.
     if db.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='worker_ollama'"
     ).fetchone():
         row = db.execute(
             "SELECT l.token,o.model,o.digest FROM worker_leases l "
             "JOIN worker_ollama o ON o.token=l.token "
-            "WHERE l.agent=? AND l.engine='ollama' AND l.expires>?",
-            (agent, time.time()),
+            "WHERE l.agent=? AND l.engine=? AND l.expires>?",
+            (agent, engine, time.time()),
         ).fetchone()
         if row:
             model_id = hashlib.sha256(json.dumps(list(row)).encode()).hexdigest()
             return {"model": row[1], "model_id": model_id}
+    if engine == "codex":
+        return {}
     raise ValueError("Ollama worker is offline. Restart it and preview again.")
 
 
@@ -84,7 +83,11 @@ def _clear_dispatches(db, agent):
 
 @contextmanager
 def _lease(
-    store: Store, engine: str, *, group: Event | None = None, model: ollama.Model | None = None
+    store: Store,
+    engine: str,
+    *,
+    group: Event | None = None,
+    model: ollama.Model | codex_gateway.Gateway | None = None,
 ):
     """Only the current token may renew or release a name, even after a crash."""
     if engine == "ollama" and model is None:
@@ -103,7 +106,7 @@ def _lease(
             (store.agent, engine, token, now + _LEASE),
         ).rowcount:
             raise ValueError(f"Worker {store.agent} is already running in this project")
-        if engine == "ollama":
+        if model is not None:
             # Keep the four-column worker_leases table compatible with older clients.
             db.execute(
                 "CREATE TABLE IF NOT EXISTS worker_ollama ("
@@ -147,7 +150,7 @@ def _lease(
             ).rowcount:
                 _clear_dispatches(db, store.agent)
                 store._recover_claims(db)
-            if engine == "ollama":
+            if model is not None:
                 db.execute("DELETE FROM worker_ollama WHERE token=?", (token,))
 
 
@@ -162,7 +165,7 @@ def _system_path(root: Path) -> str:
 
 def _command(
     engine: str, root: Path, *, ollama_model: str | None = None
-) -> list[str] | ollama.Model:
+) -> list[str] | ollama.Model | codex_gateway.Gateway:
     if engine == "ollama":
         return ollama.connect(ollama_model)
     if engine not in ("codex", "claude"):
@@ -214,7 +217,7 @@ def _command(
         "view_image",
     ):
         flags.extend(["--disable", feature])
-    return [*flags, "--output-last-message", "answer.txt", "-"]
+    return codex_gateway.configured([*flags, "--output-last-message", "answer.txt", "-"])
 
 
 def _environment(engine: str, root: Path):
@@ -288,11 +291,13 @@ def _prompt(job, *, external=False):
     return (instructions + json.dumps(request, ensure_ascii=False) + "\n").encode()
 
 
-def _summary(engine, output):
+def _summary(engine, output, *, secret=None):
     raw = output.read(_MAX_BYTES + 1)
     if len(raw) > _MAX_BYTES:
         raise ValueError("Answer too large")
     answer = raw.decode("utf-8")
+    if secret and secret in answer:
+        raise ValueError("Unsafe model response")
     if engine == "stdio":
         answer = stdio.decode(answer)
     elif engine == "claude":
@@ -351,14 +356,19 @@ def _answer(command, engine, job, timeout, lost, root):
         external = engine == "stdio"
         request.write(_prompt(job, external=external))
         request.seek(0)
-        argv = command.command() if external else command
+        gateway = isinstance(command, codex_gateway.Gateway)
+        env = _environment("gateway" if gateway else engine, root)
+        if gateway:
+            argv = command.prepare(directory, env)
+        else:
+            argv = command.command() if external else command
         stdout = output if engine == "claude" else subprocess.DEVNULL
         if lost.is_set():
             raise _Cancelled
         with subprocess.Popen(
             argv,
             cwd=directory,
-            env=_environment(engine, root),
+            env=env,
             shell=False,
             stdin=request,
             stdout=subprocess.PIPE if external else stdout,
@@ -399,7 +409,7 @@ def _answer(command, engine, job, timeout, lost, root):
         if path.is_symlink() or not path.is_file():
             raise ValueError("Missing final answer")
         with path.open("rb") as result:
-            return _summary(engine, result)
+            return _summary(engine, result, secret=command.key if gateway else None)
 
 
 def _process(store, command, engine, job, timeout, lost):
@@ -432,6 +442,8 @@ def _process(store, command, engine, job, timeout, lost):
             failure = "could not answer safely. Check local Ollama and restart the worker with its installed model"
         elif engine == "stdio":
             failure = "could not answer safely. Check the external adapter and restart the worker"
+        elif isinstance(command, codex_gateway.Gateway):
+            failure = "could not answer safely. Check the Codex Responses gateway, model and key"
         else:
             failure = "could not produce a safe answer. Check the CLI version and login"
     finally:
@@ -478,7 +490,8 @@ def run_worker(
         if engine == "stdio"
         else _command(engine, store.root)
     )
-    with _lease(store, engine, model=command if engine == "ollama" else None) as (lost, token):
+    model = command if isinstance(command, (ollama.Model, codex_gateway.Gateway)) else None
+    with _lease(store, engine, model=model) as (lost, token):
         _poll(store, command, engine, lost, token, interval=interval, timeout=timeout, once=once)
         if lost.is_set():
             raise ValueError("Worker lost its project lease")
@@ -552,7 +565,11 @@ def worker_group(
                     local,
                     engine,
                     group=stop,
-                    model=commands[engine] if engine == "ollama" else None,
+                    model=(
+                        commands[engine]
+                        if isinstance(commands.get(engine), (ollama.Model, codex_gateway.Gateway))
+                        else None
+                    ),
                 )
             )
             threads.append(

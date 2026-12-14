@@ -4,7 +4,7 @@
 
 Use **project backup** when the new computer needs your existing task board, note IDs and complete decision history. The archive represents one point in time. Changes on the two computers will diverge if both stay active.
 
-- To merge reviewed notes and memory revisions into a populated project, use `export` and `import`. Their JSON files are plaintext.
+- To merge reviewed records into an existing project, follow the [plaintext transfer guide](transfer.md). `export --notes-only` writes journal notes. `export --full` also includes all versions of shared memories.
 - To move your private assistant, follow [personal backup](backup.md) separately.
 - Copy or clone your working files separately. A Git clone carries no ContextDock journal.
 
@@ -40,3 +40,7 @@ Check a known decision with `contextdock --project ./new-checkout memory history
 - Open and completed tasks retain their task versions and journal revisions. Each interrupted claim becomes open, with one new blocker note and one task version increment. The `reopened` count predicts those extra notes. Check the old computer for side effects before claiming again.
 - Private memory tables, worker credentials, phone pairings, pending dispatches, live leases and tool configurations stay behind. No work starts automatically.
 - The archive uses scrypt and AES-256-GCM with an authenticated project-specific header. A wrong passphrase, damaged archive or incompatible record stops the restore. Only restore trusted files. Plaintext staging uses private temporary files that are removed on normal completion or error. The local project database remains plaintext. Protect both computers and the data directory with disk encryption.
+
+## Automation
+
+A prompt requires an interactive terminal. Otherwise the CLI exits immediately. Use `project backup FILE --passphrase-stdin` or `project restore FILE --passphrase-stdin --dry-run` with a protected pipe providing a single UTF-8 line. The CLI reads it once with no confirmation. Use at least 12 characters and at most 4096 bytes. Keep passphrases out of arguments, logs and repositories. Test a restore before relying on a backup.

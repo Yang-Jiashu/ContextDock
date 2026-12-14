@@ -53,30 +53,74 @@ def _unique_keys(pairs: list) -> dict:
     return obj
 
 
-def stdio_launch(project: Path, client: str, home: Path | None = None) -> dict:
-    """Absolute executable and arguments for any stdio-capable client."""
+def _data_home(home: Path | None) -> Path | None:
+    custom = home or os.environ.get("CONTEXTDOCK_HOME")
+    return Path(custom).expanduser().resolve() if custom else None
+
+
+def _relative_home(project: Path, data: Path) -> str:
+    relative = data.relative_to(project).as_posix()
+    if relative.startswith("~") or "\\" in relative or not relative.isprintable():
+        raise ValueError(
+            "Choose a portable data directory without control characters or backslashes."
+        )
+    return "." if relative == "." else "./" + relative
+
+
+def stdio_launch(
+    project: Path, client: str, home: Path | None = None, *, absolute_paths: bool = False
+) -> dict:
+    """Portable stdio launch by default. Pinned launches stay machine-specific."""
     project = project.expanduser().resolve(strict=True)
     if not project.is_dir():
         raise ValueError("Expected a project directory.")
-    command = os.path.abspath(sys.executable)  # Keep the venv path, even if it is a symlink.
-    # Do not let a local contextdock.py in the project shadow the installed package.
-    args = [] if getattr(sys, "frozen", False) else ["-P", "-m", "contextdock"]
-    if custom_home := home or os.environ.get("CONTEXTDOCK_HOME"):
-        # GUI clients do not necessarily inherit the invoking shell's environment.
-        args.extend(["--home", str(Path(custom_home).expanduser().resolve())])
-    args.extend(["--project", str(project), "--agent", client, "serve"])
-    return {"command": command, "args": args}
+    data = _data_home(home)
+    if absolute_paths:
+        # Keep virtual-environment symlinks. -P prevents a checkout module from
+        # shadowing the installed package when launching through the interpreter.
+        command = os.path.abspath(sys.executable)
+        args = [] if getattr(sys, "frozen", False) else ["-P", "-m", "contextdock"]
+        if data:
+            args.extend(["--home", str(data)])
+        args.extend(["--project", str(project), "--agent", client, "serve"])
+        return {"command": command, "args": args}
+
+    # Use the installed console script on the client's PATH, never a shell or
+    # "python -m" with the checkout on sys.path. Resolve "." at launch time.
+    args = ["--project", ".", "--agent", client, "serve"]
+    if data:
+        if data.is_relative_to(project):
+            args[:0] = ["--home", _relative_home(project, data)]
+        else:
+            # Do not embed an external home, or silently fall back to another
+            # journal when a GUI client doesn't inherit the caller's environment.
+            args.append("--require-home-env")
+    return {"command": "contextdock", "args": args}
 
 
-def _add_server(client: str, project: Path, text: str, path: str, home: Path | None) -> str:
+def _matches(client: str, existing: dict, launch: dict) -> bool:
+    command, args = launch["command"], launch["args"]
+    variants = [args]
+    if args[0] == "-P":
+        variants.append(args[1:])  # Legacy Python launches predate -P.
+    if client == "opencode":
+        return existing.get("type") == "local" and existing.get("command") in [
+            [command, *a] for a in variants
+        ]
+    return (
+        existing.get("type", "stdio") == "stdio"
+        and existing.get("command") == command
+        and existing.get("args") in variants
+    )
+
+
+def _add_server(
+    client: str, project: Path, text: str, path: str, home: Path | None, absolute_paths: bool
+) -> tuple[str, str]:
     toml = client == "codex"
     key = {"codex": "mcp_servers", "vscode": "servers", "opencode": "mcp"}.get(client, "mcpServers")
-    server = stdio_launch(project, client, home)
-    command, args = server["command"], server["args"]
-    if client in {"claude", "vscode"}:
-        server["type"] = "stdio"
-    elif client == "opencode":
-        server = {"type": "local", "command": [command, *args]}
+    server = stdio_launch(project, client, home, absolute_paths=absolute_paths)
+    mode = "absolute" if absolute_paths else "portable"
 
     try:
         if toml:
@@ -103,21 +147,15 @@ def _add_server(client: str, project: Path, text: str, path: str, home: Path | N
                 raise ValueError(f"{path}: expected an object at mcp.servers.")
     if "contextdock" in servers:
         existing = servers["contextdock"]
-        # Recognize previously generated Python launches without -P. Never rewrite them.
-        launches = [args]
-        if args[0] == "-P":
-            launches.append(args[1:])
         if isinstance(existing, dict) and not {"url", "httpUrl"}.intersection(existing):
-            if client == "opencode":
-                matches = existing.get("type") == "local" and existing.get("command") in [
-                    [command, *a] for a in launches
-                ]
-            else:
-                matches = (
-                    existing.get("type", "stdio") == "stdio"
-                    and existing.get("command") == command
-                    and existing.get("args") in launches
+            matches = _matches(client, existing, server)
+            if not matches and not absolute_paths:
+                # Preserve installed, matching registrations. Never turn a
+                # custom command into an implicitly trusted one on upgrade.
+                matches = _matches(
+                    client, existing, stdio_launch(project, client, home, absolute_paths=True)
                 )
+                mode = "absolute"
             if matches:
                 if existing.get("enabled") is False or existing.get("disabled") is True:
                     raise DisabledServerError(
@@ -128,9 +166,13 @@ def _add_server(client: str, project: Path, text: str, path: str, home: Path | N
                     or existing.get("disabled", False) is not False
                 ):
                     raise ValueError(f"{path}: expected boolean enabled/disabled flags.")
-                return text
+                return text, mode
         raise ValueError(f"{path}: contextdock already exists with different settings.")
 
+    if client in {"claude", "vscode"}:
+        server["type"] = "stdio"
+    elif client == "opencode":
+        server = {"type": "local", "command": [server["command"], *server["args"]]}
     newline = "\r\n" if "\r\n" in text else "\n"
     if toml:
         # Appending a table preserves comments and formatting. Check for a sealed inline table.
@@ -143,13 +185,52 @@ def _add_server(client: str, project: Path, text: str, path: str, home: Path | N
             tomllib.loads(result)
         except ValueError:
             raise ValueError(f"{path}: cannot append a contextdock table safely.") from None
-        return result
+        return result, mode
 
     servers["contextdock"] = server
-    return (
-        json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False).replace("\n", newline)
-        + newline
-    )
+    rendered = json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False)
+    return rendered.replace("\n", newline) + newline, mode
+
+
+def _config(project: Path, client: str, home: Path | None, absolute_paths: bool):
+    if client == "opencode" and _read(project, "opencode.jsonc") is not None:
+        raise ValueError(
+            "Found opencode.jsonc. Add ContextDock manually to preserve JSONC settings."
+        )
+    path = _TARGETS[client][0]
+    old = _read(project, path)
+    new, mode = _add_server(client, project, old or "", path, home, absolute_paths)
+    return old, new, mode
+
+
+def client_mode(project: Path, client: str, home: Path | None) -> str | None:
+    """Check just the client. A present .gitignore says nothing about MCP."""
+    old, new, mode = _config(project.resolve(), client, home, False)
+    return mode if old == new else None
+
+
+def _ignore(text: str, project: Path, home: Path | None) -> str:
+    patterns = ["/.contextdock-id", "/.contextdock/"]
+    data = _data_home(home)
+    if data and data.is_relative_to(project) and not data.is_relative_to(project / ".contextdock"):
+        # A custom home may contain unrelated tracked data. Narrow the rules to
+        # ContextDock's journal names, registry, personal files and SQLite sidecars.
+        folder = _relative_home(project, data)[1:]
+        escaped = "".join("\\" + c if c in "*?[] " else c for c in folder)
+        for name in ("?" * 64 + ".sqlite3", "project-bindings.db", "personal/assistant.sqlite3"):
+            patterns += [f"{escaped}/{name}", f"{escaped}/{name}-*"]
+        patterns += [
+            f"{escaped}/personal/assistant.cdvault",
+            f"{escaped}/personal/assistant.cdvault.lock",
+        ]
+    present = set(text.splitlines())
+    missing = [p for p in patterns if p not in present]
+    if not missing:
+        return text
+    newline = "\r\n" if "\r\n" in text else "\n"
+    if text and not text.endswith("\n"):
+        text += newline
+    return text + newline.join(["# ContextDock local data", *missing, ""])
 
 
 def _rule_status(text: str) -> str:
@@ -264,6 +345,7 @@ def setup_clients(
     instructions: bool = False,
     dry_run: bool = False,
     home: Path | None = None,
+    absolute_paths: bool = False,
 ) -> dict:
     """Preflight every requested config before replacing individual files atomically."""
     project = project.resolve(strict=True)
@@ -271,11 +353,7 @@ def setup_clients(
         raise ValueError("Expected a project directory.")
     if not clients or set(clients).difference(_TARGETS):
         raise ValueError("Choose at least one of " + ", ".join(CLIENTS) + ".")
-    if "opencode" in clients and _read(project, "opencode.jsonc") is not None:
-        raise ValueError(
-            "Found opencode.jsonc. Add ContextDock manually to preserve JSONC settings."
-        )
-
+    modes = {}
     changes = {}
     unchanged = []
     preserved = []
@@ -284,10 +362,10 @@ def setup_clients(
         for path in [config, rule] if instructions else [config]:
             if path in changes or path in unchanged:  # Codex and OpenCode share AGENTS.md.
                 continue
-            old = _read(project, path)
             if path == config:
-                new = _add_server(client, project, old or "", path, home)
+                old, new, modes[client] = _config(project, client, home, absolute_paths)
             else:
+                old = _read(project, path)
                 status = _rule_status(old or "")
                 if status == "custom":
                     preserved.append(path)
@@ -297,11 +375,32 @@ def setup_clients(
             else:
                 changes[path] = (old, new)
 
+    old = _read(project, ".gitignore")
+    new = _ignore(old or "", project, home)
+    if old == new:
+        unchanged.append(".gitignore")
+    else:
+        changes[".gitignore"] = (old, new)
+
+    notices = []
+    if "absolute" in modes.values():
+        notices.append("Local machine paths are present. Review these settings before sharing.")
+    if "portable" in modes.values():
+        notices.append(
+            "Put contextdock on the client's PATH and launch from the project directory."
+        )
+        data = _data_home(home)
+        if data and not data.is_relative_to(project):
+            notices.append(
+                "Set CONTEXTDOCK_HOME to your absolute data directory in the client environment."
+            )
     if not dry_run:
         _apply(project, changes)
     return {
         "project": str(project),
         "dry_run": dry_run,
+        "launch_modes": modes,
+        "notices": notices,
         "changed": list(changes),
         "unchanged": unchanged,
         "preserved_instructions": preserved,

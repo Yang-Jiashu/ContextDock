@@ -4,7 +4,7 @@
 
 Connect your coding tools to one local project journal. Leave the next agent a short record of the decisions, changed files, checks and unfinished work. A project handoff alone does not dispatch a model.
 
-[Try the demo](#try-a-handoff) · [Connect clients](#connect-a-project) · [Hand off work](#hand-off-a-change) · [Git and dashboard](#follow-project-activity) · [Same Wi-Fi](#pair-on-the-same-wi-fi) · [Transfer notes](#move-notes-between-machines) · [23 MCP tools](#23-mcp-tools) · [Storage and trust](#storage-and-trust)
+[Try the demo](#try-a-handoff) · [Connect clients](#connect-a-project) · [Hand off work](#hand-off-a-change) · [Git and dashboard](#follow-project-activity) · [Same Wi-Fi](#pair-on-the-same-wi-fi) · [Transfer notes](#move-notes-between-machines) · [24 MCP tools](#24-mcp-tools) · [Storage and trust](#storage-and-trust)
 
 ## Try a handoff
 
@@ -29,6 +29,8 @@ contextdock init codex claude cursor --instructions --dry-run
 contextdock init codex claude cursor --instructions
 contextdock doctor
 ```
+
+New configurations launch `contextdock` on the client’s PATH and expect the project root as the working directory. Update pinned paths after moving a legacy setup or one created with `--absolute-paths`. See [portable configuration](client-config.md) for custom data folders and local ignore rules.
 
 | Client | Name for init | MCP configuration | Optional instructions |
 | --- | --- | --- | --- |
@@ -104,25 +106,25 @@ For a short local project session, skip Tailscale and use `phone`. For task reas
 
 ## Move notes between machines
 
-For a full move including task state and IDs, use an [encrypted project backup](project-backup.md). To merge into another project, follow the [JSON transfer guide](transfer.md). The default plaintext export includes project memory and all previous text, even archived and expired records. Add `--notes-only` to omit memory history.
+For a full move including task state and IDs, use an [encrypted project backup](project-backup.md). To merge existing records, follow the [JSON transfer guide](transfer.md). Choose the plaintext scope explicitly. `--notes-only` writes just the journal. `--full` also includes all shared memory revisions, even replaced, archived and expired records.
 
 ```sh
-contextdock export switch.contextdock.json --dry-run
-contextdock export switch.contextdock.json
+contextdock export ../switch.contextdock.json --notes-only --dry-run
+contextdock export ../switch.contextdock.json --notes-only
 ```
 
-The preview reports flagged note IDs and reasons. A normal export stops on flagged entries. To deliberately omit them, preview `contextdock export switch.contextdock.json --dry-run --skip-unsafe`, then remove `--dry-run`. Review the plaintext snapshot before transferring it. Choose a new file on a filesystem that supports hard links. Limits are 10 MiB and 10,000 notes.
+Review the flagged IDs and reasons before running the second command. A normal export stops if it finds flagged entries. To deliberately omit them, add `--skip-unsafe` to both lines. Choose a new file in a private directory outside the repository on a filesystem supporting hard links. Read the plaintext snapshot before transferring it.
 
 On the receiving machine, run these commands from the destination project.
 
 ```sh
-contextdock import switch.contextdock.json --dry-run
-contextdock import switch.contextdock.json --confirm SHA256
+contextdock import ../switch.contextdock.json --dry-run
+contextdock import ../switch.contextdock.json --confirm SHA256
 ```
 
 Replace `SHA256` with the reviewed `sha256` from the previous step. Imports retain provenance and skip duplicates. Task events arrive as historical notes without transferring execution rights.
 
-## 23 MCP tools
+## 24 MCP tools
 
 | Tool | Purpose |
 | --- | --- |
@@ -130,6 +132,7 @@ Replace `SHA256` with the reviewed `sha256` from the previous step. Imports reta
 | `context_read` | Read recent activity and tasks, or pass `after` to fetch changes in order |
 | `context_get` | Look up a `record_type` (`task` or `note`) by `record_id` with its linked handoff or task and overlapping claims |
 | `context_wait` | Wait up to 30 seconds for an update after a revision |
+| `context_find` | Search active project memories and notes together. Check `source` before using an ID |
 | `context_search` | Search with `query`, optional `kind`, `agent`, `to_agent`, `file` and `match_all` |
 | `context_write` | Record a decision, progress update, blocker, handoff or note |
 | `context_handoff` | Send `body` with optional `to_agent`, `files`, `task_title` and `request_id` |
@@ -152,6 +155,10 @@ Replace `SHA256` with the reviewed `sha256` from the previous step. Imports reta
 
 The resource `contextdock://project/brief` returns a JSON snapshot. `context_read` defaults to 20 recent notes. Use `next_after` for incremental reads and continue while `has_more` is true. Start at `after=0` for full history. Search and task lists paginate using `next_before`. Page sizes are 1–50. Notes accept 4,000 characters and up to 20 project-relative file references.
 
+MCP stays bound to its startup project. Project binding, file transfer, backups and maintenance are local CLI operations so a model cannot select local file paths, change workspaces or handle passphrases via the server. See [what a dispatched worker receives](agent-runtime.md).
+
+Run `contextdock conflicts` for all overlaps between claimed tasks or pass candidate paths. Project JSON commands keep their default output for existing clients. Use `contextdock --local-time --envelope task list` to get `ok` and `result` or `error`, with local timestamps alongside UTC. Machine protocols continue to use UTC.
+
 ## Move, rename or copy a project
 
 From v2.1.0, a marker and a local registration identify each project.
@@ -168,6 +175,8 @@ contextdock --project ./copy project separate
 ```
 
 `link` requires a matching original location and marker in this data home. `separate` gives a copy independent storage. Neither replaces an existing binding. Independent Git clones omit the marker. A marker alone cannot transfer data to a new computer. Use an [encrypted project backup](project-backup.md).
+
+To disconnect a copy, stop clients using it and run `contextdock --project ./copy project unlink --from ./original --dry-run`. Review the result and omit `--dry-run`. The original must still be present. This removes only the copy’s registration. Its marker and the shared database remain. Choose `project separate` for a new empty journal or `project link --from ./original` to reconnect.
 
 ## Storage and trust
 

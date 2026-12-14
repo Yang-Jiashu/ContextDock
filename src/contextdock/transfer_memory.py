@@ -4,12 +4,12 @@ import re
 from itertools import groupby
 
 from . import project_memory as pm
-from .store import name
+from .store import CredentialError, name
 from .transfer import (
     MAX_BYTES,
     MAX_ISSUES,
     _encode,
-    _guard_content,
+    _guard_location,
     _timestamp,
     _UnsafeNote,
 )
@@ -67,7 +67,6 @@ def _check(item, notes, pointers):
     _timestamp(item["created_at"])
     if name(item["created_by"]) != item["created_by"]:
         raise ValueError("Invalid memory author")
-    _guard_content(item["created_by"])
     for i, row in enumerate(versions, start=1):
         if not isinstance(row, dict) or row.keys() != _VERSION or pm._number(row["revision"]) != i:
             raise ValueError("Invalid memory revision sequence")
@@ -75,7 +74,6 @@ def _check(item, notes, pointers):
             raise ValueError("Invalid memory type or archive flag")
         if name(row["editor"]) != row["editor"]:
             raise ValueError("Invalid memory editor")
-        _guard_content(row["editor"])
         if i == 1:
             if (
                 row["archived"]
@@ -109,9 +107,9 @@ def _check(item, notes, pointers):
         body = row["body"]
         if not isinstance(body, str) or not body:
             raise ValueError("Invalid memory text")
-        _guard_content(body)
         if pm._checked(body, "memory", 1000) != body:
             raise ValueError("Invalid memory text")
+        _guard_location(body)
 
 
 def validate(memories, notes):
@@ -207,7 +205,7 @@ def collect(db, store, keys, notes, imported, *, allow_skip, issues):
             if missing:
                 raise _UnsafeNote("source_note_excluded")
             _check(item, notes, pointers)
-        except _UnsafeNote as error:
+        except (_UnsafeNote, CredentialError) as error:
             if not allow_skip:
                 raise ValueError(
                     f"Cannot export project memory #{ident} ({error}). "
@@ -283,6 +281,10 @@ def _write(db, ident, item, start, ids, imported):
                 "INSERT OR IGNORE INTO project_memory_events VALUES(?,?,?)",
                 (ids[event], ident, row["revision"]),
             )
+
+    from .project_search import refresh
+
+    refresh(db, ident)
 
 
 def merge(db, store, memories, ids, imported, *, dry_run):

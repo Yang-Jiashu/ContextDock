@@ -69,7 +69,15 @@ def _query_terms(query):
     return {word: variants for variants, word in groups.items()}
 
 
-def rank(query, rows, *, limit=5, preferences=False, min_score=project_memory.DEFAULT_MIN_SCORE):
+def rank(
+    query,
+    rows,
+    *,
+    limit=5,
+    preferences=False,
+    min_score=project_memory.DEFAULT_MIN_SCORE,
+    population=None,
+):
     """Filter by inclusive score before limiting. Never trim a note in half."""
     if type(min_score) not in (int, float) or not 0 <= min_score < math.inf:
         raise ValueError("min_score must be a finite nonnegative number")
@@ -119,6 +127,10 @@ def rank(query, rows, *, limit=5, preferences=False, min_score=project_memory.DE
         else:
             continue
         candidates.append((row, size, hits, exact, reason, evidence))
+
+    if population is not None:
+        # Indexed candidates omit unrelated rows, which still contribute to IDF.
+        count = population
 
     def scored(candidate):
         row, size, hits, exact, reason, evidence = candidate

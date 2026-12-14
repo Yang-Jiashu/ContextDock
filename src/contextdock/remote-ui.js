@@ -429,18 +429,27 @@ async function openDispatch(task,label) {
   cancel.focus({preventScroll:true});
   // Confirm exactly the title, path references and optional handoff the CLI will see.
   try {
-    const {task:current,note,engine,model,model_id}=await sendRemote("/api/preview",request);
+    const {task:current,note,engine,model,model_id,handoff_digest}=await sendRemote("/api/preview",request);
     if (!dialog.open || !phone.connected) return;
     if (!["codex","claude","ollama","stdio"].includes(engine) || current.id!==task.id || current.revision!==task.revision ||
         current.to_agent!==task.to_agent || current.status!=="open" ||
         typeof current.title!=="string" || !Array.isArray(current.files) ||
-        (current.created_by==="phone" && current.handoff_id && note?.id!==current.handoff_id) ||
-        (note && typeof note.body!=="string")) throw Error();
+        (note?.id??null)!==current.handoff_id ||
+        (note && (typeof note.body!=="string" || note.agent!==current.created_by || note.kind!=="handoff"))) throw Error();
+    if (note && current.created_by!=="phone") {
+      if (!handoff_digest) throw Error();
+      request.handoff_digest=handoff_digest;
+    }
     provider.textContent=t("remoteEngine")+" · "+(engine==="codex"?"Codex CLI":"Claude Code")+" ("+engine+")";
-    if(engine==="ollama" || engine==="stdio"){
+    if(engine==="ollama" || engine==="stdio" || (engine==="codex" && (model || model_id))){
       if(!model || !model_id) throw Error();
-      provider.textContent=t("remoteEngine")+" · "+(engine==="stdio"?"stdio":"Ollama")+" · "+model;
+      const label=engine==="stdio"?"stdio":engine==="codex"?"Codex CLI":"Ollama";
+      provider.textContent=t("remoteEngine")+" · "+label+" · "+model;
       request.model_id=model_id;
+      if(engine==="codex"){
+        cost.textContent=zh()?"下方内容将交给电脑上指定的 Codex 网关。请核对接收方，模型调用可能产生费用。":
+          "The configured Codex gateway will receive the material below. Verify the destination and any usage charges.";
+      }
       if(engine==="stdio"){
         cost.textContent=zh()?"将以下内容发给电脑上配置的外部程序。它可能把内容发给第三方并产生费用。":
           "The external program configured on your computer will receive the material below. It may send data to other services and incur fees.";
@@ -452,7 +461,7 @@ async function openDispatch(task,label) {
     request.engine=engine;
     review.replaceChildren(el("strong","",current.title));
     if (current.files.length) review.append(el("code","",current.files.join("\n")));
-    if (note) review.append(el("small","",t("remoteOriginal")),el("p","",note.body));
+    if (note) review.append(el("small","",note.agent+" · "+t("remoteOriginal")),el("p","",note.body));
     submit.disabled=false;
   } catch {
     review.hidden=true;

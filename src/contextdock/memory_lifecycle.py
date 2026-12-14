@@ -297,7 +297,9 @@ def _head(db, memory_id, expected_revision=None):
         raise ValueError("Memory unavailable")
     head = rows[0]
     if expected_revision is not None and head["revision"] != _number(expected_revision):
-        raise ValueError("Memory changed. Refresh and review the current revision.")
+        from .errors import MemoryVersionConflict
+
+        raise MemoryVersionConflict(memory_id, head["revision"])
     return head
 
 
@@ -338,6 +340,9 @@ def history(store, *, memory_id):
 
 
 def _append(db, head, body, kind, valid_until, archived):
+    if not archived:
+        # An older snapshot can contain a credential now recognized by the guard.
+        personal._checked(body, "memory", 500)
     ident = head["id"]
     if personal._exists(db, "personal_memory_uses"):
         _track(db)

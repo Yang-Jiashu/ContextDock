@@ -38,7 +38,13 @@ def _change(store, source, target, kind, source_revision, target_revision, *, re
         raise ValueError("Invalid memory link")
     with personal._private(store, write=True) as db:
         expected = {source: source_revision, target: target_revision}
-        if _active(db, [source, target]) != expected:
+        actual = _active(db, [source, target])
+        if actual != expected:
+            from .errors import MemoryVersionConflict
+
+            for ident, revision in actual.items():
+                if revision != expected[ident]:
+                    raise MemoryVersionConflict(ident, revision)
             raise ValueError("Memory changed. Reload the graph.")
         if remove and not _exists(db):
             return {"changed": False}

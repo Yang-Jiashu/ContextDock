@@ -56,7 +56,7 @@ def _steps(steps):
     result = []
     for step in steps:
         if not isinstance(step, dict) or set(step) != {"title", "due_at"}:
-            raise ValueError("Expected a step title and a UTC due date or null")
+            raise ValueError("Expected a step title and a due date with UTC offset or null")
         title = _checked(step["title"], "step title", 240)
         value = (title, reminders._canonical(step["due_at"]))
         if value in result:

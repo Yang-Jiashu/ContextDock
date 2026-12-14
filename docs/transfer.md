@@ -2,22 +2,30 @@
 
 [简体中文](transfer.zh-CN.md) · [Project workspace](projects.md) · [Project memory](project-memory.md)
 
-Use a reviewed JSON snapshot to bring shared history into an **existing** project. To move the whole project journal with its task records to an empty workspace, use the encrypted `project backup` and `project restore` commands instead. Copy or clone the code separately.
+Use a reviewed JSON snapshot to bring shared history into an **existing** project. To move the whole project journal with its task records to an empty workspace, use an [encrypted project backup](project-backup.md). Copy or clone the code separately.
 
 ## On the sending computer
 
-From the project directory, choose a new filename in a private directory outside the repository. Use a filesystem that supports hard links.
+**Choose what to share before writing any plaintext.** A bare `contextdock export FILE` exits with an error and creates no file. Update older scripts to include an explicit scope. Start with `--dry-run` for counts, flags and a SHA-256 digest. It does not print bodies or write a file.
+
+| What to share | Option | Contents |
+| --- | --- | --- |
+| Journal notes | `--notes-only` | v1 notes for any client, including 2.0 |
+| Notes and shared memory | `--full` | v2 with every memory revision, or v1 if no memory exists |
+
+**Full exports include retired text, archived and expired decisions**, authors, editors, timestamps, expiry and links to source notes. A notes-only export can still contain copied conversations, file names, shared decisions and references to memory IDs. Review both kinds of snapshot before sending.
+
+From the project directory, choose a new filename in a private directory outside the repository. Use a filesystem that supports hard links. For a notes-only handoff, replace `--full` with `--notes-only` on both lines.
 
 ```sh
-contextdock export ../handoff.json --dry-run
-contextdock export ../handoff.json
+contextdock export ../handoff.json --full --dry-run
+contextdock export ../handoff.json --full
 ```
 
-**The file is plaintext.** Read the snapshot before sharing it. In 2.1, projects with shared memory produce `contextdock.project.v2`. It includes notes, **every revision** of each project memory, including replaced text, archived and expired records, authors, editors, timestamps, expiry and links to source notes. The preview reports `notes`, `memories`, `revisions` and a SHA-256 digest. Compare the final digest with the preview if agents are still writing.
+Review the preview before running the second command. If an agent could still be writing, compare the preview digest with the final file. The credential checker screens project and personal writes, JSON imports and exports, including earlier versions. It recognizes common patterns such as JWTs, Slack tokens, AWS access key IDs and password assignments. It cannot recognize every secret. Old records stay on disk until removed. If you find an exposed credential, revoke or rotate it and check previously shared copies.
 
-- Use `--notes-only` on both commands to omit memory history or send to a 2.0 client. This uses `contextdock.notes.v1`, also the default for projects without memory. Notes may include previously shared conversation excerpts, attached text and project-relative file names. Journal pointers can still mention memory IDs.
 - Private spaces, personal memory tables, local request keys and code files stay on the sending machine. Task events travel as historical notes. Imports never claim tasks, start agents or execute instructions.
-- If `blocked` is true, check `issues` and `flagged`. Detection of local paths, credentials and invalid file references is incomplete. To deliberately omit flagged entries, preview and export again with `--skip-unsafe`. If one revision or its source note is flagged the entire memory is omitted. Check `memories_skipped` before relying on the result.
+- If `blocked` is true, check `issues` and `flagged`. Detection of local paths, credentials and invalid file references is incomplete. To deliberately omit flagged entries, add `--skip-unsafe` to both commands, keeping the same scope. If one revision or its source note is flagged the entire memory is omitted. Check `memories_skipped` before relying on the result.
 - Each file is limited to 10 MiB, 10,000 notes and 10,000 memory revisions. Existing files are never overwritten.
 
 ## On the receiving computer

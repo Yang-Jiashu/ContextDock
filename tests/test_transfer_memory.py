@@ -240,8 +240,15 @@ def test_database_error_rolls_back_notes_and_memory_heads(pair):
 
 def test_credential_in_author_metadata_blocks_snapshot(pair):
     a, _, path = pair
-    writer = Store(a.root, "AKIA" + "X" * 16, home=a.path.parent)
-    pm.publish(writer, "ordinary text")
+    # A legacy agent could have been named after a leaked key.
+    secret = "AKIA" + "X" * 16
+    with pytest.raises(ValueError, match="credential"):
+        Store(a.root, secret, home=a.path.parent)
+    pm.publish(a, "ordinary text")
+    with a._transaction(write=True) as db:
+        db.execute("UPDATE notes SET agent=?", (secret,))
+        db.execute("UPDATE project_memories SET created_by=?", (secret,))
+        db.execute("UPDATE project_memory_versions SET editor=?", (secret,))
     preview = export_bundle(a, path, dry_run=True)
     assert preview["blocked"] and preview["memories_skipped"] == 1
     assert "AKIA" not in str(preview)

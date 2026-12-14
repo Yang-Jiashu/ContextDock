@@ -128,7 +128,7 @@ def test_export_preview_refuses_or_explicitly_skips_unsafe_notes(cli, tmp_path):
     private = "/home/example/my-notes.txt"
     cli("write", "public handoff")
     unsafe = cli("write", f"local draft at {private}")
-    args = ("export", path)
+    args = ("export", path, "--full")
     blocked = cli(*args, "--dry-run")
     assert blocked["blocked"] and blocked["issues"][0]["id"] == unsafe["id"]
     assert private not in str(blocked) and private not in cli(*args, status=1)

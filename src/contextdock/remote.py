@@ -1,6 +1,7 @@
 """Private HTTPS remote control. All listeners stay on loopback behind the proxy."""
 
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -349,6 +350,17 @@ def _digest(token):
     return hashlib.sha256(token.encode("ascii")).digest()
 
 
+def _dispatch_preview(store, device, task_id, revision):
+    preview = store.preview_dispatch(task_id, revision)
+    if preview["note"] and preview["task"]["created_by"] != "phone":
+        # Older clients never reviewed agent-authored text. Require this
+        # device to explicitly confirm the entire new preview. Linked notes
+        # are immutable. The write rechecks task revision and model binding.
+        encoded = json.dumps(preview, sort_keys=True, separators=(",", ":")).encode()
+        preview["handoff_digest"] = hmac.digest(device.encode(), encoded, "sha256").hex()
+    return preview
+
+
 class RemoteRequest(PhoneRequest):
     server: RemoteServer
 
@@ -594,12 +606,16 @@ class RemoteRequest(PhoneRequest):
             return assistant.mutate(store, self.path, data, device, planner=self.server.planner)
         keys = {"task_id", "revision"}
         if self.path == "/api/preview" and set(data) == keys:
-            return store.preview_dispatch(**data)
+            return _dispatch_preview(store, device, **data)
         if self.path == "/api/assign" and set(data) == keys | {"to_agent"}:
             return store.route_task(**data)
         if self.path == "/api/dispatch":
             expected = keys | {"engine"}
-            if data.get("engine") in ("ollama", "stdio"):
+            if "handoff_digest" in data:
+                expected.add("handoff_digest")
+            if data.get("engine") in ("ollama", "stdio") or (
+                data.get("engine") == "codex" and "model_id" in data
+            ):
                 expected.add("model_id")
             if set(data) != expected or data.get("engine") not in (
                 "codex",
@@ -608,6 +624,14 @@ class RemoteRequest(PhoneRequest):
                 "stdio",
             ):
                 raise ValueError("Select the current worker engine")
+            preview = _dispatch_preview(store, device, data["task_id"], data["revision"])
+            approved = data.pop("handoff_digest", "")
+            if (
+                not isinstance(approved, str)
+                or not approved.isascii()
+                or not hmac.compare_digest(approved, preview.get("handoff_digest", ""))
+            ):
+                raise ValueError("Review the linked handoff before dispatching.")
             return store.route_task(**data, device=device)
         return _write(store, self.path, data)
 

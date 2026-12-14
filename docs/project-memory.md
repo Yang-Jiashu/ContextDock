@@ -10,7 +10,20 @@ contextdock --agent qa brief
 contextdock --agent qa memory recall "Payment retries"
 ```
 
-Look at `result.memories`. Each match carries the current text, revision, author, editor and timestamps. Local ranking adds a reason and a relevance score. Verify the decision against the source before acting. The brief includes up to three active memory references. Markdown highlights the latest active project decision changed within the requested window and collapses repeated events. The underlying journal and raw MCP JSON snapshot retain references without copying decision text.
+Look at `result.memories`. Each match carries the current text, revision, author, editor and timestamps. Local ranking adds a reason and a relevance score. Verify the decision against the source before acting. By default `brief` reads the latest 20 journal entries and highlights up to three recent decisions from active project memory and decision notes. A burst of automated updates can push a decision off the first page without displacing it from the highlights. The summary hides automatic memory pointers and task updates already represented by a task. An explicit `--limit N` restricts memory excerpts to active revisions referenced in those N entries. The underlying journal and raw MCP JSON snapshot retain references without copying memory text.
+
+## Find a decision and its blockers together
+
+The payment team has shared its retry policy, but QA needs a certificate renewal. Log the blocker and look up the topic.
+
+```sh
+contextdock --agent qa write "Payment retries blocked by an expired certificate" --kind blocker
+contextdock --agent backend find "payment retries"
+```
+
+`items` ranks the text of notes and active project memories together. Identify each match by both `source` and `id`. For `note`, inspect `contextdock show note ID`. For `memory`, use `contextdock memory get ID`. The same ID can occur in both sets. Notes written separately remain available after you archive a memory.
+
+The default limit is 10. Adjust it with `--limit` from 1 to 20. `--min-score` and matching terms work as in `memory recall`. Scores can differ because the two commands rank different sets of records. Use `search` for literal substring, file and author filters. Read-only clients can also call `context_find` in MCP or `find` in Context v1.
 
 ## Why a result matched
 
@@ -44,6 +57,7 @@ contextdock --agent backend memory restore 1 --revision 3 --from-revision 2
 MCP and [Context v1](context.md) expose `memory_publish`, `memory_recall`, `memory_get`, `memory_history`, `memory_list`, `memory_correct`, `memory_archive`, `memory_restore` and `memory_forget`. Try these lines through `contextdock --agent reviewer context stdio --read-only`.
 
 ```jsonl
+{"v":1,"op":"find","query":"payment retries"}
 {"v":1,"op":"memory_recall","query":"Payment retries","limit":3,"min_score":1.5}
 {"v":1,"op":"memory_get","memory_id":1}
 ```

@@ -152,9 +152,10 @@ def test_snapshot_tracks_memory_and_todo_even_without_task_updates(private):
         preview = post(
             client,
             "parse",
-            {"text": "明天下午三点提醒我打电话", "now": "2026-12-13T23:00:00+08:00"},
+            {"text": "试试「明天下午 3 点提醒我打电话」", "now": "2026-12-13T23:00:00+08:00"},
         )
         assert preview["kind"] == "todo" and preview["text"] == TODO["title"]
+        assert preview["local_due"] == "2026-12-14T15:00"
         assert client.get(API, headers=condition).status_code == 304
         memory = post(client, "remember", MEMORY)
         changed = client.get(API, headers=condition)
@@ -165,6 +166,7 @@ def test_snapshot_tracks_memory_and_todo_even_without_task_updates(private):
         data = {**TODO, "due_at": preview["due_at"]}
         added = post(client, "add", data)
         assert post(client, "add", data) == added
+        assert post(client, "add", {**TODO, "due_at": "2026-12-14T15:00+08:00"}) == added
         changed = client.get(API, headers=condition)
         assert changed.status_code == 200 and changed.json()["todos"] == [added]
         assert added["due_at"] == "2026-12-14T07:00:00.000Z"

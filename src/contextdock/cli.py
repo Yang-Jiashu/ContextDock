@@ -38,12 +38,29 @@ def parser() -> argparse.ArgumentParser:
         "--agent", default=os.getenv("CONTEXTDOCK_AGENT", "human"), help="Writer / task owner"
     )
     root.add_argument("--home", type=Path, help="Override the local ContextDock data directory")
+    root.add_argument(
+        "--local-time", action="store_true", help="Add local time fields beside UTC in project JSON"
+    )
+    root.add_argument(
+        "--envelope", action="store_true", help="Wrap project JSON as {ok, result} or {ok, error}"
+    )
     commands = root.add_subparsers(dest="command", required=True)
     project = commands.add_parser("project", help="Move, recover or back up a project journal")
     modes = project.add_subparsers(dest="operation", required=True)
     link = modes.add_parser("link", help="Share the original project journal with this local copy")
     link.add_argument(
         "--from", dest="link_from", type=Path, required=True, help="Original project root"
+    )
+    detach = modes.add_parser("unlink", help="Disconnect a linked local copy without removing data")
+    detach.add_argument(
+        "--from",
+        dest="original",
+        type=Path,
+        required=True,
+        help="Still-connected original project root",
+    )
+    detach.add_argument(
+        "--dry-run", action="store_true", help="Check the link without disconnecting"
     )
     modes.add_parser("separate", help="Register the copy as an independent project")
     recover = modes.add_parser("recover", help="Preview recovery of a moved pre-2.1 project")
@@ -56,6 +73,12 @@ def parser() -> argparse.ArgumentParser:
     load = modes.add_parser("restore", help="Restore an encrypted archive into an empty project")
     load.add_argument("path", type=Path)
     load.add_argument("--dry-run", action="store_true", help="Verify without restoring records")
+    for command in (save, load):
+        command.add_argument(
+            "--passphrase-stdin",
+            action="store_true",
+            help="Read one UTF-8 line from a protected pipe, without prompting",
+        )
     context_cli.register(commands)
     docthinker_bridge.register(commands)
     setup = commands.add_parser("init", help="Configure selected MCP clients in this project")
@@ -71,16 +94,50 @@ def parser() -> argparse.ArgumentParser:
     commands.add_parser("phone-check", help="Check private phone access without opening a route")
     commands.add_parser("stage-update", help="Download and verify a newer standalone build")
     commands.add_parser("check-update", help="Check GitHub for a stable release without installing")
-    commands.add_parser("serve", help="Run the MCP server over standard input/output")
-    commands.add_parser(
-        "config", help="Print a portable MCP client configuration shape with local paths"
+    server = commands.add_parser("serve", help="Run the MCP server over standard input/output")
+    server.add_argument(
+        "--require-home-env",
+        action="store_true",
+        help="Require an explicit absolute CONTEXTDOCK_HOME",
     )
+    config = commands.add_parser("config", help="Print a portable MCP client configuration")
+    for cmd in (setup, config):
+        cmd.add_argument(
+            "--absolute-paths",
+            action="store_true",
+            help="Include machine-specific interpreter, project and home paths",
+        )
+    maintain = commands.add_parser(
+        "maintain", help="Check project database integrity and reclaim free space"
+    )
+    maintain.add_argument(
+        "--reindex",
+        action="store_true",
+        help="Rebuild project memory term postings from the latest revisions",
+    )
+    maintain.add_argument(
+        "--vacuum",
+        action="store_true",
+        help="Rebuild the database in place after stopping all clients",
+    )
+    find = commands.add_parser(
+        "find", help="Find active project memories and journal notes in one search"
+    )
+    find.add_argument("query")
+    find.add_argument("--limit", type=int, default=10, help="Result count (1..20, default 10)")
+    find.add_argument("--min-score", type=float, help="Inclusive minimum score (default 1.5)")
     commands.add_parser("doctor", help="Check local data and project client configurations")
     export = commands.add_parser(
         "export", help="Export notes and project memory history to plaintext JSON"
     )
     export.add_argument("path", type=Path)
-    export.add_argument(
+    selection = export.add_mutually_exclusive_group()
+    selection.add_argument(
+        "--full",
+        action="store_true",
+        help="Include notes and all project memory history in plaintext",
+    )
+    selection.add_argument(
         "--notes-only", action="store_true", help="Use v1 notes without memory history"
     )
     export.add_argument(
@@ -97,7 +154,11 @@ def parser() -> argparse.ArgumentParser:
     )
     commands.add_parser("info", help="Print resolved project and SQLite location")
     brief = commands.add_parser("brief", help="Print a Markdown summary for handoff")
-    brief.add_argument("--limit", type=int, default=10)
+    brief.add_argument(
+        "--limit",
+        type=int,
+        help="Restrict to a window of 1..50 (default 20 plus up to 3 current decisions)",
+    )
     brief.add_argument("--max-chars", type=int, default=4000, help="Character budget (500..32000)")
     board = commands.add_parser("board", help="Serve a read-only local dashboard")
     board.add_argument("--port", type=int, default=8765, help="Use 0 for an available port")
@@ -251,7 +312,11 @@ def parser() -> argparse.ArgumentParser:
     conflicts = commands.add_parser(
         "conflicts", help="Check claimed tasks for overlapping file paths"
     )
-    conflicts.add_argument("files", nargs="+")
+    conflicts.add_argument(
+        "files",
+        nargs="*",
+        help="Check candidate paths, or omit to inspect overlaps among all claimed tasks",
+    )
     search = commands.add_parser("search", help="Search the journal by literal substring")
     search.add_argument("query")
     search.add_argument("--before", type=int)
@@ -303,13 +368,19 @@ def parser() -> argparse.ArgumentParser:
     return root
 
 
-def _passphrase(lang, *, confirm, vault=False):
+def _passphrase(lang, *, confirm, vault=False, require_tty=False):
     import getpass
     import warnings
 
     from .language import language
 
     zh = language(lang) == "zh"
+    if require_tty and not (sys.stdin and sys.stdin.isatty()):
+        raise ValueError(
+            "请在终端输入口令，或用 --passphrase-stdin 从安全管道读取。"
+            if zh
+            else "A terminal is required. Use --passphrase-stdin with a protected pipe for automation."
+        )
     try:
         with warnings.catch_warnings():
             # Never fall back to an echoed prompt, even for redirected input.
@@ -333,13 +404,45 @@ def _passphrase(lang, *, confirm, vault=False):
         ) from None
 
 
+def _project_password(args):
+    if not args.passphrase_stdin:
+        return _passphrase(args.lang, confirm=args.operation == "backup", require_tty=True)
+    if sys.stdin is None or sys.stdin.isatty():
+        raise ValueError("Use --passphrase-stdin only with a protected pipe or redirected file.")
+    data = getattr(sys.stdin, "buffer", sys.stdin).readline(4099)
+    try:
+        line = data.decode("utf-8") if isinstance(data, bytes) else data
+    except UnicodeDecodeError:
+        raise ValueError("Passphrase input must be UTF-8.") from None
+    value = line.removesuffix("\n").removesuffix("\r")
+    if len(value.strip()) < 12 or len(value.encode("utf-8")) > 4096 or "\x00" in value:
+        raise ValueError(
+            "Provide one passphrase of at least 12 characters and at most 4096 UTF-8 bytes."
+        )
+    return value
+
+
 def run(args) -> dict | None:
-    if args.command == "project" and args.operation == "recover":
-        from .project_identity import recover
+    if (
+        args.command == "serve"
+        and args.require_home_env
+        and not Path(os.environ.get("CONTEXTDOCK_HOME", "")).expanduser().is_absolute()
+    ):
+        raise ValueError(
+            "Set CONTEXTDOCK_HOME in your client environment to an absolute data directory or use init --absolute-paths."
+        )
+    if args.command == "export" and not (args.full or args.notes_only or args.dry_run):
+        raise ValueError(
+            "Plaintext export requires --full (including all memory history) or --notes-only. Review with --dry-run first."
+        )
+    if args.command == "project" and args.operation in ("recover", "unlink"):
+        from .project_identity import recover, unlink
         from .store import project_paths
 
         _, root = project_paths(args.project)
         home = args.home or Path(os.environ.get("CONTEXTDOCK_HOME") or Path.home() / ".contextdock")
+        if args.operation == "unlink":
+            return unlink(root, home.expanduser().resolve(), args.original, dry_run=args.dry_run)
         return recover(root, home.expanduser().resolve(), args.link_from, confirm=args.confirm)
     if args.command == "docthinker":
         return docthinker_bridge.run(args)
@@ -369,7 +472,9 @@ def run(args) -> dict | None:
         from .setup_clients import stdio_launch
         from .store import name
 
-        launch = stdio_launch(args.project, name(args.agent), args.home)
+        launch = stdio_launch(
+            args.project, name(args.agent), args.home, absolute_paths=args.absolute_paths
+        )
         return {"mcpServers": {"contextdock": launch}}
     if args.command == "init":
         from .doctor import scope
@@ -380,6 +485,7 @@ def run(args) -> dict | None:
             args.project,
             args.clients,
             instructions=args.instructions,
+            absolute_paths=args.absolute_paths,
             dry_run=args.dry_run,
             home=args.home,
         )
@@ -523,22 +629,37 @@ def run(args) -> dict | None:
 
 
 def _project_command(args, preview=None):
-    store = Store(
-        args.project,
-        args.agent,
-        home=args.home,
-        project_preview=preview,
-        link_from=getattr(args, "link_from", None),
-        separate=args.command == "project" and args.operation == "separate",
-    )
+    def open_store():
+        return Store(
+            args.project,
+            args.agent,
+            home=args.home,
+            project_preview=preview,
+            link_from=getattr(args, "link_from", None),
+            separate=args.command == "project" and args.operation == "separate",
+        )
+
     if args.command == "project" and args.operation in ("backup", "restore"):
         from . import project_backup
 
+        password = _project_password(args)
         path = args.path.expanduser()
-        password = _passphrase(args.lang, confirm=args.operation == "backup")
         if args.operation == "backup":
-            return project_backup.save(store, path, password)
-        return project_backup.restore(store, path, password, dry_run=args.dry_run)
+            return project_backup.save(open_store(), path, password)
+        return project_backup.restore_into(
+            open_store, path, password, dry_run=args.dry_run, staging=preview
+        )
+
+    store = open_store()
+    if args.command == "maintain":
+        from .journal_maintenance import maintain
+
+        return maintain(store, vacuum=args.vacuum, reindex=args.reindex)
+    if args.command == "find":
+        from .find import find
+
+        options = {} if args.min_score is None else {"min_score": args.min_score}
+        return find(store, args.query, limit=args.limit, **options)
     if args.command == "doctor":
         from .doctor import diagnose
 
@@ -569,9 +690,9 @@ def _project_command(args, preview=None):
         build_server(store).run(transport="stdio")
     elif args.command == "brief":
         from .brief import brief
-        from .project_memory import indexed
+        from .project_memory import brief_state
 
-        state = indexed(store, store.read(limit=args.limit), include_decision=True)
+        state = brief_state(store, limit=args.limit)
         print(brief(state, args.lang, args.max_chars))
     elif args.command == "board":
         from .board import serve
@@ -594,7 +715,7 @@ def _project_command(args, preview=None):
 
         watch(store, args.interval)
     elif args.command == "conflicts":
-        return store.conflicts(args.files)
+        return store.conflicts(args.files) if args.files else store.claimed_overlaps()
     elif args.command in ("write", "handoff"):
         body = sys.stdin.read() if args.body == "-" else args.body
         if args.command == "handoff":
@@ -642,13 +763,48 @@ def _project_command(args, preview=None):
 def main(argv=None) -> int:
     args = parser().parse_args(argv)
     try:
+        if args.envelope and args.command not in (
+            "init",
+            "config",
+            "doctor",
+            "project",
+            "export",
+            "import",
+            "info",
+            "task",
+            "read",
+            "find",
+            "show",
+            "search",
+            "write",
+            "handoff",
+            "checkpoint",
+            "conflicts",
+            "maintain",
+            "memory",
+            "context",
+        ):
+            raise ValueError("Use --envelope with a project JSON command.")
         if args.command in ("context", "memory"):
             return context_cli.run(args)
         result = run(args)
         if result is not None:
+            if args.local_time:
+                from .cli_output import local_times
+
+                result = local_times(result)
+            if args.envelope:
+                result = {"ok": True, "result": result}
             print(json.dumps(result, ensure_ascii=False, indent=2))
     except (ValueError, OSError, sqlite3.Error) as error:
-        print(f"contextdock: {error}", file=sys.stderr)
+        from .cli_output import failure
+        from .language import language
+
+        response = failure(error, language(args.lang) == "zh")
+        if args.envelope:
+            print(json.dumps(response, ensure_ascii=False))
+        else:
+            print(f"contextdock: {response['error']['message']}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         return 130

@@ -40,14 +40,19 @@ def _canonical(value: str | None) -> str | None:
     if value is None:
         return None
     if isinstance(value, str) and re.fullmatch(
-        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|\+00:00)",
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,6})?)?"
+        r"(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])",
         value,
     ):
         try:
-            return _stamp(datetime.fromisoformat(value))
-        except ValueError:
+            # The SQLite due index and the retry comparison both rely on
+            # a single lexically ordered representation for each instant.
+            return _stamp(datetime.fromisoformat(value).astimezone(UTC))
+        except (ValueError, OverflowError):
             pass
-    raise ValueError("Use a UTC due date such as 2026-12-13T23:00:00.000Z or null.")
+    raise ValueError(
+        "Use a due date with a UTC offset such as 2026-12-14T07:00:00+08:00, Z or null."
+    )
 
 
 def _exists(db) -> bool:

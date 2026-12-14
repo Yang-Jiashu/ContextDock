@@ -176,6 +176,8 @@ jobs:
           tests/test_store.py tests/test_project_identity.py tests/test_brief_memory.py
           tests/test_task_versions.py tests/test_v21_interfaces.py tests/test_transfer_memory.py
           tests/test_project_backup.py tests/test_recall_quality.py
+          tests/test_journal_concurrency.py tests/test_setup_clients.py tests/test_credentials.py
+          tests/test_cli_safety.py tests/test_cli_discovery.py tests/test_discovery.py tests/test_project_search.py
           tests/test_memory_uses.py tests/test_context_graph.py
           tests/test_memory_lifecycle.py tests/test_memory_links.py tests/test_memory_rank.py
           tests/test_project_memory.py tests/test_docthinker_bridge.py tests/test_docthinker_backend.py

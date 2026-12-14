@@ -113,8 +113,9 @@ def manage(page: Page, desktop: Store, reviewer: Store, lease: str):
     expect(page.locator("#dispatch-submit")).to_be_enabled()
     expect(page.locator("#dispatch-engine")).to_contain_text("claude")
     expect(page.locator("#dispatch-dialog")).to_contain_text("Check pagination")
-    # This task originated on the desktop, so the preview must not forward its note.
-    expect(page.locator("#dispatch-dialog")).not_to_contain_text(NOTE)
+    # Only the original linked agent handoff is reviewed and forwarded.
+    expect(page.locator("#dispatch-dialog")).to_contain_text(NOTE)
+    expect(page.locator("#dispatch-dialog")).not_to_contain_text("Ready for review")
     page.locator("#dispatch-submit").tap()
     expect(page.locator("#dispatch-dialog")).to_be_hidden()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -246,7 +247,7 @@ def verify(browser: Browser, url: str, codes, desktop: Store, reviewer: Store, s
 
         # The computer should enqueue a generic notification with the subscribed tab closed.
         job = reviewer.claim_dispatch(token=lease)
-        assert job["task"]["id"] == 1 and job["note"] is None
+        assert job["task"]["id"] == 1 and job["note"]["body"] == NOTE
         reviewer.change_task(1, "finish", "Sensitive finish details")
         payload = sender.messages.get(timeout=12)
         assert payload["task_id"] == 1 and "Sensitive finish details" not in json.dumps(payload)

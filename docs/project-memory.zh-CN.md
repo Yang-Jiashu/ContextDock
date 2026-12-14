@@ -10,7 +10,20 @@ contextdock --agent qa brief
 contextdock --agent qa memory recall "支付重试"
 ```
 
-查看 `result.memories`。每条结果包含当前正文、版本、创建者、编辑者和时间，以及本地计算的匹配原因和相关度。执行前请核对来源。交接摘要最多列出三条有效记忆的编号和版本。如果本次读取范围内有仍然有效的项目决策变更，Markdown 还会突出最近一条的当前正文，合并重复变更。原始日志和 MCP 的 JSON 快照保留引用，不复制决策正文。
+查看 `result.memories`。每条结果包含当前正文、版本、创建者、编辑者和时间，以及本地计算的匹配原因和相关度。执行前请核对来源。默认 `brief` 读取最近 20 条记录，在「交接重点」里突出最多三条最新决策，兼顾项目记忆和决策笔记。即使最近 20 条都是自动更新，仍能找到更早的决定。自动生成的记忆引用和已展示任务的重复进度不会再挤占近期记录。显式传入 `--limit N` 时，只展示最近 N 条记录所引用的有效项目记忆正文。原始日志和 MCP 的 JSON 快照仍只保留记忆引用。
+
+## 同时查找决策和阻塞项
+
+支付重试规则已经发布，测试却遇到了另一件事。把它记作阻塞项，再搜索同一主题。
+
+```sh
+contextdock --agent qa write "支付重试测试被阻塞，证书过期" --kind blocker
+contextdock --agent backend find "支付重试"
+```
+
+`items` 按相关度列出命中正文的共享笔记和当前有效的项目记忆。每一项用 `source` 和 `id` 共同定位。`note` 表示日志笔记，用 `contextdock show note ID` 查看。`memory` 表示项目记忆，用 `contextdock memory get ID` 查看。两类编号可以相同。项目内单独抄写的笔记不随记忆归档而删除。
+
+默认返回 10 条，可用 `--limit` 调整为 1 至 20 条。`--min-score` 和命中词解释与 `memory recall` 一致。由于参与排序的正文不同，同一记录的分数可能不同。按文件、作者等条件筛选或需要逐字匹配时，请使用 `search`。只读客户端也能调用 MCP 的 `context_find` 和 Context v1 的 `find`。
 
 ## 看懂召回结果
 
@@ -44,6 +57,7 @@ contextdock --agent backend memory restore 1 --revision 3 --from-revision 2
 MCP 和 [Context v1](context.zh-CN.md) 均提供 `memory_publish`、`memory_recall`、`memory_get`、`memory_history`、`memory_list`、`memory_correct`、`memory_archive`、`memory_restore` 和 `memory_forget`。运行 `contextdock --agent reviewer context stdio --read-only` 后可逐行输入以下内容。
 
 ```jsonl
+{"v":1,"op":"find","query":"支付重试"}
 {"v":1,"op":"memory_recall","query":"支付重试","limit":3,"min_score":1.5}
 {"v":1,"op":"memory_get","memory_id":1}
 ```

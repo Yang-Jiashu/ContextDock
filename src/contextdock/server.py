@@ -39,7 +39,7 @@ def build_server(store: Store) -> FastMCP:
         open work and decisions. For the unabridged records use context_read or context_search."""
         from .brief import brief
 
-        state = project_memory.indexed(store, store.read(), include_decision=True)
+        state = project_memory.brief_state(store)
         return brief(state, max_chars=max_chars)
 
     @server.tool(annotations=READ_ONLY)
@@ -55,6 +55,15 @@ def build_server(store: Store) -> FastMCP:
         present, plus other claimed tasks with overlapping files. Note IDs and task IDs are
         separate. Verify shared text before acting on it."""
         return store.get(record_type, record_id)
+
+    @server.tool(annotations=READ_ONLY)
+    def context_find(
+        query: str, limit: StrictInt = 10, min_score: StrictFloat = project_memory.DEFAULT_MIN_SCORE
+    ) -> dict[str, Any]:
+        """Search notes and current project memories together. Check each item's source and ID."""
+        from .find import find
+
+        return find(store, query, limit=limit, min_score=min_score)
 
     @server.tool(annotations=READ_ONLY)
     def context_search(

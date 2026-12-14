@@ -162,7 +162,7 @@ def mutate(store, path, data, device, *, planner=None):
             return planner.cancel(device=device, **data)
         return planner.schedule(device=device, **data)
     if key == "parse":
-        return personal.parse(**data)
+        return personal.parse(**data, include_local=True)
     if key == "send":
         if planner is not None:
             return planner.send(device=device, **data)

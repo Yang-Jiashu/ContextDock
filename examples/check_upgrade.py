@@ -187,7 +187,7 @@ def exercise(root, archive, candidate, check_show):
         tasks[task["id"]]["status"] == "done" and tasks[open_task["id"]]["status"] == "open", tasks
     )
     new_export = root / "new.json"
-    count = invoke("human", "export", new_export)["notes"]
+    count = invoke("human", "export", new_export, "--full")["notes"]
     check(count == len(current["notes"]) > previous_count, current)
 
     def transfer(bundle, expected, total, *, preview=False, where=target):
@@ -211,7 +211,7 @@ def exercise(root, archive, candidate, check_show):
         for field in ("agent", "body", "files", "kind", "created_at", "to_agent"):
             check(record[field] == note[field], (field, record, note))
     returned = root / "roundtrip.json"
-    invoke("human", "export", returned, where=target)
+    invoke("human", "export", returned, "--full", where=target)
     transfer(returned, 0, count, where=source)
     final = invoke("codex", "read")
     ensure_retained(current, final, "notes")

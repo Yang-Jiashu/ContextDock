@@ -66,12 +66,24 @@ CREATE TABLE IF NOT EXISTS task_claims (
     PRIMARY KEY(task_id,agent)
 )
 """
-# A small guard against accidentally pasting common secrets. Never log the input.
+# Shared by all text entry points, including project notes, personal memory,
+# worker answers and plaintext transfers. Only normalize the string we scan.
+# Keep ASCII token boundaries so a key pasted next to Chinese text is detected.
 _SECRET = re.compile(
     r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----|"
-    r"\b(?:sk-[a-zA-Z0-9_-]{20,}|gh[pousr]_[a-zA-Z0-9]{30,}|github_pat_\w{30,})|"
-    r"(?i:\bauthorization\s*:\s*bearer\s+\S{12,})"
+    r"(?<![A-Za-z0-9_])(?:sk-|gh[pousr]_|github_pat_|xox[a-z]-|xapp-)[A-Za-z0-9_-]{20,}|"
+    r"(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{35}|"
+    r"(?<![A-Za-z0-9_])eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{4,}|"
+    r"(?i:bearer\s+\S{12,}|(?:password|passwd|api[_ -]?key|(?:access|refresh|api)[_ -]?token|"
+    r"secret[_ -]?(?:access[_ -]?)?key|client[_ -]?secret|密码|密钥|令牌)"
+    r"[\x22\x27]?\s*(?:[:=]|是(?!否)|\bis\b)\s*\S+)"
 )
+
+
+class CredentialError(ValueError):
+    """Distinguish unsafe legacy records from malformed data. Never echo the value."""
+
+    reason = "credential"
 
 
 def clean(text: str, field: str, maximum: int) -> str:
@@ -79,9 +91,9 @@ def clean(text: str, field: str, maximum: int) -> str:
         raise ValueError(f"{field} must be nonempty text")
     value = text.strip()
     if len(value) > maximum:
-        raise ValueError(f"{field} exceeds {maximum} characters")
-    if _SECRET.search(value):
-        raise ValueError(f"Possible credential in {field}. Remove it before sharing.")
+        raise ValueError(f"{field} exceeds {maximum} characters (received {len(value)})")
+    if _SECRET.search(unicodedata.normalize("NFKC", value)):
+        raise CredentialError(f"Possible credential in {field}. Remove it and try again.")
     return value
 
 
@@ -189,6 +201,86 @@ class TaskVersionConflict(ValueError):
         )
 
 
+_BUSY_SECONDS = 5
+_TASK_COLUMNS = {
+    "files": "TEXT NOT NULL DEFAULT '[]'",
+    "to_agent": "TEXT",
+    "handoff_id": "INTEGER REFERENCES notes(id)",
+    "request_id": "TEXT",
+    "task_version": "INTEGER NOT NULL DEFAULT 1 "
+    "CHECK(typeof(task_version)='integer' AND task_version > 0)",
+}
+
+
+def _ready(db):
+    # Checking the user_version alone would miss additive 1.x/2.x migrations.
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    if version == 0:
+        return False
+    if version != 1:
+        raise ValueError("Unknown schema version. Upgrade ContextDock.")
+    objects = {row[0] for row in db.execute("SELECT name FROM sqlite_master")}
+    return {
+        "notes_by_recipient",
+        "task_retries",
+        "task_handoffs",
+        "dispatches",
+        "task_version_changed",
+    } <= objects and _TASK_COLUMNS.keys() <= {
+        row["name"] for row in db.execute("PRAGMA table_info(tasks)")
+    }
+
+
+def _journal_mode(path):
+    # SQLite WAL needs local shared memory. A mapped drive may look like
+    # an ordinary directory. Administrators can retain rollback journaling.
+    default = "delete" if str(path).startswith("//") or path.drive.startswith("\\") else "wal"
+    mode = os.getenv("CONTEXTDOCK_JOURNAL_MODE", default).lower()
+    if mode not in ("wal", "delete"):
+        raise ValueError("CONTEXTDOCK_JOURNAL_MODE must be wal or delete.")
+    return mode
+
+
+def _busy(exc):
+    return getattr(exc, "sqlite_errorcode", 0) & 255 in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+
+
+def _set_journal_mode(db, mode):
+    if db.execute("PRAGMA journal_mode").fetchone()[0] == mode:
+        return
+    # Mode changes need an exclusive lock. If another client is currently
+    # active, defer this optimization to a later write. Never double the
+    # normal busy timeout or retry a partially executed application write.
+    db.execute("PRAGMA busy_timeout=0")
+    try:
+        db.execute(
+            "PRAGMA journal_mode=WAL" if mode == "wal" else "PRAGMA journal_mode=DELETE"
+        ).fetchone()
+    except sqlite3.OperationalError as exc:
+        if not _busy(exc):
+            raise
+    finally:
+        db.execute(f"PRAGMA busy_timeout={int(_BUSY_SECONDS * 1000)}")
+
+
+def _preview_journal(source, target):
+    deadline = time.monotonic() + _BUSY_SECONDS
+
+    def progress(status, remaining, total):
+        if status in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) and time.monotonic() >= deadline:
+            raise sqlite3.OperationalError("Project journal busy. Retry the preview later.")
+
+    # mode=ro can leave -wal/-shm files beside a previously closed database.
+    # Use a query-only connection that can release SQLite's shared state on
+    # close. mode=rw still forbids creating a missing source.
+    with (
+        closing(sqlite3.connect(source.as_uri() + "?mode=rw", uri=True, timeout=0)) as db,
+        closing(sqlite3.connect(target)) as copy,
+    ):
+        db.execute("PRAGMA query_only=ON")
+        db.backup(copy, progress=progress, sleep=0.05)
+
+
 class Store:
     def __init__(
         self,
@@ -214,6 +306,7 @@ class Store:
             or Path(os.environ.get("CONTEXTDOCK_HOME") or Path.home() / ".contextdock").expanduser()
         )
         home = home.expanduser().resolve()
+        self._mode = None if isolated or project_preview is not None else _journal_mode(home)
         if project_preview is None:
             home.mkdir(parents=True, mode=0o700, exist_ok=True)
         self.origin_project = self.project
@@ -228,7 +321,8 @@ class Store:
             self.path = vault.path
         elif isolated:
             self.path = home / "assistant.sqlite3"
-            self.path.touch(mode=0o600, exist_ok=True)
+            if not self.path.exists():
+                self.path.touch(mode=0o600, exist_ok=True)
         else:
             from .project_identity import resolve_journal
 
@@ -239,12 +333,14 @@ class Store:
                 # Opening a legacy journal may require additive schema changes.
                 # A review must run those only against a disposable consistent snapshot.
                 scratch = project_preview / self.path.name
-                with (
-                    closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)) as source,
-                    closing(sqlite3.connect(scratch)) as target,
-                ):
-                    source.backup(target)
+                _preview_journal(self.path, scratch)
                 self.path = scratch
+        with self._transaction() as db:
+            if _ready(db):
+                self._load_origin(db)
+                return
+        # First use or upgrade only. Recheck after acquiring the writer lock
+        # because a concurrent process may already have finished migrating.
         with self._transaction(write=True) as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if version == 0:
@@ -258,14 +354,7 @@ class Store:
                 raise ValueError("Unknown schema version. Upgrade ContextDock.")
             # This additive migration keeps older readers and their explicit INSERTs usable.
             columns = {r["name"] for r in db.execute("PRAGMA table_info(tasks)")}
-            for column, definition in {
-                "files": "TEXT NOT NULL DEFAULT '[]'",
-                "to_agent": "TEXT",
-                "handoff_id": "INTEGER REFERENCES notes(id)",
-                "request_id": "TEXT",
-                "task_version": "INTEGER NOT NULL DEFAULT 1 "
-                "CHECK(typeof(task_version)='integer' AND task_version > 0)",
-            }.items():
+            for column, definition in _TASK_COLUMNS.items():
                 if column not in columns:
                     db.execute(f"ALTER TABLE tasks ADD COLUMN {column} {definition}")
             db.execute(_VERSION_TRIGGER)
@@ -277,25 +366,28 @@ class Store:
                 "CREATE TABLE IF NOT EXISTS dispatches (task_id INTEGER PRIMARY KEY REFERENCES tasks(id), "
                 "revision INTEGER NOT NULL, device TEXT NOT NULL, expires REAL NOT NULL)"
             )
-            # Restored journals retain their source label for note deduplication
-            # and memory identity, even after restarting under a different name.
-            if (
-                not isolated
-                and db.execute(
-                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='project_journal_origin'"
-                ).fetchone()
-            ):
-                from .transfer import _project
+            self._load_origin(db)
 
-                try:
-                    origins = db.execute(
-                        "SELECT slot, origin FROM project_journal_origin LIMIT 2"
-                    ).fetchall()
-                except sqlite3.OperationalError as exc:
-                    raise ValueError("Invalid project journal origin.") from exc
-                if len(origins) != 1 or origins[0]["slot"] != 1:
-                    raise ValueError("Invalid project journal origin.")
-                self.origin_project = _project(origins[0]["origin"])
+    def _load_origin(self, db):
+        # Restored journals retain their source label for note deduplication
+        # and memory identity, even after restarting under a different name.
+        if (
+            not self.isolated
+            and db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='project_journal_origin'"
+            ).fetchone()
+        ):
+            from .transfer import _project
+
+            try:
+                origins = db.execute(
+                    "SELECT slot, origin FROM project_journal_origin LIMIT 2"
+                ).fetchall()
+            except sqlite3.OperationalError as exc:
+                raise ValueError("Invalid project journal origin.") from exc
+            if len(origins) != 1 or origins[0]["slot"] != 1:
+                raise ValueError("Invalid project journal origin.")
+            self.origin_project = _project(origins[0]["origin"])
 
     @property
     def workspace_id(self) -> str:
@@ -314,13 +406,24 @@ class Store:
             with self.vault.transaction(write=write) as db:
                 yield db
             return
-        db = sqlite3.connect(self.path, isolation_level=None, timeout=10)
+        # sqlite3 installs busy_timeout in milliseconds from the timeout in seconds.
+        db = sqlite3.connect(self.path, isolation_level=None, timeout=_BUSY_SECONDS)
         try:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
+            if not write:
+                db.execute("PRAGMA query_only=ON")
+            elif self._mode:
+                _set_journal_mode(db, self._mode)
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             yield db
             db.commit()
+        except sqlite3.OperationalError as exc:
+            if _busy(exc):
+                raise sqlite3.OperationalError(
+                    "Journal busy. Check other writers and retry the operation."
+                ) from exc
+            raise
         finally:
             # sqlite3 rolls back unfinished transactions on close.
             db.close()
@@ -701,6 +804,24 @@ class Store:
                 result.append({"id": row["id"], "owner": row["owner"], "files": shared})
         return result
 
+    def claimed_overlaps(self) -> dict:
+        """Return only paths shared by at least two currently claimed tasks."""
+        owners = {}
+        with self._transaction() as db:
+            for row in db.execute(
+                "SELECT id,owner,files FROM tasks WHERE status='claimed' ORDER BY id"
+            ):
+                for path in json.loads(row["files"]):
+                    group = owners.setdefault(os.path.normcase(path), {"file": path, "tasks": {}})
+                    group["tasks"][row["id"]] = {"id": row["id"], "owner": row["owner"]}
+        return {
+            "conflicts": [
+                {"file": g["file"], "tasks": list(g["tasks"].values())}
+                for g in owners.values()
+                if len(g["tasks"]) > 1
+            ]
+        }
+
     def conflicts(self, files: list[str]) -> dict:
         paths = _files(files)
         if not paths:
@@ -765,7 +886,7 @@ class Store:
                 first = collisions[0]
                 raise ValueError(
                     f"{first['files'][0]} overlaps task #{first['id']} claimed by {first['owner']}. "
-                    "Coordinate before setting allow_overlap=true."
+                    "Coordinate before using --allow-overlap (MCP: allow_overlap=true)."
                 )
             status, owner = "claimed", self.agent
         else:
@@ -920,13 +1041,18 @@ class Store:
 
     @staticmethod
     def _dispatch_note(db, task):
-        if task["created_by"] != "phone" or not task["handoff_id"]:
+        # Only the handoff created with this task may accompany a dispatch.
+        # A new recipient can be assigned later, but the author cannot change.
+        if task["handoff_id"] is None:
             return None
         row = db.execute(
-            "SELECT * FROM notes WHERE id=? AND agent='phone' AND kind='handoff'",
-            (task["handoff_id"],),
+            "SELECT * FROM notes WHERE id=? AND agent=? AND kind='handoff'",
+            (task["handoff_id"], task["created_by"]),
         ).fetchone()
-        return _note(row) if row else None
+        if row is None:
+            raise ValueError("Cannot verify this task's linked handoff. Review the task.")
+        clean(row["body"], "handoff", 4000)
+        return _note(row)
 
     @staticmethod
     def _engine(db, agent):
@@ -944,7 +1070,7 @@ class Store:
                 "note": self._dispatch_note(db, row),
                 "engine": self._engine(db, row["to_agent"]),
             }
-            if info["engine"] in ("ollama", "stdio"):
+            if info["engine"] in ("ollama", "stdio", "codex"):
                 from .worker import worker_details
 
                 info.update(worker_details(db, row["to_agent"], info["engine"]))
@@ -962,13 +1088,14 @@ class Store:
                 current_engine = self._engine(db, target)
                 if engine is not None and current_engine != engine:
                     raise ValueError("Worker changed. Preview the task again.")
-                if current_engine in ("ollama", "stdio"):
+                if current_engine in ("ollama", "stdio", "codex"):
                     from .worker import worker_details
 
-                    if model_id != worker_details(db, target, current_engine)["model_id"]:
+                    if model_id != worker_details(db, target, current_engine).get("model_id"):
                         raise ValueError("Worker model changed. Preview the task again.")
                 elif model_id is not None:
                     raise ValueError("Unexpected model ID")
+                self._dispatch_note(db, row)
                 if task_id in self._pending(db):
                     raise ValueError("Task is already waiting for this worker")
                 verb = "dispatched to"

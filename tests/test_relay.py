@@ -190,7 +190,11 @@ def test_failures_do_not_dispatch_or_retry(rig, reason, monkeypatch):
         job = r.first.claim_dispatch(token=r.token)
         r.first.change_task(job["task"]["id"], "release")
     else:
-        finish(r.first, r.token, "password: sensitive" if reason == "sensitive" else "Draft")
+        finish(r.first, r.token, "Draft")
+        if reason == "sensitive":
+            # Simulate an answer saved before the shared credential guard.
+            with r.store._transaction(write=True) as db:
+                db.execute("UPDATE tasks SET summary='password: sensitive' WHERE id=1")
     r.plans.tick()
     if reason == "revoke":
         r.plans.revoke("my-phone")

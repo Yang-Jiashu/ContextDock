@@ -90,7 +90,10 @@ def check(binary: Path) -> None:
         assert licenses == binary.with_name("LICENSES.txt").read_text(encoding="utf-8")
         for marker in ("ContextDock LICENSE", "Python 3.", "mcp 1.", "Bootloader Exception"):
             assert marker in licenses, marker
-        run("init", "codex")
+        portable = json.loads(run("config"))["mcpServers"]["contextdock"]
+        assert portable["command"] == "contextdock"
+        assert "--require-home-env" in portable["args"] and str(project) not in portable["args"]
+        run("init", "codex", "--absolute-paths")
         config = tomllib.loads((project / ".codex/config.toml").read_text(encoding="utf-8"))
         server = config["mcp_servers"]["contextdock"]
         assert Path(server["command"]).samefile(binary)

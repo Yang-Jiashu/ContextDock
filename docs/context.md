@@ -68,6 +68,7 @@ Run `contextdock context describe` to discover required and optional fields and 
 | `pull` | — | `after` defaults to 0. `limit`. Notes strictly after that cursor in ascending order and a current task snapshot |
 | `brief` | — | `limit`, `lang` (`en`, `zh`), `max_chars` (500–32000). Returns `markdown` and `revision` |
 | `get` | `record_type` (`note`, `task`), `record_id` | Returns the note, linked task and conflicts where present |
+| `find` | `query` | Search notes and active project memories with `min_score` and `limit` (1–20, default 10). Returns `items` |
 | `search` | `query` | `limit`, `before`, `kind`, `author`, `to_agent`, `file`. Literal journal search |
 | `tasks` | — | `limit`, `before`, `status` (`open`, `claimed`, `done`), `owner`, `to_agent` |
 | `publish` | `body` (1–4000 characters) | `kind`, `to_agent`, `files` (up to 20 relative paths), `task_title` (1–240), `request_id` (1–128). Returns `note` and `task` or null |
@@ -77,6 +78,8 @@ Run `contextdock context describe` to discover required and optional fields and 
 `describe` advertises `require_one_of`. Supply at least one guard for task updates. Both must match when provided. A stale request returns `task_changed` with `task_id`, current `task_version` and `revision`. Review ownership and status before retrying. [Project memory](project-memory.md) supports `memory_recall` with `min_score` (default 1.5) and returns `matched_terms`. Memory edits and archival still use each memory’s `revision`.
 
 Publication kinds are `note` (default), `decision`, `progress`, `blocker` and `handoff`. Providing a task title implies `handoff`. Note and task IDs are separate. Each task change also creates a progress note.
+
+A stale project memory write returns `memory_changed` with `memory_id` and `current_revision`. Review the current text before editing.
 
 ### Read without skipping updates
 

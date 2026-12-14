@@ -37,7 +37,7 @@ def test_cli_export_and_origin(tmp_path, capsys):
         return json.loads(capsys.readouterr().out)
 
     cli(source, "write", "下一步核对权重")
-    cli(source, "export", bundle)
+    cli(source, "export", bundle, "--full")
     assert cli(dest, "import", bundle, "--dry-run")["imported"] == 1
     assert cli(dest, "read")["notes"] == []
     cli(dest, "import", bundle)
@@ -70,7 +70,18 @@ def test_generic_config_is_read_only_and_ignores_local_packages(tmp_path, capsys
     home = tmp_path / "store"
     (tmp_path / "contextdock.py").write_text("raise SystemExit(19)")
     assert (
-        main(["--project", str(tmp_path), "--home", str(home), "--agent", "reviewer", "config"])
+        main(
+            [
+                "--project",
+                str(tmp_path),
+                "--home",
+                str(home),
+                "--agent",
+                "reviewer",
+                "config",
+                "--absolute-paths",
+            ]
+        )
         == 0
     )
     launch = json.loads(capsys.readouterr().out)["mcpServers"]["contextdock"]
