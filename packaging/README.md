@@ -25,7 +25,7 @@ Unzip the artifact and check its SHA-256 digest in the extracted directory. The 
 - macOS — `shasum -a 256 -c contextdock-macos-arm64.sha256` or `shasum -a 256 -c contextdock-macos-x86_64.sha256`
 - Windows PowerShell — compare `(Get-FileHash .\contextdock-windows-x86_64.exe -Algorithm SHA256).Hash` with the first field of `Get-Content .\contextdock-windows-x86_64.exe.sha256`.
 
-Artifacts may lose Unix executable permissions. On Linux or macOS run `chmod +x <filename>`. Move the verified binary to a permanent location before running `init` because MCP clients store the absolute path. Run `demo` to check the installation.
+Artifacts may lose Unix executable permissions. On Linux or macOS run `chmod +x <filename>`. Place the verified executable in a permanent location and run it from the project root. With a platform-specific filename use `/path/to/contextdock-linux-x86_64 init codex --absolute-paths`, substituting your actual executable. For a portable configuration, make `contextdock` available on the MCP client's PATH and start the client in the project root. Keep machine-specific settings private. Run `demo` to check the installation.
 
 ## Verify the publisher and build source
 

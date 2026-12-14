@@ -1,8 +1,8 @@
 """Offline project migration check. Run with trusted local wheels only.
 
-    python examples/check_project_migration.py contextdock-2.0.0-py3-none-any.whl
+    python examples/check_project_migration.py contextdock-2.1.0-py3-none-any.whl
 
-Install 2.1.0 in this interpreter, or supply --new-wheel PATH with dependencies
+Install 2.2.0 in this interpreter, or supply --new-wheel PATH with dependencies
 already installed. The test executes both packages, using synthetic data only.
 """
 
@@ -29,12 +29,14 @@ def same(actual, expected):
         raise AssertionError(f"Expected {expected!r}, got {actual!r}")
 
 
-def unpack(wheel, target, version):
+def unpack(wheel, target, versions):
     with ZipFile(wheel) as archive:
-        archive.getinfo(f"contextdock-{version}.dist-info/METADATA")
+        found = [v for v in versions if f"contextdock-{v}.dist-info/METADATA" in archive.namelist()]
+        if len(found) != 1:
+            raise ValueError(f"Expected a ContextDock wheel for one of {versions}")
         archive.getinfo("contextdock/__main__.py")
         archive.extractall(target)
-    return target
+    return found[0]
 
 
 def client(root, package, home, project):
@@ -69,10 +71,10 @@ def client(root, package, home, project):
     return call
 
 
-def exercise(root, old, new):
+def exercise(root, old, new, old_version):
     project, home = root / "工程 Alpha", root / "home A"
     legacy = client(root, old, home, project)
-    same(legacy("--version"), "ContextDock 2.0.0")
+    same(legacy("--version"), f"ContextDock {old_version}")
     source = legacy("write", "Review of payment retry limits")
     for title in ("重试策略", "保留审计记录", "启用幂等检查"):
         legacy("memory", "publish", title, "--kind", "decision", "--source-note", source["id"])
@@ -88,17 +90,22 @@ def exercise(root, old, new):
     pending = legacy("task", "create", "Verify audit log")
     claimed = legacy("task", "claim", 1)
     original = legacy("info")
+    # Older builds accept no --full flag. v2.0 exports notes, v2.1 adds history.
+    old_bundle = root / "legacy.json"
+    legacy("export", old_bundle)
+    claimed_version = 2 if old_version == "2.1.0" else 1
 
     current = client(root, new, home, project)
-    same(current("--version"), "ContextDock 2.1.0")
+    same(current("--version"), "ContextDock 2.2.0")
     same(current("info"), original)  # Register at the old location before moving.
     moved = client(root, new, home, project.rename(root / "工程 Beta"))
     same(moved("info")["database"], original["database"])
     same(moved("memory", "history", 1), history)
-    same(moved("show", "task", 1)["task"], {**claimed, "task_version": 1})
+    same(moved("show", "task", 1)["task"], {**claimed, "task_version": claimed_version})
     glance = moved("brief").split("## At a glance")[1].split("##")[0]
-    same(latest in glance, True)
-    print("PASS  2.0.0 to 2.1.0, rename, latest decision in brief, active claim retained")
+    for text in (latest, "保留审计记录", "启用幂等检查"):
+        same(text in glance, True)
+    print(f"PASS  {old_version} to 2.2.0, rename, three decisions in brief, active claim retained")
 
     archive = root / "project.enc"
     saved = moved("project", "backup", archive)
@@ -112,9 +119,15 @@ def exercise(root, old, new):
     same(restored("show", "note", source["id"])["note"], source)
     same(restored("show", "task", 2)["task"], {**pending, "task_version": 1})
     task = restored("show", "task", 1)["task"]
-    same((task["status"], task["owner"], task["task_version"]), ("open", None, 2))
-    same(restored("task", "claim", 1, "--task-version", 2)["task_version"], 3)
-    same(restored("task", "finish", 1, "Checked", "--task-version", 3)["status"], "done")
+    reopened = claimed_version + 1
+    same((task["status"], task["owner"], task["task_version"]), ("open", None, reopened))
+    same(restored("task", "claim", 1, "--task-version", reopened)["task_version"], reopened + 1)
+    same(restored("task", "finish", 1, "Checked", "--task-version", reopened + 1)["status"], "done")
+    # The original bundle still deduplicates after moving the checkout and its data.
+    report = restored("import", old_bundle, "--dry-run")
+    same(report["imported"], 0)
+    if old_version == "2.1.0":
+        same((report["revisions_imported"], report["conflicts"]), (0, 0))
     print("PASS  Encrypted restore to fresh home, source note, history, safe reclaim")
 
     bundle = root / "migration.json"
@@ -142,13 +155,15 @@ def exercise(root, old, new):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("old_wheel", type=Path, help="Trusted official 2.0.0 wheel")
+    parser.add_argument("old_wheel", type=Path, help="Trusted official 2.0.0 or 2.1.0 wheel")
     parser.add_argument(
-        "--new-wheel", type=Path, help="Trusted 2.1.0 wheel instead of installed CLI"
+        "--new-wheel", type=Path, help="Trusted 2.2.0 wheel instead of installed CLI"
     )
     args = parser.parse_args()
     with TemporaryDirectory() as folder:
         root = Path(folder).resolve()
-        old = unpack(args.old_wheel, root / "old", "2.0.0")
-        new = unpack(args.new_wheel, root / "new", "2.1.0") if args.new_wheel else ""
-        exercise(root, old, new)
+        old, new = root / "old", root / "new"
+        old_version = unpack(args.old_wheel, old, ("2.0.0", "2.1.0"))
+        if args.new_wheel:
+            unpack(args.new_wheel, new, ("2.2.0",))
+        exercise(root, old, new if args.new_wheel else "", old_version)

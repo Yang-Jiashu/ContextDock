@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2.2.0
+
+**Upgrade from 2.1** · Back up project and personal data separately. Stop old workers before replacing the application. Restart clients and reload paired browsers so they can preview linked handoffs. Update export scripts before running them against this version. [Migration guide](docs/project-backup.md) · [Agent setup](docs/agent-runtime.md) · [CLI changes](docs/transfer.md)
 
 - Dispatch linked handoff text from any project agent after preview. Opt into a dedicated Codex Responses provider with isolated settings.
 - Check shared and personal writes for credential patterns. Plaintext CLI export requires `--full` or `--notes-only`. Preview with `--dry-run`. Project backup and restore support explicit piped passphrases.

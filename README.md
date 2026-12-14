@@ -1,36 +1,49 @@
 <p align="center">
-  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v2.1.0</a> · <a href="docs/graph.md">Graph</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
+  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v2.2.0</a> · <a href="docs/graph.md">Graph</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
 </p>
 
 <h1 align="center"><img src="src/contextdock/icon-192.png" width="36" alt=""> ContextDock</h1>
 <p align="center"><strong>Change agents. Keep the decisions.</strong></p>
 
-Last week you agreed to retry failed payments three times. Today a QA agent in a fresh session can find that rule. When the limit changes to two, the next agent gets the revision. You can still inspect the earlier text and who changed it.
+The developer changed the payment retry limit to two. QA is still testing for three. **ContextDock** keeps the decision, the test results and the next task together, so a new agent can check the current rule and trace who changed it.
 
-ContextDock keeps **personal memories, project decisions and agent handoffs** on your computer. Dori finds relevant records locally. You choose which ones to share. With private networking configured and the computer online, you can continue on your phone over cellular.
+Dori keeps personal memories on your computer. Codex, Claude Code, Ollama and other tools can work from the same project through MCP, the CLI or JSON Lines. With a private network and your computer online, you can review handoffs, dispatch tasks and receive completion alerts on your phone.
 
-[Download 2.1.0][release] · [Memory guide](docs/memory.md) · [Connect DocThinker](docs/docthinker.md) · [Project memory and MCP](docs/project-memory.md) · [Back up before upgrading](docs/backup.md)
+[Download v2.2.0][release] · [Pair a phone](docs/phone-check.md) · [Long-term memory](docs/memory.md) · [Connect DocThinker](docs/docthinker.md) · [24 MCP tools](docs/projects.md#24-mcp-tools)
 
 [![Dori’s memory workspace with example data](docs/brand/memory-v2.webp)](docs/memory.md)
 
-### Try cross-session recall with two agents
+## Try a handoff from development to QA
 
-After installation, run both commands in the same test project. Two local identities use real storage and retrieval without a model key.
+After [installation](#download), run these four lines in an empty test directory. The example writes real project records under two local names, `backend` and `qa`. No model key is needed. For a standalone build, replace `contextdock` with the path to the extracted executable.
 
 ```sh
-contextdock --project . --agent backend memory publish "Retry failed payments up to three times" --kind decision
-contextdock --project . --agent qa memory recall "failed payments"
+contextdock --agent backend memory publish "Retry a failed payment at most twice." --kind decision
+contextdock --agent backend handoff "Verified the first retry for a failed payment. Check that a failed second retry stops further attempts." --task "Verify the payment retry limit" --to qa
+contextdock --agent qa find "failed payment"
+contextdock --agent qa --lang en brief
 ```
 
-Everyone with project access can read this decision. Keep private preferences in Dori’s Memory tab. Select and preview them when you want to share with one agent or a pair. Your MCP, CLI and JSON Lines tools can all use the same project.
+`find` returns both the rule (`source=memory`) and the handoff (`source=note`). `brief` puts the QA assignment and recent decisions up front and groups automatic updates. To review earlier versions, run `contextdock memory history 1` with the actual memory ID.
 
-Before archiving, check the current revision with `contextdock memory get 1`. For ID 1 at revision 1, run `contextdock memory archive 1 --revision 1`. Substitute the ID and revision you received. See [project memory commands](docs/project-memory.md).
+**To involve a live model**, follow the [worker and gateway guide](docs/agent-runtime.md). Review the recipient, task and linked handoff on your phone before confirming dispatch. Codex supports an optional streaming Responses API gateway. Unrelated notes, personal memories and source files stay out of the dispatch unless you share them.
 
-> **Development branch** · The changes below are pending release after the 2.1.0 downloads above. Use `contextdock find "payment failure"` to search notes and decisions together. The default brief shows up to three current decisions. Create a linked handoff and task to preview what the worker will receive. [Agent handoffs and Codex gateways](docs/agent-runtime.md) · [Portable setup](docs/client-config.md) · [Concurrency and maintenance](docs/concurrency.md) · [Reminders](docs/reminder-input.md)
+### Upgrading from v2.1
+
+Back up [personal data](docs/backup.md) and [project journals](docs/project-backup.md) separately. Stop workers before replacing the application, restart clients and reload paired browsers. Existing pinned configurations stay intact.
+
+| If you use | What changes in v2.2.0 |
+| --- | --- |
+| [Plaintext transfer scripts](docs/transfer.md) | Check counts with `export FILE --dry-run`. Writing a file requires `--notes-only` or `--full`. Full exports include corrected, archived and expired text. Review before sharing. |
+| [Automated backups](docs/project-backup.md#automation) | Without a terminal, supply `--passphrase-stdin` with a protected pipe. |
+| [Editors and MCP clients](docs/client-config.md) | New configurations expect the project root as the working directory and `contextdock` on PATH. For a standalone binary, use `init codex --absolute-paths` to pin the path. |
+| [Large projects](docs/concurrency.md) | Local project journals use WAL. For an existing large memory library, build the index with `contextdock maintain --reindex`. |
+
+[All changes](CHANGELOG.md) · [Recall, correct and archive decisions](docs/project-memory.md) · [Reminders and time zones](docs/reminder-input.md)
 
 ### Continue on a new computer
 
-**v2.1.0** can move notes, tasks and every revision of a project decision together. Install the new version on both computers and pause writers. Run the first line outside the old checkout. Transfer the archive and source files separately, then run the last two lines on the new computer. Adjust both paths.
+You can move notes, tasks and every revision of a project decision together. Install the new version on both computers and pause writers. Run the first line outside the old checkout. Transfer the archive and source files separately, then run the last two lines on the new computer. Adjust both paths.
 
 ```sh
 contextdock --project ./old-checkout project backup ./work.cdenc
@@ -40,7 +53,6 @@ contextdock --project ./new-checkout project restore ./work.cdenc
 
 Restore requires an empty journal. Claimed tasks reopen for review. Check previous side effects before resuming work. Changes after the move stay local to each computer. [Move a project](docs/project-backup.md) · [Recover a renamed legacy project](docs/project-recovery.md) · [Move personal data separately](docs/backup.md)
 
-- **Share with another project.** Preview [plaintext exports](docs/transfer.md) with `export FILE --dry-run`. This branch requires `--notes-only` or `--full` to write. **The published 2.1.0 build includes historical text by default.**
 - **Coordinate agents.** Send the claim’s task-local version back with `--task-version`. Other tasks leave this number unchanged.
 - **Check why a decision surfaced.** Run `contextdock memory recall "payment failure" --min-score 1.5` to see matched terms and aliases. `brief` highlights recent, still-active decisions.
 
@@ -186,11 +198,11 @@ Restart each client and review the project trust prompts. VS Code, Gemini CLI an
 
 [Personal guide](docs/personal.md) · [Project guide](docs/projects.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v2.1.0
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0-linux-x86_64.tar.gz
-[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0-Quickstart.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0.zip
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v2.2.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0-linux-x86_64.tar.gz
+[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0-Quickstart.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0.zip

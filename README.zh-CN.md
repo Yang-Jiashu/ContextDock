@@ -1,36 +1,49 @@
 <p align="center">
-  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v2.1.0</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
+  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v2.2.0</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
 </p>
 
 <h1 align="center"><img src="src/contextdock/icon-192.png" width="36" alt=""> ContextDock</h1>
-<p align="center"><strong>换个 Agent，接着做。上周定下的规则，今天依然记得。</strong></p>
+<p align="center"><strong>换个 Agent，接着做。重要的决定，下一次对话也找得到。</strong></p>
 
-上周你和开发 Agent 定了「支付失败最多重试三次」。今天，测试 Agent 在新会话里也能查到这个决定。后来上限改成两次，下一位 Agent 查到的是新版。项目历史里保留了原文、修改者和修改时间。
+开发把支付重试上限改成了两次，测试却还在按旧规则写用例。用 **ContextDock** 把决定、验证结果和待办放进同一个项目。换工具、开新会话，下一位 Agent 也能查到最新版本和修改依据。
 
-ContextDock 把**个人长期记忆、项目决策和多 Agent 协作**放在你自己的电脑上。小渡在本地找出相关记录，由你决定给谁看。电脑保持在线并配置好私网后，手机用流量也能接着做。
+小渡把个人长期记忆留在你的电脑上。你可以让 Codex、Claude Code、Ollama 和其他工具通过 MCP、CLI 或 JSON Lines 接手同一个项目。配置好私网后，电脑保持在线，你能在手机上核对交接内容、派发任务、接收完成提醒。
 
-[下载 2.1.0][release] · [长期记忆入门](docs/memory.zh-CN.md) · [连接 DocThinker](docs/docthinker.zh-CN.md) · [项目记忆与 MCP](docs/project-memory.zh-CN.md) · [升级前备份](docs/backup.zh-CN.md)
+[下载 v2.2.0][release] · [手机配对](docs/phone-check.zh-CN.md) · [长期记忆](docs/memory.zh-CN.md) · [连接 DocThinker](docs/docthinker.zh-CN.md) · [24 个 MCP 工具](docs/projects.zh-CN.md#24-个-mcp-工具)
 
 [![小渡的记忆工作区，使用示例数据](docs/brand/memory-v2.zh-CN.webp)](docs/memory.zh-CN.md)
 
-### 用两个 Agent 试一次跨会话记忆
+## 试一次从开发到测试的交接
 
-安装后在同一个测试项目中执行。下面用两个本地身份走一遍真实的写入和召回，不需要模型密钥。
+[安装后](#下载)，在一个空的测试目录执行下面四行。`backend` 和 `qa` 是两个本地身份。示例会实际写入项目记录，无需模型密钥。独立版请把 `contextdock` 换成解压后的可执行文件路径。
 
 ```sh
-contextdock --project . --agent backend memory publish "支付失败最多重试三次" --kind decision
-contextdock --project . --agent qa memory recall "支付失败"
+contextdock --agent backend memory publish "支付失败最多重试两次。" --kind decision
+contextdock --agent backend handoff "支付失败时已验证第一次重试，请检查第二次重试失败后是否停止。" --task "验证支付重试上限" --to qa
+contextdock --agent qa find "支付失败"
+contextdock --agent qa --lang zh brief
 ```
 
-这条决策对项目成员可见。个人偏好可以单独保存在小渡的「记忆」里，需要时选中、预览，再交给一位或两位 Agent。通过 MCP、CLI 或 JSON Lines 接入的工具也能共用同一个项目。
+`find` 会同时找到规则（`source=memory`）和交接原文（`source=note`）。`brief` 把交给 QA 的任务和最新决定放在前面，合并自动进度记录。想查旧版本时，用 `contextdock memory history 1`，把 `1` 换成实际记忆编号。
 
-归档前用 `contextdock memory get 1` 核对当前版本。若返回的是编号 1、版本 1，运行 `contextdock memory archive 1 --revision 1`。编号和版本以实际结果为准，详见[项目记忆命令](docs/project-memory.zh-CN.md)。
+**要交给真实模型处理**，请按[交接与网关指南](docs/agent-runtime.zh-CN.md)启动执行器。手机派发前会显示接收者、任务和关联的交接正文，确认后才会发送。Codex 可选用支持流式 Responses API 的网关。其他笔记、个人记忆和源文件不会自动附上。
 
-> **开发分支** · 下列修复尚未包含在上方的 2.1.0 下载中。用 `contextdock find "支付失败"` 同时找项目决策和阻塞记录，`brief` 默认展示至多三条最近的有效决定。把交接正文和任务一起创建，派发前可预览模型会收到的内容。[完整交接与 Codex 网关](docs/agent-runtime.zh-CN.md) · [可移植配置](docs/client-config.zh-CN.md) · [并发与维护](docs/concurrency.zh-CN.md) · [提醒示例](docs/reminder-input.zh-CN.md)
+### 从 v2.1 升级
+
+先[备份个人空间](docs/backup.zh-CN.md)和[项目日志](docs/project-backup.zh-CN.md)。暂停旧执行器，替换程序后重启客户端并刷新手机页面。原有的固定路径配置会保留。
+
+| 如果你在用 | v2.2.0 的变化 |
+| --- | --- |
+| [明文交接脚本](docs/transfer.zh-CN.md) | 先用 `export FILE --dry-run` 核对数量。写文件须加 `--notes-only` 或 `--full`。后者含归档、过期和已更正的旧正文，请先审阅再分享。 |
+| [自动备份](docs/project-backup.zh-CN.md#在自动化中使用) | 无终端时，用 `--passphrase-stdin` 从受保护的管道读取口令。 |
+| [编辑器和 MCP 客户端](docs/client-config.zh-CN.md) | 新配置从项目根目录启动，默认通过 PATH 查找 `contextdock`。独立版可用 `init codex --absolute-paths` 固定程序路径。 |
+| [大型项目](docs/concurrency.zh-CN.md) | 本机读写采用 WAL。旧项目已有大量记忆时，运行 `contextdock maintain --reindex` 建立索引。 |
+
+[查看全部变化](CHANGELOG.md) · [召回、纠错和归档](docs/project-memory.zh-CN.md) · [提醒和时区](docs/reminder-input.zh-CN.md)
 
 ### 换电脑后，接着上次的决定做
 
-**v2.1.0** 可以把项目笔记、任务和每一版决策加密带走。先在旧电脑安装新版，暂停写入，在仓库外运行第一行。把备份和项目文件分别带到新电脑，再运行后两行。将示例路径换成实际项目目录。
+可以把项目笔记、任务和每一版决策加密带走。先在旧电脑安装新版，暂停写入，在仓库外运行第一行。把备份和项目文件分别带到新电脑，再运行后两行。将示例路径换成实际项目目录。
 
 ```sh
 contextdock --project ./old-checkout project backup ./work.cdenc
@@ -40,7 +53,6 @@ contextdock --project ./new-checkout project restore ./work.cdenc
 
 恢复只接受空项目日志。已领取的任务会重新开放，请先核对旧电脑上的执行结果。两台电脑后续各自工作。[换机指南](docs/project-backup.zh-CN.md) · [旧项目改名后找回记录](docs/project-recovery.zh-CN.md) · [单独备份个人空间](docs/backup.zh-CN.md)
 
-- **给另一个项目交接**时，用[明文导出和导入](docs/transfer.zh-CN.md)。先用 `export FILE --dry-run` 预览。在此分支，写文件须选择 `--notes-only` 或 `--full`。**已发布的 2.1.0 直接执行 `export FILE` 会包含历史原文。**
 - **多个 Agent 协作**时，用 `--task-version` 传回领取结果中的任务版本。其他任务的变化不会使它跳号。
 - **查看召回依据**时，用 `contextdock memory recall "付款失败" --min-score 1.5`。结果会列出命中词和别名。`brief` 优先显示近期仍有效的决策正文。
 
@@ -118,7 +130,7 @@ contextdock --agent qa context snapshot
 
 签名和公证状态见[版本说明][release]。运行前请核对[发布来源][release]和 [SHA-256][sha]。已有 Python 3.11+ 也可选用[中文图文启动包][starter]，首次启动需联网下载依赖。
 
-**不用模型也能试。** 打开[桌面窗口](docs/desktop.zh-CN.md)，保留「只在本机」，先不选模型。点「启动并打开助理」，在浏览器输入「明天下午三点提醒我取快递」。核对时间并保存，再打开「待办」查看。
+**不用模型也能试。** 打开[桌面窗口](docs/desktop.zh-CN.md)，保留「只在本机」，先不选模型。点「启动并打开助理」，在浏览器输入「明天下午 3 点提醒我取快递」。核对时间并保存，再打开「待办」查看。
 
 想让模型回答，可以在电脑上安装并登录 Codex CLI、Claude Code，或准备一个 [Ollama 本地模型](docs/ollama.zh-CN.md)。停止当前服务，在桌面窗口点「选择模型」，勾选想用的模型，重新启动。云端调用可能产生费用。
 
@@ -189,11 +201,11 @@ contextdock doctor
 
 [个人助理指南](docs/personal.zh-CN.md) · [设计依据与已有项目接入](docs/personal-agent.zh-CN.md) · [更新记录](CHANGELOG.md) · [参与开发](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v2.1.0
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0-linux-x86_64.tar.gz
-[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0-Starter.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.1.0/ContextDock-2.1.0.zip
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v2.2.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0-linux-x86_64.tar.gz
+[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0-Starter.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0.zip

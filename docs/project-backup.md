@@ -10,7 +10,7 @@ Use **project backup** when the new computer needs your existing task board, not
 
 ## On the original computer
 
-Install ContextDock 2.1.0 on both computers. Stop workers and other writers and check any pending external actions. Run this command from a private local directory outside the repository. Replace the example project path with your checkout.
+Install ContextDock 2.2.0 on both computers. Stop workers and other writers and check any pending external actions. Run this command from a private local directory outside the repository. Replace the example project path with your checkout.
 
 ```sh
 contextdock --project ./old-checkout project backup ./work.cdenc
