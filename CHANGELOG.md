@@ -9,6 +9,7 @@
 - Read established journals without taking a writer lock. Use WAL for local projects, disconnect copies with `project unlink` and check or compact a journal with `maintain`.
 - New client registrations use portable paths and local ignore rules. Existing pinned setups stay intact.
 - Show recent decisions in the brief, group automated activity, search shared notes and memories with `find` or `context_find` and index larger project libraries.
+- Keep long conversation titles and linked memory options inside their controls in WebKit, including during mobile transitions.
 - Parse the reminder examples as displayed and support explicit offsets in due times. Add opt-in local time fields and consistent CLI JSON envelopes.
 
 ## 2.1.0

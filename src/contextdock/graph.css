@@ -119,6 +119,8 @@ html[data-theme=dark] .map-memory { --spot:#efb49c; --wash:#412f2b }
 .map-memory-edit summary { padding:10px 0; cursor:pointer; font-weight:600 }
 .map-memory-edit[open] { background:var(--map-mint); padding:3px 12px 12px; border-radius:12px }
 .map-memory-edit input,.map-memory-edit select { display:block; min-width:0; width:100%; min-height:43px; padding:8px; margin-bottom:8px; border:1px solid var(--line); border-radius:9px; background-color:var(--surface); color:var(--ink); font-size:16px; text-overflow:ellipsis }
+/* WebKit can include the full native option label in the inspector's scroll area. */
+.map-memory-edit select { contain:paint }
 .map-memory-edit p:empty { display:none }
 .map-memory-edit p { margin-bottom:9px; overflow-wrap:anywhere; color:var(--body) }
 .map-memory-edit .solid { width:100% }

@@ -241,7 +241,8 @@ body[data-view=chat] #content {
   min-height:calc(100dvh - var(--bar)); padding-bottom:calc(var(--nav) + 16px);
 }
 #chat { flex:1 }
-#thread-select { width:100%; margin-top:17px; text-overflow:ellipsis }
+/* Keep long native option labels inside the control during WebKit page transitions. */
+#thread-select { contain:paint; width:100%; margin-top:17px; text-overflow:ellipsis }
 #turns { display:grid; grid-template-columns:minmax(0,1fr); gap:22px; padding:24px 0; scroll-margin-bottom:250px }
 .turn { max-width:94%; padding:0 4px }
 .turn.me { justify-self:end; max-width:86%; background:var(--tint); border-radius:18px 18px 3px 18px; padding:12px 17px }

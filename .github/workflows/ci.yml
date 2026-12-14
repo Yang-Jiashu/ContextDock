@@ -76,7 +76,7 @@ jobs:
       - name: Verify the web workspace on loopback
         run: |
           python -m pip install . playwright
-          python -m playwright install --with-deps chromium
+          python -m playwright install --with-deps chromium webkit
           python examples/check_dock.py
           python examples/check_activity.py
           python examples/check_appearance.py
@@ -86,6 +86,10 @@ jobs:
           python examples/check_relay.py
           python examples/check_graph.py
           python examples/check_remote.py
+      - name: Check long handoffs and memory titles in WebKit
+        run: |
+          python examples/check_relay.py --browser webkit
+          python examples/check_graph.py --browser webkit
 
   migration:
     name: Build synthetic migration sample on Linux
