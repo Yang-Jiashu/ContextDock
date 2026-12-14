@@ -9,6 +9,7 @@ Keep the ContextDock data directory on a local disk. Multiple clients on the sam
 - The first registration or schema upgrade needs write access. On a registered, current project, reads such as `task list` and `brief` use query-only transactions. They see committed records even while another client edits a task.
 - A new local project uses SQLite write-ahead logging (WAL). An existing journal switches on its next write once SQLite can change modes. Readers keep their snapshots while writers commit. SQLite still admits one writer at a time.
 - A competing writer waits up to five seconds for a busy lock. If the journal stays busy, let the other operation finish, check the latest task or note, then retry. Reuse the same request ID for the same creation request. If the task version has changed, check the current owner before acting.
+- Idle workers check the queue in a read transaction. A short lock during reindexing can delay heartbeats or result storage. The worker retries rolled-back database operations within a time limit and never reruns a model call on a lock retry. A lost lease still stops the session. Check for prior side effects before dispatching again.
 - Personal databases, encrypted vaults and the local project registry keep their existing journaling modes.
 
 ## Storage and backups

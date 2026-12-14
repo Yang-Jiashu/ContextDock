@@ -32,7 +32,7 @@ _FIELDS = {
     "memory_unlink": {"source", "target", "kind", "source_revision", "target_revision"},
     "remember": {"body", "request_id"},
     "memory_source": {"memory_id"},
-    "forget": {"memory_id"},
+    "forget": {"memory_id", "expected_revision"},
     "add": {"title", "due_at", "request_id"},
     "set_done": {"item_id", "done"},
     "remove": {"item_id"},
@@ -107,8 +107,8 @@ def mutate(store, path, data, device, *, planner=None):
         expected = expected | {"memory_ids"}
     if key == "remember":
         expected = expected | ({"source_task_id", "kind", "valid_until"} & data.keys())
-    if key == "forget" and "expected_revision" in data:
-        expected = expected | {"expected_revision"}
+    if key == "forget" and type(data.get("expected_revision")) is not int:
+        raise ValueError("Refresh and confirm the current memory revision before deleting")
     if set(data) != expected:
         raise ValueError("Unexpected or missing fields")
     if key == "memory_suggest":

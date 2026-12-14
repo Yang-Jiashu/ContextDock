@@ -51,6 +51,8 @@ contextdock --project ./new-checkout project restore ./work.cdenc --dry-run
 contextdock --project ./new-checkout project restore ./work.cdenc
 ```
 
+**如果你在项目内使用个人助理**，其中的私人记忆和待办需要单独加密迁移。两台电脑都用[更新后的源码](docs/attached-backup.zh-CN.md)，趁写入仍暂停，在旧电脑上运行 `contextdock --project ./old-checkout backup --attached ./private.cdenc`。新电脑先恢复共享项目，再恢复私人文件，最后启动客户端。已发布的 2.2.0 下载包还没有此选项。
+
 恢复只接受空项目日志。已领取的任务会重新开放，请先核对旧电脑上的执行结果。两台电脑后续各自工作。[换机指南](docs/project-backup.zh-CN.md) · [旧项目改名后找回记录](docs/project-recovery.zh-CN.md) · [单独备份个人空间](docs/backup.zh-CN.md)
 
 - **多个 Agent 协作**时，用 `--task-version` 传回领取结果中的任务版本。其他任务的变化不会使它跳号。

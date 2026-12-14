@@ -1,5 +1,6 @@
 """Authenticated, portable project snapshots. Never restore executable schema or leases."""
 
+import hashlib
 import json
 import os
 import re
@@ -11,7 +12,8 @@ from . import backup_crypto, project_memory, transfer
 from .store import _CLAIMS, _TASK_REQUESTS, KINDS, _files, name
 
 _MAGIC = b"CDPJENC\x01"
-_FORMAT = "contextdock.project.backup.v1"
+_FORMAT = "contextdock.project.backup.v2"
+_LEGACY = "contextdock.project.backup.v1"
 _LINE_LIMIT = 1024 * 1024
 _INVALID = "Invalid or incomplete ContextDock project backup."
 _SEQUENCES = ("notes", "tasks", "project_memories")
@@ -154,33 +156,59 @@ def _stats(db, counts):
     }
 
 
+def _scope(store):
+    # Distinguish even two empty, identically named source journals. Do not
+    # disclose the path, local workspace ID, or presence of private records.
+    meta = store.path.stat()
+    identity = f"project-v2/{store.workspace_id}/{meta.st_dev}/{meta.st_ino}"
+    return hashlib.sha256(identity.encode()).hexdigest()
+
+
 def _dump(store, stream):
     with store._transaction() as db:
         db.execute("PRAGMA trusted_schema=OFF")
-        tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        # The original project label participates in note deduplication and
-        # pre-v2.1 memory identities even when the new checkout has another name.
-        _write(stream, [_FORMAT, transfer._project(store.origin_project)])
-        counts = {}
-        for table, columns in _COLUMNS.items():
-            count = (
-                db.execute(f"SELECT count(*) FROM {table}").fetchone()[0] if table in tables else 0
-            )
-            _write(stream, [table, count])
-            counts[table] = count
-            if not count:
-                continue
-            for record in db.execute(f"SELECT {columns} FROM {table}"):
-                row = list(record)
-                if table in _BLOBS:
-                    index = _BLOBS[table]
-                    if not isinstance(row[index], bytes):
-                        raise ValueError(_INVALID)
-                    row[index] = row[index].hex()
-                _write(stream, _checked(table, row))
-        sequences = dict(db.execute("SELECT name,seq FROM sqlite_sequence"))
-        _write(stream, [sequences.get(t, 0) for t in _SEQUENCES])
+        counts = _records(db, stream, store.origin_project, _scope(store))
         return _stats(db, counts)
+
+
+def _fingerprint(db, origin, scope):
+    # Hash the exact shared archive, excluding worker leases, temporary
+    # indexes and all private tables. Never write those rows into its companion.
+    digest = hashlib.sha256()
+
+    class Sink:
+        write = staticmethod(digest.update)
+
+    _records(db, Sink, origin, scope)
+    return digest.hexdigest()
+
+
+def _records(db, stream, origin, scope):
+    tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    # The original project label participates in note deduplication and
+    # pre-v2.1 memory identities even when the new checkout has another name.
+    _write(stream, [_FORMAT, transfer._project(origin), scope])
+    counts = {}
+    for table, columns in _COLUMNS.items():
+        count = db.execute(f"SELECT count(*) FROM {table}").fetchone()[0] if table in tables else 0
+        _write(stream, [table, count])
+        counts[table] = count
+        if not count:
+            continue
+        # Stable order binds the private companion to the exported rows, even
+        # if the source and destination have different physical row order.
+        order = "1,2" if table in ("task_claims", "project_memory_versions") else "1"
+        for record in db.execute(f"SELECT {columns} FROM {table} ORDER BY {order}"):
+            row = list(record)
+            if table in _BLOBS:
+                index = _BLOBS[table]
+                if not isinstance(row[index], bytes):
+                    raise ValueError(_INVALID)
+                row[index] = row[index].hex()
+            _write(stream, _checked(table, row))
+    sequences = dict(db.execute("SELECT name,seq FROM sqlite_sequence"))
+    _write(stream, [sequences.get(t, 0) for t in _SEQUENCES])
+    return counts
 
 
 def save(store, path, passphrase):
@@ -234,14 +262,25 @@ def _prepare(db, origin):
         db.execute(ddl)
     db.execute(
         "CREATE TABLE project_journal_origin (slot INTEGER PRIMARY KEY CHECK(slot=1), "
-        "origin TEXT NOT NULL)"
+        "origin TEXT NOT NULL, source_scope TEXT, source_digest TEXT, installed_digest TEXT)"
     )
-    db.execute("INSERT INTO project_journal_origin VALUES(1,?)", (origin,))
+    db.execute("INSERT INTO project_journal_origin(slot,origin) VALUES(1,?)", (origin,))
 
 
 def _load(store, db, stream):
     header = _read(stream)
-    if not isinstance(header, list) or len(header) != 2 or header[0] != _FORMAT:
+    if not isinstance(header, list) or not header:
+        raise ValueError(_INVALID)
+    if len(header) == 2 and header[0] == _LEGACY:
+        scope = None
+    elif (
+        len(header) == 3
+        and header[0] == _FORMAT
+        and isinstance(header[2], str)
+        and re.fullmatch("[0-9a-f]{64}", header[2])
+    ):
+        scope = header[2]
+    else:
         raise ValueError(_INVALID)
     origin = transfer._project(header[1])
     _prepare(db, origin)
@@ -274,6 +313,8 @@ def _load(store, db, stream):
             raise ValueError(_INVALID)
         db.execute("INSERT INTO sqlite_sequence(name,seq) VALUES(?,?)", (table, high))
     counts = _stats(db, counts)
+    if scope:
+        original = _fingerprint(db, origin, scope)
     from .project_search import rebuild
 
     rebuild(db)
@@ -296,6 +337,15 @@ def _load(store, db, stream):
         db.execute(
             "UPDATE tasks SET status='open', owner=NULL, updated_at=?,revision=? WHERE id=?",
             (note["created_at"], note["id"], ident),
+        )
+    if scope:
+        # Interrupted tasks gain recovery notes and a new revision on this
+        # computer. Keep the pre/post identities so that only this transition
+        # is allowed between the two restores.
+        installed = _fingerprint(db, origin, scope) if counts["reopened"] else original
+        db.execute(
+            "UPDATE project_journal_origin SET source_scope=?,source_digest=?,installed_digest=? WHERE slot=1",
+            (scope, original, installed),
         )
     return origin, counts
 

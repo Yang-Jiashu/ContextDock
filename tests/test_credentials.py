@@ -28,6 +28,12 @@ def project(tmp_path):
     "value",
     [
         "数据库密码是 Passw0rd123",
+        "密码是必填项123",
+        "password is required123",
+        "password=required",
+        "密码：必填项",
+        "A password is required. API_KEY=example",
+        "密码是必填项。\n数据库密码是 Passw0rd123",
         "密钥： not-a-key",
         "令牌 ＝ test",
         "生产" + _JWT + "请保管",
@@ -66,6 +72,10 @@ def test_same_guard_without_disclosure(project, value):
     "text",
     [
         "确认数据库密码是否已轮换",
+        "密码是必填项。",
+        "密码是必填字段",
+        "A password is required.",
+        "Password is required",
         "登录失败时，用户可重置密码。",
         "Rotate the API key tomorrow. Do not commit credentials.",
         "task-" + "a" * 32,

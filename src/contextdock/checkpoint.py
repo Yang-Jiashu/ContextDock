@@ -42,6 +42,10 @@ def _snapshot(store: Store):
                 "git",
                 "-C",
                 str(store.root),
+                # Don't walk up to a parent checkout from a standalone project.
+                # Git accepts either its directory or a linked worktree's file.
+                "--git-dir=.git",
+                "--work-tree=.",
                 "--no-optional-locks",
                 "-c",
                 "core.fsmonitor=false",

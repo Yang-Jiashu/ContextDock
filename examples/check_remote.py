@@ -254,7 +254,7 @@ def verify(browser: Browser, url: str, codes, desktop: Store, reviewer: Store, s
 
         # Open the same deep link that notificationclick uses for a closed app.
         primary = first.new_page()
-        primary.goto(url + "#task=" + str(payload["task_id"]))
+        primary.goto(url + f"#task={payload['task_id']}&scope={payload['scope']}")
         expect(primary.locator("#result-dialog")).to_contain_text("Sensitive finish details")
         primary.locator("#result-handoff").tap()
         expect(primary.locator("#phone-body")).to_have_value(
@@ -286,6 +286,68 @@ def verify(browser: Browser, url: str, codes, desktop: Store, reviewer: Store, s
         expect(alternate.locator("#push-test")).to_be_hidden()
         check_push_recovery(alternate, sender)
         assert not errors, errors
+
+
+def verify_workspace_switch(browser, origin, proxy, root):
+    """Re-pair on one URL while the old project's action dialog is still open."""
+    for folder in ("Alpha", "Beta"):
+        (root / folder).mkdir()
+    alpha, beta = (Store(root / name, "phone", home=root / "data") for name in ("Alpha", "Beta"))
+    for project, label in ((alpha, "Alpha"), (beta, "Beta")):
+        project.handoff(NOTE, task_title=label + " task")
+    with browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, locale="en-US"
+    ) as context:
+        context.set_default_timeout(10000)
+        with (
+            make_remote_server(alpha, origin=origin, edit=True, sender=Recorder()) as old,
+            running(old),
+        ):
+            proxy.backend_port = old.server_port
+            first = context.new_page()
+            pair(first, origin + "/", old.codes[0])
+            first.locator("#tasks-tab").tap()
+            first.locator('[data-action="claim"]').first.tap()
+            expect(first.locator(".phone-target")).to_have_text("Alpha task")
+            # Simulate background tabs offline between stopping and re-pairing.
+            first.route("**/api/board", lambda route: route.abort("internetdisconnected"))
+            sleeping = context.new_page()
+            sleeping.goto(origin + "/")
+            expect(sleeping.locator("#project")).to_have_text("Alpha")
+            sleeping.route("**/api/board", lambda route: route.abort("internetdisconnected"))
+        with (
+            make_remote_server(beta, origin=origin, edit=True, sender=Recorder()) as fresh,
+            running(fresh),
+        ):
+            proxy.backend_port = fresh.server_port
+            second = context.new_page()
+            pair(second, origin + "/", fresh.codes[0])
+            expect(second.locator("#project")).to_have_text("Beta")
+            # An already-open modal must fail even before the next poll.
+            first.bring_to_front()
+            with first.expect_response("**/api/task") as response:
+                first.locator("#phone-submit").tap()
+            assert response.value.status == 412
+            expect(first.locator("#phone-dialog")).to_have_count(0)
+            expect(first.locator("#pair-notice")).to_contain_text("service changed")
+            assert alpha.get("task", 1)["task"]["status"] == "open"
+            assert beta.get("task", 1)["task"]["status"] == "open"
+            sleeping.bring_to_front()
+            sleeping.unroute("**/api/board")
+            sleeping.evaluate("refresh()")
+            expect(sleeping.locator("#pair-notice")).to_contain_text("service changed")
+            expect(sleeping.locator("#phone-handoff")).to_have_count(0)
+            # An old alert or an unbound legacy link must not open a reused ID.
+            beta.change_task(1, "claim")
+            beta.change_task(1, "finish", "Beta result")
+            for suffix in ("&scope=" + old.scope, ""):
+                with context.new_page() as page:
+                    page.goto(origin + "/#task=1" + suffix)
+                    expect(page.locator("#toast")).to_contain_text("earlier connection")
+                    expect(page.locator("#result-dialog")).to_have_count(0)
+            second.goto("about:blank")
+            second.goto(origin + "/#task=1&scope=" + fresh.scope)
+            expect(second.locator("#result-dialog")).to_contain_text("Beta result")
 
 
 def main():
@@ -320,6 +382,7 @@ def main():
                     )
                 with getattr(pw, engine).launch(**options) as browser:
                     verify(browser, origin + "/", list(server.codes), desktop, reviewer, sender)
+                    verify_workspace_switch(browser, origin, proxy, root)
                     print(
                         f"Remote dashboard passed on {engine} {browser.version} with simulated push delivery."
                     )

@@ -51,6 +51,8 @@ contextdock --project ./new-checkout project restore ./work.cdenc --dry-run
 contextdock --project ./new-checkout project restore ./work.cdenc
 ```
 
+**If you use the personal assistant inside a project**, its private memories and reminders need a separate encrypted file. With both machines running the [updated source](docs/attached-backup.md), save it on the old computer with `contextdock --project ./old-checkout backup --attached ./private.cdenc` while writers are still paused. Restore the shared project first, then the private file before resuming work. The published 2.2.0 downloads lack this option.
+
 Restore requires an empty journal. Claimed tasks reopen for review. Check previous side effects before resuming work. Changes after the move stay local to each computer. [Move a project](docs/project-backup.md) · [Recover a renamed legacy project](docs/project-recovery.md) · [Move personal data separately](docs/backup.md)
 
 - **Coordinate agents.** Send the claim’s task-local version back with `--task-version`. Other tasks leave this number unchanged.

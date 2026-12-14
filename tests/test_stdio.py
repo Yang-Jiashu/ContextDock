@@ -90,6 +90,24 @@ print(json.dumps({{"protocol":"contextdock.worker.v1","answer":"处理完成"}})
     assert not phone.search("local diagnostic")["notes"]
 
 
+@pytest.mark.parametrize("reply", ["密码是必填项。", "A password is required.", "password=test"])
+def test_adapter_form_messages_and_credential_diagnostics(project, script, monkeypatch, reply):
+    store, phone = project
+    response = json.dumps({"protocol": stdio.PROTOCOL, "answer": reply})
+    script.write_text(f"print({response!r})", encoding="utf-8")
+    task = queue(store, phone, monkeypatch)["task"]
+    worker.run_worker(store, "stdio", adapter=str(script), once=True)
+    updated = phone.get("task", task["id"])["task"]
+    blockers = [n["body"] for n in phone.read()["notes"] if n["kind"] == "blocker"]
+    if reply == "password=test":
+        assert updated["status"] == "open" and updated["summary"] is None
+        assert len(blockers) == 1 and "redacted reply" in blockers[0]
+        assert "restart" not in blockers[0] and reply not in str(phone.read())
+    else:
+        assert updated["status"] == "done" and updated["summary"] == reply
+        assert not blockers
+
+
 def test_two_independent_personal_adapters_with_memory_and_replies(script, tmp_path, monkeypatch):
     phone = assistant.workspace(None, tmp_path / "state")
     personal.remember(phone, body="上午开会。", request_id="m")

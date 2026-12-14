@@ -56,10 +56,17 @@ class Notifications:
     """Track one completion cursor per endpoint for the life of a remote server."""
 
     def __init__(
-        self, store: Store, sender, *, reminders_enabled: bool = False, conversations_only=False
+        self,
+        store: Store,
+        sender,
+        *,
+        reminders_enabled: bool = False,
+        conversations_only=False,
+        scope: str | None = None,
     ):
         self._store = store
         self._sender = sender
+        self._scope = scope
         self._conversations_only = conversations_only
         self._reminders_enabled = reminders_enabled and not conversations_only
         self._devices: dict[str, _Destination] = {}
@@ -114,6 +121,8 @@ class Notifications:
                 return "gone"
             subscription = target.subscription
             payload = _payload(target.lang, task_id, todo_id)
+            if self._scope and (task_id is not None or todo_id is not None):
+                payload["scope"] = self._scope
         try:
             result = self._sender.send(subscription, payload, ttl=ttl)
         except OSError:

@@ -27,6 +27,10 @@ final class Changes {
                     messages.add("任务 #"+task+" 已完成。点按查看对话。");
             }
         }
+        if (!Client.canEdit(state)) {
+            if (started==null) started=now;
+            return messages;
+        }
         JSONArray todos=state.getJSONArray("todos");
         for (int i=0; i<todos.length(); i++) {
             JSONObject item=todos.getJSONObject(i);

@@ -64,7 +64,7 @@ struct Chats: View {
                 }
                 if state.threads.isEmpty {
                     ContentUnavailableView("暂无对话", systemImage: "bubble.left.and.bubble.right",
-                        description: Text("从一个问题开始。还可以请不同的助手接着做。"))
+                        description: Text(state.phone.edit ? "从一个问题开始。还可以请不同的助手接着做。" : "只读连接仅显示近期对话。"))
                 }
                 ForEach(Conversation.Activity.allCases, id: \.self) { activity in
                     let conversations = state.threads.filter { $0.activity == activity }

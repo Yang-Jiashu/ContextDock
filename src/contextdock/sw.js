@@ -3,10 +3,12 @@
 self.addEventListener("install",event=>event.waitUntil(self.skipWaiting()));
 self.addEventListener("activate",event=>event.waitUntil(self.clients.claim()));
 const validId=value=>Number.isSafeInteger(value) && value>0;
+const validScope=value=>typeof value==="string" && /^[a-f0-9]{32}$/.test(value);
 self.addEventListener("push",event=>{
-  let task=null, todo=null, zh=false;
+  let task=null, todo=null, scope=null, zh=false;
   try {
     const data=event.data.json();
+    if (validScope(data.scope)) scope=data.scope;
     if (validId(data.todo_id)) todo=data.todo_id;
     else if (validId(data.task_id)) task=data.task_id;
     zh=/[\u4e00-\u9fff]/.test(String(data.body));
@@ -20,15 +22,17 @@ self.addEventListener("push",event=>{
     body=zh ? "任务 #"+task+" 已完成，点按查看结果。" : "Task #"+task+" is complete. Tap to see the result.";
     tag="contextdock-task-"+task;
   }
+  if (scope && (task||todo)) tag+="-"+scope;
   event.waitUntil(self.registration.showNotification("ContextDock",{
-    body,icon:"/icon-192.png",tag,data:todo ? {todo} : {task}
+    body,icon:"/icon-192.png",tag,data:todo ? {todo,scope} : {task,scope}
   }));
 });
 self.addEventListener("notificationclick",event=>{
   event.notification.close();
-  const {task,todo}=event.notification.data || {};
+  const {task,todo,scope}=event.notification.data || {};
   const url=new URL("/",self.location.origin);
   const target=validId(todo) ? {todo} : validId(task) ? {task} : null;
+  if (target && validScope(scope)) target.scope=scope;
   if (target) url.hash=new URLSearchParams(target).toString();
   event.waitUntil((async()=>{
     const tabs=await self.clients.matchAll({type:"window",includeUncontrolled:true});

@@ -231,14 +231,15 @@ def converse(page: Page, other: Page, desktop: Store, lease: str, sender: Record
 def notification_links(page: Page, url: str, todo: int, task: int) -> Page:
     # Reopen the URLs used by notificationclick when the app has been closed.
     context = page.context
+    scope = page.locator("html").get_attribute("data-service-scope")
     page.close()
     with context.new_page() as reminder:
-        reminder.goto(f"{url}#todo={todo}")
+        reminder.goto(f"{url}#todo={todo}&scope={scope}")
         row = reminder.locator(f"#todo-{todo}")
         expect(row).to_be_visible()
         expect(row).to_contain_text(REMINDER)
     result = context.new_page()
-    result.goto(f"{url}#task={task}")
+    result.goto(f"{url}#task={task}&scope={scope}")
     expect(result.locator("#turns")).to_be_visible()
     expect(result.locator("#turns")).to_contain_text(FOLLOW_ANSWER)
     return result
@@ -351,10 +352,10 @@ def verify_reader(browser: Browser, reader, desktop: Store):
         assert reader.sender.messages.get(timeout=12)["task_id"] == task
         expect(find("#turns")).to_contain_text("行程已核对", timeout=10000)
         page.goto("about:blank")
-        page.goto(url + "#task=999999")
+        page.goto(url + f"#task=999999&scope={reader.scope}")
         expect(find("#toast")).to_contain_text("不在最近对话中")
         page.goto("about:blank")
-        page.goto(url + f"#task={task}")
+        page.goto(url + f"#task={task}&scope={reader.scope}")
         expect(find("#turns")).to_contain_text("行程已核对")
         find("#settings").tap()
         expect(find("#board-link")).to_be_hidden()

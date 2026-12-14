@@ -1,7 +1,9 @@
 "use strict";
 const $=id=>document.getElementById(id);
 const local=location.protocol==="http:";
-const key="contextdock.personal", locked="contextdock.remote.signedOut";
+const serviceScope=document.documentElement.dataset.serviceScope;
+const key="contextdock.personal", locked="contextdock.remote.signedOut."+serviceScope;
+let serviceChanged=false;
 const fragment=new URLSearchParams(location.hash.slice(1));
 if(location.hash) history.replaceState(null,"",location.pathname);
 let language=document.documentElement.dataset.language;
@@ -84,7 +86,7 @@ function when(s,includeZone=false){
 }
 let state=null, tag="", view="today", current=null, selected=new Set(), pending=null;
 let bearer="", revoking=false, busy=false, fresh=0, expireTimer, lastMinute="", newChat=false;
-let target={todo:Number(fragment.get("todo")),task:Number(fragment.get("task"))};
+let target={todo:Number(fragment.get("todo")),task:Number(fragment.get("task")),scope:fragment.get("scope")};
 // Tab-local only. "Today" and the new-chat composer have distinct drafts.
 const drafts=new Map();
 function draftKey(page,id){
@@ -155,13 +157,21 @@ function errorText(e){
   return m||t("failed");
 }
 function headers(){
-  return local&&bearer?{Authorization:"Bearer "+bearer}:{};
+  const fields={"X-ContextDock-Scope":serviceScope};
+  if(local&&bearer)fields.Authorization="Bearer "+bearer;
+  return fields;
 }
 async function request(path,options){
   const controller=new AbortController();
   const id=setTimeout(()=>controller.abort(),15000);
   try{
-    return await fetch(path,{credentials:local?"omit":"same-origin",redirect:"error",cache:"no-store",signal:controller.signal,...options});
+    const response=await fetch(path,{credentials:local?"omit":"same-origin",redirect:"error",cache:"no-store",signal:controller.signal,...options});
+    if(response.status===412){
+      serviceChanged=true;
+      lock();
+      throw Error("Service changed. Reload the page.");
+    }
+    return response;
   }finally{clearTimeout(id);}
 }
 async function post(path,data){
@@ -187,6 +197,15 @@ function lock(message=""){
   $("app").hidden=true;$("gate").hidden=false;$("loading").hidden=true;$("pair-form").hidden=false;
   $("pair-error").textContent=message;
   renderAlerts(null);
+  if(serviceChanged){
+    target={};
+    $("pair-form").hidden=true;
+    $("loading").textContent=tr("电脑服务已切换。重新打开后请核对工作区。","The computer service changed. Reopen and check the workspace.");
+    $("loading").hidden=false;
+    $("retry-load").textContent=tr("打开当前工作区","Open current workspace");
+    $("retry-load").hidden=false;
+    $("retry-load").onclick=()=>location.assign("/");
+  }
 }
 async function pair(code){
   if($("pair-submit").disabled)return;
@@ -224,7 +243,7 @@ async function disconnect(){
 // A timer must not supersede the refresh requested by a user action.
 let refreshing=0;
 async function refresh(){
-  if(revoking || (local&&!bearer))return;
+  if(serviceChanged || revoking || (local&&!bearer))return;
   const stamp=++fresh;
   refreshing++;
   try{
@@ -508,7 +527,8 @@ function show(next,thread){
   Dock.switchPage(view,previousPage);
 }
 function openTarget(){
-  const {todo,task}=target; target={};
+  const {todo,task,scope}=target; target={};
+  if(scope!==serviceScope)return toast(tr("此通知属于此前的连接，无法在这里打开。","This alert belongs to an earlier connection."));
   if(todo&&!readOnly){
     show("todos");
     const row=$("todo-"+todo);
@@ -521,7 +541,7 @@ function openTarget(){
       show("chat",thread.id);
       $("task-"+task)?.scrollIntoView({block:"center"});
     }else if(readOnly)toast(tr("任务不在最近对话中，请在电脑上查看。","This task is outside recent chats. Check your computer."));
-    else location.assign("/board#task="+Number(task));
+    else location.assign("/board#task="+Number(task)+"&scope="+serviceScope);
   }
 }
 const randomId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
@@ -760,8 +780,8 @@ async function start(){
   translate();
   if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("message",e=>{
     if(!e.source||e.source!==navigator.serviceWorker.controller)return;
-    const {todo,task}=e.data||{};
-    if(Number.isSafeInteger(todo)||Number.isSafeInteger(task)){target={todo,task};refresh();}
+    const {todo,task,scope}=e.data||{};
+    if(Number.isSafeInteger(todo)||Number.isSafeInteger(task)){target={todo,task,scope};refresh();}
   });
   const code=fragment.get("pair");
   let mustRevoke=false;

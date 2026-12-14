@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Bind remote pages and notification links to one server session. A stale confirmation cannot claim a task in another project at the same address.
+- Require the displayed revision when deleting private memory from a phone. Check project suggestions again before inserting them. Respect read-only pairing in the native companion apps.
+- Move project-specific private data in its [own encrypted archive](docs/attached-backup.md). Upgrade the destination before writing a new project backup. Older project snapshots remain readable.
+- Preserve independent project markers inside a Git checkout. Support project names with Unicode spaces and joiners and return the actual file digest for notes-only exports.
+- Keep idle workers off the write lock and retry short database contention without repeating model calls. Recognize required-password validation messages and distinguish credential filtering from adapter errors.
+- Prioritize recent and reassigned handoffs after imports. Group task transitions in `find` and preserve language names such as C++ and C# in recall.
+
 ## 2.2.0
 
 **Upgrade from 2.1** · Back up project and personal data separately. Stop old workers before replacing the application. Restart clients and reload paired browsers so they can preview linked handoffs. Update export scripts before running them against this version. [Migration guide](docs/project-backup.md) · [Agent setup](docs/agent-runtime.md) · [CLI changes](docs/transfer.md)

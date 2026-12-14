@@ -189,7 +189,7 @@ contextdock --project ./copy project separate
 
 ## 存储与使用边界
 
-- 用 `contextdock info` 查看 SQLite 数据库路径，默认在 `~/.contextdock/`。Git 子目录和关联 worktree 共用主工作树的项目记录。独立克隆通常各自隔离。非 Git 项目请让各客户端选择同一目录。
+- 用 `contextdock info` 查看 SQLite 数据库路径，默认在 `~/.contextdock/`。普通 Git 子目录和关联 worktree 共用主工作树的项目记录。把带有 `.contextdock-id` 的独立目录移进另一仓库后，该目录仍保留独立身份。写入前用 `info` 核对。此时 Git checkpoint 会拒绝采集外层仓库的变更。独立克隆通常各自隔离。非 Git 项目请让各客户端选择同一目录。
 - 单独隔离记录可设置 `CONTEXTDOCK_HOME` 或在子命令前加 `--home /absolute/path`。初始化、命令行和面板都要指向同一目录。移动前先停用客户端并备份数据目录。个人空间与项目日志分别备份。
 - 仅在可信的本机账号下使用。Agent 名没有身份认证功能。项目日志和导出的 JSON 为明文，本机其他进程可能访问面板。请勿写入密钥或敏感信息，自动检查可能漏报。先核对其他 Agent 留下的记录再操作。客户端读取的内容可能送到模型服务商。
 - 停用某个 MCP 客户端时，删除相应配置里的 `contextdock` 项和指令文件里带标记的规则块。卸载软件会保留数据库。

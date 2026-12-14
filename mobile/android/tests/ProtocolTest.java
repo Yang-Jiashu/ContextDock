@@ -177,6 +177,16 @@ public final class ProtocolTest {
             .put("due_at",now.plusSeconds(10).toString());
         JSONObject state = new JSONObject().put("todos",new JSONArray().put(todo))
             .put("threads",new JSONArray().put(new JSONObject().put("turns",new JSONArray().put(turn))));
+        check(!Client.canEdit(null) && !Client.canEdit(state));
+        JSONObject access = new JSONObject().put("edit",true).put("read_only",true);
+        state.put("phone",access);
+        check(!Client.canEdit(state));
+        Changes observer = new Changes();
+        check(observer.accept(state,now).isEmpty());
+        turn.put("task_id",3);
+        check(observer.accept(state,now.plusSeconds(12)).size()==1);
+        access.put("read_only",false);
+        check(Client.canEdit(state));
         check(changes.accept(state,now).isEmpty());
         turn.put("task_id",2);
         check(changes.accept(state,now.plusSeconds(12)).size()==2);
@@ -195,6 +205,10 @@ public final class ProtocolTest {
         JSONObject initial = phone.get();
         check(initial.getJSONArray("todos").length()==0);
         check(initial==phone.get()); // Unchanged response, ETag reused.
+        initial.getJSONObject("phone").put("edit",false);
+        try { phone.post("redirect",new JSONObject()); throw new AssertionError(); }
+        catch(Client.Error error) {check(error.code==403);}
+        initial.getJSONObject("phone").put("edit",true);
         phone.post("add",new JSONObject().put("title","测试").put("due_at",JSONObject.NULL).put("request_id","a"));
         long id = phone.get().getJSONArray("todos").getJSONObject(0).getLong("id");
         phone.post("set_done",new JSONObject().put("item_id",id).put("done",true));
@@ -219,7 +233,15 @@ public final class ProtocolTest {
         check(phone.approve(followup,reviewed,"d",null).getLong("task_id")==receipt.getLong("task_id"));
         JSONObject next = waitForReply(phone,2);
         check(next.getJSONArray("turns").getJSONObject(1).getString("answer").equals("answer-review"));
-        phone.post("forget",new JSONObject().put("memory_id",id));
+        JSONObject oldMemory=phone.get().getJSONArray("memories").getJSONObject(0);
+        check(Client.forgetRequest(oldMemory).getLong("expected_revision")==1);
+        phone.post("memory_revise",Client.forgetRequest(oldMemory).put("kind","note")
+            .put("body","更正").put("valid_until",JSONObject.NULL));
+        try { phone.post("forget",Client.forgetRequest(oldMemory)); throw new AssertionError(); }
+        catch(Client.Error error) {check(error.code==409);}
+        JSONObject updated=phone.get().getJSONArray("memories").getJSONObject(0);
+        check(updated.getLong("revision")==2);
+        phone.post("forget",Client.forgetRequest(updated));
         check(phone.get().getJSONArray("memories").length()==0);
         schedules(phone,next.getLong("id"));
         goals(phone);

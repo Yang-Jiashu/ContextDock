@@ -154,3 +154,36 @@ def test_streaming_recall_has_identical_order_scores_and_fields(store):
     for query in ("payment retries", "revert", "next steps", "p"):
         expected = rank(query, rows, limit=20, min_score=0)
         assert pm.recall(store, query, limit=20, min_score=0)["memories"] == expected
+
+
+def test_find_prioritizes_content_over_repeated_automatic_transitions(store):
+    pm.publish(store, "支付回调最多重试两次", kind="decision")
+    store.handoff("支付回调第一次重试通过，请补充边界用例。", to_agent="QA", task_title="支付回调")
+    for _ in range(5):
+        task = store.change_task(1, "claim")
+        last = store.change_task(1, "release", expected_task_version=task["task_version"])
+    hits = find(store, "支付回调")["items"]
+    assert {h["kind"] for h in hits[:2]} == {"decision", "handoff"}
+    assert [h["id"] for h in hits[2:]] == [last["revision"]]
+    assert find(store, "支付回调", limit=2)["items"] == hits[:2]
+    assert len(store.search("支付回调")["notes"]) >= 11
+    # Even many different matching task titles cannot displace authored records.
+    for i in range(15):
+        store.create_task(f"支付回调 {i}")
+    assert find(store, "支付回调", limit=2)["items"] == hits[:2]
+
+
+def test_find_preserves_manual_imported_and_completed_task_text(store, tmp_path):
+    store.create_task("Billing ledger")
+    manual = store.write("Task #1 claimed · Billing ledger", kind="progress", files=["other"])
+    other = Store(tmp_path, "author", home=tmp_path / "other")
+    other.create_task("Billing ledger")
+    archive = tmp_path / "transfer.json"
+    export_bundle(other, archive)
+    import_bundle(store, archive)
+    store.change_task(1, "claim")
+    done = store.change_task(1, "finish", "Billing ledger reconciled")
+    hits = find(store, "ledger")["items"]
+    assert {h["id"] for h in hits if "origin" not in h} == {manual["id"], done["revision"]}
+    assert [h["origin"]["id"] for h in hits if "origin" in h] == [1]
+    assert find(store, "reconciled")["items"][0]["id"] == done["revision"]

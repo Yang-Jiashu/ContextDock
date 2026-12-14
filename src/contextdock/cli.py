@@ -173,6 +173,20 @@ def parser() -> argparse.ArgumentParser:
             "--vault", action="store_true", help="Copy or restore an encrypted personal vault"
         )
         protection.add_argument(
+            "--attached",
+            action="store_true",
+            help="Encrypted private assistant records for an explicit --project",
+        )
+        command.add_argument(
+            "--passphrase-stdin",
+            action="store_true",
+            help="With --attached, read a passphrase from a protected pipe",
+        )
+        if action == "restore":
+            command.add_argument(
+                "--dry-run", action="store_true", help="With --attached, verify without restoring"
+            )
+        protection.add_argument(
             "--encrypt",
             action="store_true",
             help="Prompt privately for a passphrase for an encrypted file (default: plaintext)",
@@ -406,7 +420,8 @@ def _passphrase(lang, *, confirm, vault=False, require_tty=False):
 
 def _project_password(args):
     if not args.passphrase_stdin:
-        return _passphrase(args.lang, confirm=args.operation == "backup", require_tty=True)
+        action = args.operation if args.command == "project" else args.command
+        return _passphrase(args.lang, confirm=action == "backup", require_tty=True)
     if sys.stdin is None or sys.stdin.isatty():
         raise ValueError("Use --passphrase-stdin only with a protected pipe or redirected file.")
     data = getattr(sys.stdin, "buffer", sys.stdin).readline(4099)
@@ -493,8 +508,16 @@ def run(args) -> dict | None:
     if args.command in ("backup", "restore"):
         from . import backup
 
+        if args.attached:
+            from . import attached_backup
+
+            if not getattr(args, "explicit_project", False):
+                raise ValueError("Use --project DIR before backup or restore with --attached.")
+            return attached_backup.command(args, _project_password(args))
+        if args.passphrase_stdin or getattr(args, "dry_run", False):
+            raise ValueError("Use --passphrase-stdin or --dry-run only with --attached.")
         if getattr(args, "explicit_project", False):
-            raise ValueError("Personal backup and restore do not accept --project")
+            raise ValueError("Personal backup and restore require --attached with --project")
         if args.vault:
             from . import vault
 

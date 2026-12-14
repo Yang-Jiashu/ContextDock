@@ -1172,6 +1172,7 @@ async function refresh() {
     const response=await fetch("/api/board",{
       cache:"no-store",signal:controller.signal,headers,credentials:remoteMode?"same-origin":"omit",redirect:"error"
     });
+    if (remoteMode && response.status===412) { changedService(); return; }
     if (mobileMode && response.status===401) { lockPhone(); return; }
     if (!response.ok && response.status!==304) throw new Error("unavailable");
     if (response.status!==304) {

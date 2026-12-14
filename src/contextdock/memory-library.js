@@ -293,9 +293,21 @@ const MemoryLibrary=(()=>{
     }
     display();return toggle;
   }
-  function addCopy(m,live){
-    if(!live())return;
-    const draft=$("composer");
+  async function addCopy(m,live,dlg,insert){
+    if(!live()||!dlg.live()||insert.disabled)return;
+    const draft=$("composer"), original=draft.value;
+    // Project changes are independent of the personal snapshot's ETag.
+    // Revalidate the exact copy, without silently substituting newer text.
+    insert.disabled=true;
+    try{
+      const data=await mutate("memory_suggest",{query:original.trim()});
+      if(!live()||!dlg.live()||draft.value!==original)return;
+      if(!data.project_memories?.some(item=>item.id===m.id&&same(m,item))){
+        clearMatches();consider();
+        toast(tr("项目记忆已变更或失效，请重新核对。","Project memory changed or expired. Review again."));
+        return;
+      }
+    }catch(e){dlg.error(e);return;}finally{insert.disabled=false;}
     const text=[draft.value,m.body].filter(Boolean).join("\n\n");
     if(text.length>draft.maxLength){toast(tr("超出草稿长度，请复制需要的部分。","Too long. Copy only the text you need."));return;}
     closeSheet();
@@ -317,9 +329,10 @@ const MemoryLibrary=(()=>{
     }
     for(const m of project){
       const row=el("article","memory-match");
+      const insert=button("light memory-insert",tr("插入草稿","Insert into draft"),()=>addCopy(m,live,dlg,insert));
       row.append(el("strong","",tr("项目副本 · 发送前请核对","Project copy · verify before sending")),
         el("small","",kindName(m)+" · "+m.created_by+" · v"+m.revision),
-        el("p","memory-body",m.body),button("light memory-insert",tr("插入草稿","Insert into draft"),()=>addCopy(m,live)));
+        el("p","memory-body",m.body),insert);
       dlg.panel.append(row);
     }
     for(const turn of episodes){

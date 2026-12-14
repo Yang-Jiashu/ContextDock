@@ -69,7 +69,7 @@ final class Companion: ObservableObject {
         guard let client, !busy else { return }
         busy = true
         defer { busy = false }
-        guard await ready(client), let state,
+        guard await ready(client), let state, state.phone.edit,
               state.todos.contains(where: { $0.id == item.id && !$0.done && $0.dueAt == item.dueAt }) else { return }
         warning = nil
         if reminders.remove(item.id) != nil {
@@ -357,7 +357,12 @@ private struct WorkspacePage: ViewModifier {
                     .disabled(dock.busy)
                 }
             }
-            .confirmationDialog("断开会请求撤销本次预约，并清除这台 iPhone 上当前空间的待办提醒。之后需重新配对。", isPresented: $disconnecting, titleVisibility: .visible) {
+            .confirmationDialog(
+                dock.state?.phone.edit == true
+                    ? "断开会请求撤销本次预约，并清除这台 iPhone 上当前空间的待办提醒。之后需重新配对。"
+                    : "断开后需重新配对。以前设置的本机待办提醒将保留。",
+                isPresented: $disconnecting, titleVisibility: .visible
+            ) {
                 Button("断开这台手机", role: .destructive) { Task { await dock.disconnect() } }
             }
     }
@@ -371,23 +376,30 @@ private struct Workspace: View {
     var body: some View {
         Group {
             if let state = dock.state {
-                TabView(selection: $area) {
-                    Today(state: state, area: $area, chatPath: $chatPath)
-                        .tabItem { Label("今天", systemImage: "sun.max") }
-                        .tag(Area.today)
+                TabView(selection: Binding(
+                    get: { state.phone.edit || area == .access ? area : .chats },
+                    set: { area = $0 }
+                )) {
+                    if state.phone.edit {
+                        Today(state: state, area: $area, chatPath: $chatPath)
+                            .tabItem { Label("今天", systemImage: "sun.max") }
+                            .tag(Area.today)
+                    }
                     Chats(state: state, chatPath: $chatPath, area: $area)
                         .tabItem { Label("对话", systemImage: "bubble.left.and.bubble.right") }
                         .badge(state.threads.filter { $0.activity == .interrupted }.count)
                         .tag(Area.chats)
-                    if state.plans != nil {
+                    if state.phone.edit && state.plans != nil {
                         Plans(state: state, area: $area, chatPath: $chatPath)
                             .tabItem { Label("预约", systemImage: "calendar.badge.clock") }
                             .badge(state.scheduled.filter(\.waiting).count)
                             .tag(Area.plans)
                     }
-                    Memories(state: state)
-                        .tabItem { Label("记忆", systemImage: "bookmark") }
-                        .tag(Area.memories)
+                    if state.phone.edit {
+                        Memories(state: state)
+                            .tabItem { Label("记忆", systemImage: "bookmark") }
+                            .tag(Area.memories)
+                    }
                     Access(state: state)
                         .tabItem { Label("连接", systemImage: "network") }
                         .tag(Area.access)
@@ -439,7 +451,11 @@ private struct Access: View {
                 }
                 .dockRows()
                 Section("提醒与隐私") {
-                    Text("本机铃铛只提醒已选待办，不推送任务结果。App 在前台每 5 秒刷新。其他设备完成或删除待办后，本机下次同步才会清除对应提醒。")
+                    if state.phone.edit {
+                        Text("本机铃铛只提醒已选待办，不推送任务结果。App 在前台每 5 秒刷新。其他设备完成或删除待办后，本机下次同步才会清除对应提醒。")
+                    } else {
+                        Text("只读连接无法同步待办，已安排的本机提醒仍会响起。使用可编辑连接同步后才能清理已完成或已删除的提醒。")
+                    }
                     Text("所有配对设备共享当前空间。分享答复前请检查是否含私人信息。")
                     if !state.isolated {
                         Text("已选择共享项目。发给模型的问题、选中的记忆和模型答复都可能由项目成员读取。")

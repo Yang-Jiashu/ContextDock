@@ -17,7 +17,7 @@ from tempfile import TemporaryDirectory, TemporaryFile
 from threading import Event, Thread
 
 from . import codex_gateway, ollama, stdio
-from .store import Store, clean, name
+from .store import CredentialError, JournalBusyError, Store, clean, name
 
 _HEARTBEAT = 8
 _LEASE = 40
@@ -81,6 +81,21 @@ def _clear_dispatches(db, agent):
     )
 
 
+def _retry_busy(stop, operation, *, deadline=None):
+    """Retry a rolled-back journal operation only. Never replay a model call."""
+    if deadline is None:
+        deadline = time.monotonic() + _LEASE
+    delay = 0.05
+    while True:
+        try:
+            return operation()
+        except JournalBusyError:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or stop.wait(min(delay, remaining)) or time.monotonic() >= deadline:
+                raise
+            delay = min(1, delay * 2)
+
+
 @contextmanager
 def _lease(
     store: Store,
@@ -98,6 +113,7 @@ def _lease(
             "CREATE TABLE IF NOT EXISTS worker_leases ("
             "agent TEXT PRIMARY KEY, engine TEXT NOT NULL, token TEXT NOT NULL, expires REAL NOT NULL)"
         )
+        deadline = time.monotonic() + _LEASE
         now = time.time()
         db.execute("DELETE FROM worker_leases WHERE expires <= ?", (now,))
         store._recover_claims(db)
@@ -120,18 +136,26 @@ def _lease(
 
     stop, lost = Event(), group if group is not None else Event()
 
+    def heartbeat():
+        with store._transaction(write=True) as db:
+            next_deadline = time.monotonic() + _LEASE
+            now = time.time()
+            if not db.execute(
+                "UPDATE worker_leases SET expires=? WHERE agent=? AND token=? AND expires>?",
+                (now + _LEASE, store.agent, token, now),
+            ).rowcount:
+                return None
+            # A different worker can disappear while this one stays up.
+            store._recover_claims(db)
+            return next_deadline
+
     def renew():
+        expires = deadline
         try:
             while not stop.wait(_HEARTBEAT):
-                with store._transaction(write=True) as db:
-                    now = time.time()
-                    if not db.execute(
-                        "UPDATE worker_leases SET expires=? WHERE agent=? AND token=? AND expires>?",
-                        (now + _LEASE, store.agent, token, now),
-                    ).rowcount:
-                        break
-                    # A different worker can disappear while this one stays up.
-                    store._recover_claims(db)
+                expires = _retry_busy(stop, heartbeat, deadline=expires)
+                if expires is None:
+                    break
         except (sqlite3.Error, ValueError, OSError):
             pass
         finally:
@@ -297,7 +321,7 @@ def _summary(engine, output, *, secret=None):
         raise ValueError("Answer too large")
     answer = raw.decode("utf-8")
     if secret and secret in answer:
-        raise ValueError("Unsafe model response")
+        raise CredentialError("Unsafe model response")
     if engine == "stdio":
         answer = stdio.decode(answer)
     elif engine == "claude":
@@ -428,7 +452,9 @@ def _process(store, command, engine, job, timeout, lost):
             summary = run(job, ask, timeout, lost, job["tools_lang"])
         else:
             summary = _answer(command, engine, job, timeout, lost, store.root)
-        store.change_task(task_id, "finish", summary, expected_revision=revision)
+        _retry_busy(
+            lost, lambda: store.change_task(task_id, "finish", summary, expected_revision=revision)
+        )
         failure = None
     except (_Cancelled, ollama.Cancelled):
         failure = "stopped"
@@ -437,6 +463,11 @@ def _process(store, command, engine, job, timeout, lost):
     except ollama.Failure as exc:
         # Ollama failures contain fixed diagnostics, never the daemon response.
         failure = f"could not answer. Check local Ollama. {str(exc).rstrip('.')}"
+    except CredentialError:
+        failure = (
+            "blocked a possible credential. Review the request and ask for a redacted reply "
+            "before retrying"
+        )
     except (ValueError, OSError, subprocess.SubprocessError, RecursionError):
         if engine == "ollama":
             failure = "could not answer safely. Check local Ollama and restart the worker with its installed model"
@@ -450,16 +481,20 @@ def _process(store, command, engine, job, timeout, lost):
         if failure:
             # Never include subprocess logs or invalid output in a shared note.
             try:
-                store.write(f"Task #{task_id} · {engine} worker {failure}.", kind="blocker")
+                message = f"Task #{task_id} · {engine} worker {failure}."
+                _retry_busy(lost, lambda: store.write(message, kind="blocker"))
             finally:
                 # A stale worker must never release a newer claim with the same name.
                 with suppress(ValueError):
-                    store.change_task(task_id, "release", expected_revision=revision)
+                    _retry_busy(
+                        lost,
+                        lambda: store.change_task(task_id, "release", expected_revision=revision),
+                    )
 
 
 def _poll(store, command, engine, lost, token, *, interval, timeout=600, once=False):
     while not lost.is_set():
-        job = store.claim_dispatch(token=token)
+        job = _retry_busy(lost, lambda: store.claim_dispatch(token=token))
         if job:
             _process(store, command, engine, job, timeout, lost)
             if once:

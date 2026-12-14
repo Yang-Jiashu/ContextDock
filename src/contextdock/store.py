@@ -76,7 +76,10 @@ _SECRET = re.compile(
     r"(?<![A-Za-z0-9_])eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{4,}|"
     r"(?i:bearer\s+\S{12,}|(?:password|passwd|api[_ -]?key|(?:access|refresh|api)[_ -]?token|"
     r"secret[_ -]?(?:access[_ -]?)?key|client[_ -]?secret|密码|密钥|令牌)"
-    r"[\x22\x27]?\s*(?:[:=]|是(?!否)|\bis\b)\s*\S+)"
+    # Allow the complete validation phrases only after natural-language
+    # verbs. An explicit assignment (e.g. password=required) is still unsafe.
+    r"[\x22\x27]?\s*(?:[:=]|是(?!否|[ \t]*必填(?:项|字段)?[。.]?(?=\s|$))|"
+    r"\bis\b(?![ \t]+required\.?(?=\s|$)))\s*\S+)"
 )
 
 
@@ -84,6 +87,10 @@ class CredentialError(ValueError):
     """Distinguish unsafe legacy records from malformed data. Never echo the value."""
 
     reason = "credential"
+
+
+class JournalBusyError(sqlite3.OperationalError):
+    """Transient SQLite contention. The transaction did not commit."""
 
 
 def clean(text: str, field: str, maximum: int) -> str:
@@ -129,13 +136,25 @@ def _git(directory: Path, flag: str) -> Path | None:
 
 
 def project_paths(directory: Path) -> tuple[Path, Path]:
-    """Return local checkout root and identity shared by its linked worktrees."""
+    """Resolve project boundaries before sharing a checkout with linked worktrees."""
     directory = directory.expanduser().resolve(strict=True)
     if not directory.is_dir():
         raise ValueError("Project must be a directory")
     root = _git(directory, "--show-toplevel")
     if root is None:
         return directory, directory
+    # A standalone project can be moved under another checkout. Keep its
+    # nearest marker as a boundary, even for clients starting in a subfolder.
+    # resolve_journal still verifies the marker, directory and local binding.
+    if directory.is_relative_to(root):
+        candidate = directory
+        while candidate != root:
+            try:
+                (candidate / ".contextdock-id").lstat()
+            except FileNotFoundError:
+                candidate = candidate.parent
+            else:
+                return candidate, candidate
     common = _git(root, "--git-common-dir")
     if common and common.name == ".git":
         return root, common.parent
@@ -420,7 +439,7 @@ class Store:
             db.commit()
         except sqlite3.OperationalError as exc:
             if _busy(exc):
-                raise sqlite3.OperationalError(
+                raise JournalBusyError(
                     "Journal busy. Check other writers and retry the operation."
                 ) from exc
             raise
@@ -480,7 +499,8 @@ class Store:
     def _tasks(self, db, limit):
         rows = db.execute(
             "SELECT * FROM tasks ORDER BY status='done',"
-            "CASE WHEN owner=? THEN 0 WHEN to_agent=? THEN 1 ELSE 2 END, revision DESC LIMIT ?",
+            "CASE WHEN owner=? THEN 0 WHEN owner IS NULL AND to_agent=? THEN 1 ELSE 2 END, "
+            "revision DESC LIMIT ?",
             (self.agent, self.agent, limit),
         )
         return [_task(row) for row in rows]
@@ -538,17 +558,43 @@ class Store:
                     task["dispatched"] = task["id"] in pending
                 result["remote_tag"] = self._remote_tag(revision, workers, pending)
             if not incremental and not board:
-                # Look behind the latest page. A burst of general decisions must
-                # never crowd all earlier messages to this particular agent out.
+                # IDs track ingestion for paging. Highlights rank by the original
+                # UTC timestamp, and task handoffs follow the current assignment.
                 cutoff = notes[-1]["id"] if notes else 0
                 older = db.execute(
                     "SELECT * FROM (SELECT * FROM notes WHERE to_agent=? AND id<? "
-                    "ORDER BY id DESC LIMIT 3) UNION ALL "
+                    "AND NOT EXISTS (SELECT 1 FROM tasks WHERE handoff_id=notes.id) "
+                    "ORDER BY kind='progress',created_at DESC,id DESC LIMIT 3) UNION ALL "
+                    "SELECT * FROM (SELECT * FROM notes WHERE kind='handoff' "
+                    "AND to_agent IS NULL AND id<? AND NOT EXISTS "
+                    "(SELECT 1 FROM tasks WHERE handoff_id=notes.id "
+                    "AND (owner IS NOT NULL OR to_agent IS NOT NULL)) "
+                    "ORDER BY created_at DESC,id DESC LIMIT 1) UNION ALL "
                     "SELECT * FROM (SELECT * FROM notes WHERE kind='decision' "
-                    "AND to_agent IS NOT ? AND id<? ORDER BY id DESC LIMIT 2) ORDER BY id DESC",
-                    (self.agent, cutoff, self.agent, cutoff),
+                    "AND to_agent IS NOT ? AND id<? ORDER BY created_at DESC,id DESC LIMIT 2) "
+                    "ORDER BY created_at DESC,id DESC",
+                    (self.agent, cutoff, cutoff, self.agent, cutoff),
                 )
                 highlights = [_note(r) for r in older]
+                # Reserve a separate, bounded slot for the handoffs behind the
+                # first few active tasks, even after a burst of direct messages.
+                linked = [
+                    task["handoff_id"]
+                    for task in result["tasks"]
+                    if task["handoff_id"]
+                    and task["handoff_id"] < cutoff
+                    and task["status"] != "done"
+                    and (task["owner"] or task["to_agent"]) == self.agent
+                ][:3]
+                if linked:
+                    params = ",".join("?" for _ in linked)
+                    highlights.extend(
+                        _note(row)
+                        for row in db.execute(
+                            f"SELECT * FROM notes WHERE kind='handoff' AND id IN ({params})",
+                            linked,
+                        )
+                    )
                 annotate_origins(db, highlights)
                 result["highlights"] = highlights
             return result
@@ -1127,7 +1173,8 @@ class Store:
 
     def claim_dispatch(self, *, token=None):
         """Only explicit phone dispatches qualify. Normal task routing never runs a CLI."""
-        with self._transaction(write=True) as db:
+
+        def candidates(db):
             if (
                 token is not None
                 and not db.execute(
@@ -1136,12 +1183,20 @@ class Store:
                 ).fetchone()
             ):
                 raise ValueError("Worker lease expired")
-            for row in db.execute(
+            return db.execute(
                 "SELECT t.* FROM dispatches d JOIN tasks t ON t.id=d.task_id "
                 "WHERE t.status='open' AND t.revision=d.revision AND t.to_agent=? AND d.expires>? "
                 "ORDER BY d.revision",
                 (self.agent, time.time()),
-            ):
+            )
+
+        # Polling an idle worker should not take the project's only writer lock.
+        # The read is a hint. Recheck the lease and queue under the write lock.
+        with self._transaction() as db:
+            if candidates(db).fetchone() is None:
+                return None
+        with self._transaction(write=True) as db:
+            for row in candidates(db):
                 if self._conflicts(db, json.loads(row["files"])):
                     continue
                 note = self._dispatch_note(db, row)
