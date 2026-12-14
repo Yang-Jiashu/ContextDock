@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 from threading import Event
+from types import SimpleNamespace
 
 import pytest
 
@@ -210,18 +211,29 @@ def test_worker_rechecks_reassignment_after_reading_dispatch(project, monkeypatc
         assert (current["status"], current["to_agent"]) == ("open", "new")
 
 
-@pytest.mark.parametrize("stop_now", [True, False])
-def test_contention_does_not_retry_after_stop_or_deadline(stop_now):
-    stop = Event()
+@pytest.mark.parametrize("case", ["stop", "short-deadline", "overslept"])
+def test_contention_does_not_retry_after_stop_or_deadline(monkeypatch, case):
+    # Exercise both sides of the backoff without relying on OS timer precision.
+    now = 10.0
     calls = []
+    stop = Event()
+    monkeypatch.setattr(worker, "time", SimpleNamespace(monotonic=lambda: now))
 
     def busy():
         calls.append(1)
-        if stop_now:
+        if case == "stop":
             stop.set()
         raise JournalBusyError()
 
-    deadline = time.monotonic() + (5 if stop_now else 0.01)
+    def wait(delay):
+        nonlocal now
+        assert case == "overslept", "A retry cannot fit before the deadline"
+        now += delay + 5
+        return False
+
+    if case != "stop":
+        monkeypatch.setattr(stop, "wait", wait)
+    deadline = now + (0.01 if case == "short-deadline" else 5)
     with pytest.raises(JournalBusyError):
         worker._retry_busy(stop, busy, deadline=deadline)
     assert calls == [1]

@@ -91,7 +91,9 @@ def _retry_busy(stop, operation, *, deadline=None):
             return operation()
         except JournalBusyError:
             remaining = deadline - time.monotonic()
-            if remaining <= 0 or stop.wait(min(delay, remaining)) or time.monotonic() >= deadline:
+            # Never schedule a retry if its full backoff would reach the
+            # deadline. A short Event.wait can return early on Windows.
+            if remaining <= delay or stop.wait(delay) or time.monotonic() >= deadline:
                 raise
             delay = min(1, delay * 2)
 
