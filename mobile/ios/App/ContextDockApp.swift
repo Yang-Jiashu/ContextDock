@@ -446,7 +446,7 @@ private struct Access: View {
                 Section("在线执行器") {
                     if state.workers.isEmpty { Text("尚未连接执行器").foregroundStyle(Color.dockSecondary) }
                     ForEach(state.workers) { worker in
-                        LabeledContent(worker.name, value: AgentLabel(engine: worker.engine).title)
+                        Text(verbatim: worker.label)
                     }
                 }
                 .dockRows()

@@ -193,7 +193,9 @@ def _review(store, db, fields, nonce, *, included=None):
     lease = db.execute(
         "SELECT token FROM worker_leases WHERE agent=? AND expires>?", (agent, now)
     ).fetchone()
-    if not lease or engine not in ("codex", "claude", "ollama", "stdio"):
+    from .worker import ENGINES, worker_details
+
+    if not lease or engine not in ENGINES:
         raise ValueError("Worker is offline. Preview again.")
     revision, prior = _prior(db, thread_id, now)
     memories = _memories(db, memory_ids)
@@ -213,13 +215,10 @@ def _review(store, db, fields, nonce, *, included=None):
     if link:
         binding.append(_step_revision(db, *link, now))
     details = {"use_tools": True} if use_tools else {}
-    if engine in ("ollama", "stdio", "codex"):
-        from .worker import worker_details
-
-        model = worker_details(db, agent, engine)
-        if model:
-            details.update(model)
-            binding.append(details)
+    model = worker_details(db, agent, engine)
+    if model:
+        details.update(model)
+        binding.append(details)
     encoded = _encode(binding)
     signature = hmac.new(lease[0].encode(), encoded, hashlib.sha256).hexdigest()
     return {

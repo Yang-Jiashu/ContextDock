@@ -184,8 +184,7 @@ function prepareTools(op){
       session.args={...fields,digest:data.digest,request_id};
       $("preview-title").textContent=data.title;
       $("preview-body").textContent=data.body;
-      const provider=data.engine==="stdio"?[data.agent,tr("外部程序","External adapter")]:[data.agent,data.engine,data.model];
-      $("review-title").textContent=tr("发送给 ","Send to ")+provider.filter(Boolean).join(" · ");
+      $("review-title").textContent=tr("发送给 ","Send to ")+data.agent+" · "+ConnectGuide.destination(data.engine,data.model);
       $("confirm").disabled=false;
     }catch(e){
       if(pending===session)$("review-error").textContent=errorText(e);

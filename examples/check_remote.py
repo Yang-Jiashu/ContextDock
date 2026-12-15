@@ -19,6 +19,7 @@ from tempfile import TemporaryDirectory
 from loopback_https import HOST, Proxy, certificate, running
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 
+from contextdock.api_provider import Connection
 from contextdock.listener import AddressHTTPServer
 from contextdock.remote import make_remote_server
 from contextdock.store import Store
@@ -111,7 +112,9 @@ def manage(page: Page, desktop: Store, reviewer: Store, lease: str):
     assert reviewer.claim_dispatch(token=lease) is None
     page.locator('[data-action="dispatch"][data-task-id="1"]').tap()
     expect(page.locator("#dispatch-submit")).to_be_enabled()
-    expect(page.locator("#dispatch-engine")).to_contain_text("claude")
+    expect(page.locator("#dispatch-engine")).to_contain_text("Claude Code")
+    expect(page.locator("#dispatch-engine")).to_contain_text("api.example.org · test-model")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     expect(page.locator("#dispatch-dialog")).to_contain_text("Check pagination")
     # Only the original linked agent handoff is reviewed and forwarded.
     expect(page.locator("#dispatch-dialog")).to_contain_text(NOTE)
@@ -218,9 +221,10 @@ def verify(browser: Browser, url: str, codes, desktop: Store, reviewer: Store, s
         context.on("page", lambda page: page.on("pageerror", lambda e: errors.append(str(e))))
         return context
 
-    # Register a local reviewer without launching a model or client.
+    # A bound CLI must show the host and model, then confirm its exact model ID.
+    gateway = Connection("messages", "https://api.example.org/v1", "test-model", "temporary")
     with (
-        _lease(reviewer, "claude") as (_, lease),
+        _lease(reviewer, "claude", model=gateway) as (_, lease),
         device("zh-CN", 390) as first,
         device("en-US", 320) as second,
     ):

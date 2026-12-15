@@ -4,7 +4,7 @@ Android 8.0 及以上。界面为简体中文，使用 Android 平台控件和 H
 
 ## 从手机连接
 
-1. 在电脑和手机上登录同一个 Tailscale 私网。电脑需保持开机、联网、允许 Tailscale Serve，并已安装 ContextDock 2.2.0。要调用云端模型，先在电脑上配置和登录对应的 CLI。
+1. 在电脑和手机上登录同一个 Tailscale 私网。电脑需保持开机、联网、允许 Tailscale Serve，并已安装与手机端匹配的 ContextDock。要调用云端模型，先在电脑上登录对应的 CLI 或配置 API。
 2. 在电脑上执行下面的命令。只保留已配置的执行器参数，也可不带执行器，仅管理待办和记忆。
 
    ```sh
@@ -32,6 +32,23 @@ Android 8.0 及以上。界面为简体中文，使用 Android 平台控件和 H
 对话中的任务编号可以用来核对系统完成通知。应用会跟随 Android 的浅色或深色模式。
 
 ## 在手机上切换不同的 Agent
+
+在电脑上为同一段对话准备多个助手。安装并登录 Codex、Claude Code，安装 DeepSeek Harness（`dsh`），在启动服务的环境中设置 `DEEPSEEK_API_KEY`。按需保留已准备好的 `--worker` 参数。`dsh` 通过本机程序运行，`deepseek` 直接调用 DeepSeek API。
+
+```sh
+contextdock --lang zh personal --remote --worker codex --worker claude --worker dsh --worker deepseek
+```
+
+使用自己的 API 时，在电脑上把密钥放进环境变量（示例用 `WORK_API_KEY`），将下面的示例地址和模型换成实际值。`--key-env` 只填变量名。此例接入兼容 Chat Completions 的服务，另可按服务商文档选择 `responses` 或 `messages`。
+
+```sh
+contextdock provider set work --protocol chat --base-url https://gateway.example.com/v1 --model your-model --key-env WORK_API_KEY
+contextdock --lang zh personal --remote --worker codex --worker api:work=review
+```
+
+例如先让 Codex 列出发版检查项，收到答复后在原对话切换到“review · 自定义 API”，追问“哪项最容易遗漏？”。预览会显示本轮发送的近期对话、所选记忆和目标助手。使用 API 时还要核对服务主机和模型，确认后调用可能计费。若助手离线或模型已变，请刷新后重新选择。密钥和服务配置都留在电脑上，手机只能选择在线助手。只读配对无法发消息。以上新执行器需要配套版本的电脑端和手机端。
+
+### 试用离线适配程序
 
 在电脑上按[适配程序指南](../../docs/stdio.zh-CN.md)准备一个可信的程序。启动个人助理时可同时带上内置执行器和自己的程序。例如在 macOS 或 Linux 上，从源码目录运行下面的命令即可试用离线摘录，无需模型账号。
 
@@ -94,4 +111,4 @@ echo "3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796  $JSON_JA
 python mobile/android/tests/check.py
 ```
 
-The fixture runs the desktop server on loopback with a temporary workspace, certificate and JVM-only hosts file. It checks address and cookie validation, redirect refusal, pairing, conditional reads, to-dos, memories, a handoff from a simulated built-in worker to a stdio adapter, stale preview rejection, preview confirmation, scheduled dispatch, cancellation, goal-linked tasks, search, reminder deduplication, calendar parsing, daylight saving transitions and session revocation. No account or real model is used. Device rendering, system share and calendar pickers, cellular routing and notification delivery require separate on-device testing.
+The fixture runs the desktop server on loopback with a temporary workspace, certificate and JVM-only hosts file. It checks address and cookie validation, redirect refusal, pairing, conditional reads, to-dos, memories, same-thread handoffs between simulated workers (Codex, stdio, DeepSeek Harness, DeepSeek API and a custom API), changed or missing model bindings, stale preview rejection, preview confirmation, scheduled dispatch, cancellation, goal-linked tasks, search, reminder deduplication, calendar parsing, daylight saving transitions and session revocation. No account or real model is used. Device rendering, system share and calendar pickers, cellular routing and notification delivery require separate on-device testing.

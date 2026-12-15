@@ -1123,6 +1123,7 @@ public final class MainActivity extends Activity {
     private void compose(String draft, boolean scheduled, JSONObject step, String previousAgent) {
         if (!Client.canEdit(snapshot)) return;
         JSONArray workers=snapshot.optJSONArray("workers");
+        if (workers==null || workers.length()==0) {notice("请先在电脑上启动助手。");return;}
         JSONArray memories=snapshot.optJSONArray("memories");
         LinearLayout form=cardContainer();
         EditText text=field(form,"想让我帮你做什么？",2000);
@@ -1132,13 +1133,31 @@ public final class MainActivity extends Activity {
         for(int i=0;i<workers.length();i++) {
             JSONObject w=workers.optJSONObject(i);
             if (w.optString("name").equals(previousAgent)) preferred=i;
-            names.add(AgentChoice.label(w.optString("name"),w.optString("engine"),null));
+            names.add(AgentChoice.label(w.optString("name"),w.optString("engine"),AgentChoice.modelOf(w)));
         }
-        if (previousAgent!=null && preferred<0)
-            text(form,"上一位助手已离线，请核对这次交给谁。",14,alert);
+        if (previousAgent!=null && preferred<0) {
+            // Never silently send an existing conversation to another provider.
+            text(form,"上一位助手已离线，请重新选择。",14,alert);
+            preferred=names.size();
+            names.add("请选择助手");
+        }
         Spinner selector=new Spinner(this);
         selector.setPrompt("选择助手");
-        selector.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,names));
+        selector.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,names) {
+            private TextView wrap(View view) {
+                TextView label=(TextView)view;
+                label.setSingleLine(false);
+                label.setMinHeight(dp(48));
+                if (label.getLayoutParams()!=null) label.getLayoutParams().height=ViewGroup.LayoutParams.WRAP_CONTENT;
+                return label;
+            }
+            @Override public View getView(int index, View recycled, ViewGroup parent) {
+                return wrap(super.getView(index,recycled,parent));
+            }
+            @Override public View getDropDownView(int index, View recycled, ViewGroup parent) {
+                return wrap(super.getDropDownView(index,recycled,parent));
+            }
+        });
         if (preferred>=0) selector.setSelection(preferred);
         selector.setMinimumHeight(dp(48));
         form.addView(selector);
@@ -1201,7 +1220,9 @@ public final class MainActivity extends Activity {
             }
             ArrayList<Long> ids=selectedIds(boxes,memories);
             if(ids.size()>20){notice("一次最多选 20 条记忆。");return;}
-            AgentChoice choice=new AgentChoice(workers.optJSONObject(selector.getSelectedItemPosition()),input,ids,at);
+            JSONObject worker=workers.optJSONObject(selector.getSelectedItemPosition());
+            if (worker==null) {notice("请先选择助手。");return;}
+            AgentChoice choice=new AgentChoice(worker,input,ids,at);
             Client client=active;
             long previous=thread;
             JSONObject body;
@@ -1220,13 +1241,12 @@ public final class MainActivity extends Activity {
                 }
                 LinearLayout confirm=cardContainer();
                 text(confirm,choice.label(review),14,ink);
-                if (choice.external())
-                    text(confirm,"将交给电脑上配置的程序。它以电脑用户的权限运行，可能将下方内容发送给外部服务。",14,muted);
+                text(confirm,choice.disclosure(),14,muted);
                 text(confirm,at==null?"立即发送":"定时发送 · "+localTime(at),17,ink);
                 if (step!=null) text(confirm,"结果将关联至原目标步骤，完成状态由你确认。",14,muted);
                 text(confirm,review.getString("title"),18,ink);
                 text(confirm,review.getString("body"),15,ink);
-                text(confirm,"确认后才会派单，可能计费。上述内容和答复将保存在电脑上，配对设备和相应项目的成员可见。",14,muted);
+                text(confirm,"确认后才会派单。上述内容和答复将保存在电脑上，配对设备和相应项目的成员可见。",14,muted);
                 if (at!=null) text(confirm,"届时电脑将自动派单一次。断开配对或退出电脑服务会取消预约。关闭手机应用不会取消。内容变化或迟到超过 1 分钟时暂停。",14,muted);
                 dialog.dismiss();
                 AlertDialog send=dialog(at==null?"确认发送内容":"确认预约内容",confirm,at==null?"确认发送":"确认预约");

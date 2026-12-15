@@ -218,8 +218,8 @@ def parser() -> argparse.ArgumentParser:
         "--worker",
         action="append",
         dest="workers",
-        metavar="ENGINE[=NAME]",
-        help="Start a text worker, e.g. codex, claude=reviewer or ollama (repeatable)",
+        metavar="ENGINE[:PROFILE][=NAME]",
+        help="Start a text worker, e.g. codex, claude=reviewer, dsh, deepseek, api:work or ollama (repeatable)",
     )
     personal.add_argument("--hours", type=int, default=24, help="Session duration (1..168 hours)")
     personal.add_argument(
@@ -242,8 +242,8 @@ def parser() -> argparse.ArgumentParser:
         "--worker",
         action="append",
         dest="workers",
-        metavar="ENGINE[=NAME]",
-        help="Start a text worker alongside the private server, e.g. codex, claude=reviewer or ollama (repeatable)",
+        metavar="ENGINE[:PROFILE][=NAME]",
+        help="Start a text worker alongside the private server, e.g. codex, claude, dsh, deepseek, api:work or ollama (repeatable)",
     )
     remote.add_argument("--hours", type=int, default=24, help="Foreground duration (1..168 hours)")
     remote.add_argument("--devices", type=int, default=2, help="One-use pairing codes (1..5)")
@@ -263,16 +263,43 @@ def parser() -> argparse.ArgumentParser:
             metavar="NAME=PATH",
             help="Run a trusted external text adapter by absolute path (repeatable, not sandboxed)",
         )
+    provider = commands.add_parser(
+        "provider", help="Manage API profiles on this computer without storing API keys"
+    )
+    profiles = provider.add_subparsers(dest="operation", required=True)
+    profiles.add_parser("list", help="Show API profiles and local configuration status (offline)")
+    save = profiles.add_parser("set", help="Create or replace an API profile", allow_abbrev=False)
+    save.add_argument("name", help="Lowercase profile name, e.g. work")
+    save.add_argument("--protocol", required=True, choices=["chat", "responses", "messages"])
+    save.add_argument("--base-url", required=True, help="API base including any required /v1")
+    save.add_argument("--model", required=True, help="Exact provider model ID")
+    save.add_argument(
+        "--key-env",
+        default="",
+        metavar="NAME",
+        help="Environment variable name ending in _KEY or _TOKEN, never the key itself (optional for loopback)",
+    )
+    check = profiles.add_parser("check", help="Check GET /models without sending a prompt")
+    check.add_argument("name")
+    remove = profiles.add_parser("remove", help="Remove a saved profile from this computer")
+    remove.add_argument("name")
     worker = commands.add_parser(
         "worker", help="Wait for explicitly dispatched text tasks on this computer"
     )
-    worker.add_argument("engine", choices=["codex", "claude", "ollama", "stdio"])
+    worker.add_argument(
+        "engine", choices=["codex", "claude", "dsh", "deepseek", "api", "ollama", "stdio"]
+    )
+    worker.add_argument(
+        "--profile",
+        metavar="NAME",
+        help="API profile for api, codex (responses), claude (messages) or dsh/deepseek (chat)",
+    )
     worker.add_argument(
         "--adapter",
         metavar="PATH",
         help="For stdio, absolute path to a trusted external text adapter (not sandboxed)",
     )
-    worker.add_argument("--name", help="Unique worker name, defaults to engine")
+    worker.add_argument("--name", help="Unique worker name, defaults to profile or engine")
     worker.add_argument("--interval", type=float, default=4, help="Seconds between checks (1..60)")
     worker.add_argument(
         "--timeout",
@@ -606,11 +633,38 @@ def run(args) -> dict | None:
             lang=args.lang,
         )
         return None
+    if args.command == "provider":
+        from . import api_provider, providers
+
+        if args.operation == "list":
+            return {"profiles": providers.list_profiles(args.home)}
+        if args.operation == "set":
+            return providers.save(
+                args.home,
+                args.name,
+                protocol=args.protocol,
+                base_url=args.base_url,
+                model=args.model,
+                key_env=args.key_env,
+            )
+        if args.operation == "remove":
+            providers.remove(args.home, args.name)
+            return {"removed": args.name}
+        connection = providers.resolve(args.home, args.name)
+        api_provider.check(connection)
+        return {"name": args.name, "model": connection.model, "listed": True}
     if args.command == "worker":
         from .language import language
         from .worker import run_worker
 
-        worker = Store(args.project, args.name or args.engine, home=args.home)
+        options = {}
+        if args.profile is not None:
+            from .providers import profile_name
+
+            if args.engine not in ("api", "codex", "claude", "dsh", "deepseek"):
+                raise ValueError("Use --profile with api, codex, claude, dsh or deepseek.")
+            options["profile"] = profile_name(args.profile)
+        worker = Store(args.project, args.name or args.profile or args.engine, home=args.home)
         print(
             f"{worker.agent} · {args.engine} · "
             + (
@@ -627,6 +681,7 @@ def run(args) -> dict | None:
             interval=args.interval,
             timeout=args.timeout,
             once=args.once,
+            **options,
         )
         return None
     if args.command == "phone":
@@ -791,6 +846,7 @@ def main(argv=None) -> int:
             "config",
             "doctor",
             "project",
+            "provider",
             "export",
             "import",
             "info",

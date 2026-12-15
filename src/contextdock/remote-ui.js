@@ -33,10 +33,10 @@ Object.assign(messages,{
   remoteCancelQueued:["Reassigning cancels the queued run.","改派会取消原先排队的执行请求。"],
   remoteQueued:["Dispatched · Awaiting pickup","已派发 · 等待领取"],
   remoteConfirm:["Confirm dispatch","确认派发"],
-  remoteCost:["This sends the title and listed file paths to the CLI model on your computer. Model usage may incur fees.","任务标题和声明的文件路径将发给电脑上的 CLI 模型，可能产生费用。"],
+  remoteCost:["This sends the title and listed file paths to the selected model. Model usage may incur fees.","任务标题和声明的文件路径将发给所选模型，可能产生费用。"],
   remoteScope:["The CLI runs in a temporary empty folder and returns text. It cannot edit the project or control an open IDE session.","执行程序在临时空目录中返回文字答复，无法修改项目或控制已打开的 IDE 会话。"],
   remoteOriginal:["The original handoff text will also be sent.","以下原始交接正文也会发送给模型。"],
-  remoteEngine:["CLI on this computer","电脑上的执行程序"],
+  remoteEngine:["Destination","执行程序"],
   remotePreviewFailed:["Could not verify the task. Please refresh and try again.","未能核实要发送的内容，请刷新任务后重试。"],
   remoteOffline:["This worker is offline. Start it on the computer.","执行器不在线，请先在电脑上启动。"],
   remoteAssigned:["Assigned to ","已指派给 "]
@@ -431,7 +431,9 @@ async function openDispatch(task,label) {
   try {
     const {task:current,note,engine,model,model_id,handoff_digest}=await sendRemote("/api/preview",request);
     if (!dialog.open || !phone.connected) return;
-    if (!["codex","claude","ollama","stdio"].includes(engine) || current.id!==task.id || current.revision!==task.revision ||
+    const engines={codex:"Codex CLI",claude:"Claude Code",dsh:"DeepSeek Harness",deepseek:"DeepSeek API",
+      api:zh()?"自定义 API":"Custom API",ollama:"Ollama",stdio:"stdio"};
+    if (!Object.hasOwn(engines,engine) || current.id!==task.id || current.revision!==task.revision ||
         current.to_agent!==task.to_agent || current.status!=="open" ||
         typeof current.title!=="string" || !Array.isArray(current.files) ||
         (note?.id??null)!==current.handoff_id ||
@@ -440,15 +442,15 @@ async function openDispatch(task,label) {
       if (!handoff_digest) throw Error();
       request.handoff_digest=handoff_digest;
     }
-    provider.textContent=t("remoteEngine")+" · "+(engine==="codex"?"Codex CLI":"Claude Code")+" ("+engine+")";
-    if(engine==="ollama" || engine==="stdio" || (engine==="codex" && (model || model_id))){
-      if(!model || !model_id) throw Error();
-      const label=engine==="stdio"?"stdio":engine==="codex"?"Codex CLI":"Ollama";
-      provider.textContent=t("remoteEngine")+" · "+label+" · "+model;
+    provider.textContent=t("remoteEngine")+" · "+engines[engine]+" ("+engine+")";
+    if(!["codex","claude"].includes(engine) || model || model_id){
+      if(typeof model!=="string"||!model||typeof model_id!=="string"||!model_id)throw Error();
+      provider.textContent=t("remoteEngine")+" · "+engines[engine]+" · "+model;
       request.model_id=model_id;
-      if(engine==="codex"){
-        cost.textContent=zh()?"下方内容将交给电脑上指定的 Codex 网关。请核对接收方，模型调用可能产生费用。":
-          "The configured Codex gateway will receive the material below. Verify the destination and any usage charges.";
+      if(engine!=="ollama"&&engine!=="stdio"){
+        cost.textContent=zh()?"请核对接收下方内容的服务和模型。调用可能产生费用。":
+          "Verify the provider and model that will receive the content below. Charges may apply.";
+        scope.textContent=zh()?"只有电脑端能改变连接设置。":"Only the computer can change connection settings.";
       }
       if(engine==="stdio"){
         cost.textContent=zh()?"将以下内容发给电脑上配置的外部程序。它可能把内容发给第三方并产生费用。":

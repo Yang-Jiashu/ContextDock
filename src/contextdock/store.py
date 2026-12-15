@@ -1116,10 +1116,9 @@ class Store:
                 "note": self._dispatch_note(db, row),
                 "engine": self._engine(db, row["to_agent"]),
             }
-            if info["engine"] in ("ollama", "stdio", "codex"):
-                from .worker import worker_details
+            from .worker import worker_details
 
-                info.update(worker_details(db, row["to_agent"], info["engine"]))
+            info.update(worker_details(db, row["to_agent"], info["engine"]))
             return info
 
     def route_task(
@@ -1134,13 +1133,10 @@ class Store:
                 current_engine = self._engine(db, target)
                 if engine is not None and current_engine != engine:
                     raise ValueError("Worker changed. Preview the task again.")
-                if current_engine in ("ollama", "stdio", "codex"):
-                    from .worker import worker_details
+                from .worker import worker_details
 
-                    if model_id != worker_details(db, target, current_engine).get("model_id"):
-                        raise ValueError("Worker model changed. Preview the task again.")
-                elif model_id is not None:
-                    raise ValueError("Unexpected model ID")
+                if model_id != worker_details(db, target, current_engine).get("model_id"):
+                    raise ValueError("Worker model changed. Preview the task again.")
                 self._dispatch_note(db, row)
                 if task_id in self._pending(db):
                     raise ValueError("Task is already waiting for this worker")

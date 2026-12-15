@@ -1,6 +1,6 @@
 # 和小渡 Dori 一起安排一天
 
-[English](personal.md) · [返回首页](../README.zh-CN.md) · [用图谱追溯记忆](graph.zh-CN.md) · [编程项目远程管理](remote.zh-CN.md)
+[English](personal.md) · [返回首页](../README.zh-CN.md) · [用图谱追溯记忆](graph.zh-CN.md) · [编程项目远程管理](remote.zh-CN.md) · [选择执行器与自定义 API](providers.zh-CN.md)
 
 小渡（Dori）是 ContextDock 的个人助理。你的对话、目标、待办和已保存的记忆都保存在电脑上。只在电脑上管理待办和偏好时，不需要手机、Tailscale 或 AI 账号。需要模型回答时再接入 Codex、Claude 或本机 Ollama。
 

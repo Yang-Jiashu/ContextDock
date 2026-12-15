@@ -106,6 +106,7 @@ def test_phone_uses_the_same_session_and_selected_workers(tmp_path, monkeypatch)
     options = serve.call_args.kwargs
     assert not options["local"] and options["devices"] == 5 and options["hours"] == 168
     assert options["workers"] == ["codex", "claude", "ollama"]
+    assert "provider_connections" not in options
     assert options["stop_event"] is session.stop
     event, error = session.events.get(timeout=1)
     assert event == "ended" and "Tailscale" in error and "private details" not in error
@@ -154,14 +155,15 @@ def test_custom_phone_limits_ignore_hidden_controls_in_local_mode():
 
 
 def test_diagnostics_only_report_local_availability(tmp_path, monkeypatch):
-    command = Mock(side_effect=[["/private/codex"], ValueError("private path")])
-    monkeypatch.setattr(desktop.worker, "_command", command)
+    command = Mock(side_effect=["/private/codex", ValueError("private path"), "/private/dsh"])
+    monkeypatch.setattr(desktop.worker, "executable", command)
     monkeypatch.setattr(desktop.tailnet, "_executable", Mock(return_value="/private/tailscale"))
     monkeypatch.setattr(desktop.extract, "_tesseract", Mock(side_effect=OSError("private path")))
     monkeypatch.setattr(desktop.ollama, "available_models", Mock(return_value=["example:8b"]))
     results = desktop.SimpleQueue()
     desktop._diagnose(tmp_path, results)
-    assert results.get_nowait() == ({"codex", "tailscale"}, ["example:8b"])
+    assert results.get_nowait() == ({"codex", "dsh", "tailscale"}, ["example:8b"])
+    assert [call.args[0] for call in command.call_args_list] == ["codex", "claude", "dsh"]
     assert not list(tmp_path.iterdir())
 
 
@@ -171,7 +173,7 @@ def test_ollama_picker_handles_unavailable_and_invalid_models(tmp_path, monkeypa
     monkeypatch.setenv("CONTEXTDOCK_OLLAMA_MODEL", "example")
     assert desktop._default_model() == "example:latest"
     monkeypatch.setattr(desktop.ollama, "available_models", Mock(side_effect=ValueError("private")))
-    monkeypatch.setattr(desktop.worker, "_command", Mock(side_effect=ValueError("private")))
+    monkeypatch.setattr(desktop.worker, "executable", Mock(side_effect=ValueError("private")))
     monkeypatch.setattr(desktop.tailnet, "_executable", Mock(side_effect=ValueError("private")))
     monkeypatch.setattr(desktop.extract, "_tesseract", Mock(side_effect=OSError("private")))
     results = desktop.SimpleQueue()
@@ -202,6 +204,48 @@ def test_desktop_passes_explicit_ollama_model_to_worker_without_environment_chan
     assert not session.thread.is_alive()
     with server.store._transaction() as db:
         assert not desktop.worker.active_workers(db)
+
+
+def test_desktop_server_binds_each_session_api_without_probing_or_storing_keys(
+    tmp_path, monkeypatch
+):
+    check = Mock()
+    answer = Mock()
+    monkeypatch.setattr(desktop.api_provider, "check", check)
+    monkeypatch.setattr(desktop.api_provider, "answer", answer)
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    connections = {
+        engine: desktop.api_provider.Connection(
+            protocol, f"https://{engine}.example/v1", "demo", f"fake-{engine}-secret"
+        )
+        for engine, protocol in [("api", "messages"), ("deepseek", "chat")]
+    }
+    session = desktop._Session(
+        local=True,
+        engines=list(connections),
+        lang="en",
+        home=tmp_path,
+        provider_connections=connections,
+    )
+    session.thread.start()
+    try:
+        event, server = _wait_for_start(session)
+        assert event == "ready"
+        with server.store._transaction() as db:
+            assert desktop.worker.active_workers(db) == set(connections)
+            for name, connection in connections.items():
+                details = desktop.worker.worker_details(db, name, name)
+                assert details["model"] == connection.name
+                assert connection.key not in str(details)
+    finally:
+        session.stop.set()
+        session.thread.join(10)
+    assert not session.thread.is_alive()
+    check.assert_not_called()
+    answer.assert_not_called()
+    for path in tmp_path.rglob("*"):
+        if path.is_file():
+            assert all(c.key.encode() not in path.read_bytes() for c in connections.values())
 
 
 @pytest.mark.parametrize("lang, warning", [("zh", "收费"), ("en", "fees")])
@@ -253,7 +297,13 @@ def test_cli_observer_requires_private_personal_service(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "other", [{"local": True}, {"engines": ["codex"]}, {"ollama_model": "test"}]
+    "other",
+    [
+        {"local": True},
+        {"engines": ["codex"]},
+        {"ollama_model": "test"},
+        {"provider_connections": {"api": object()}},
+    ],
 )
 def test_desktop_viewer_rejects_worker_or_local_mode(other):
     options = {"local": False, "engines": [], "lang": "zh", **other}

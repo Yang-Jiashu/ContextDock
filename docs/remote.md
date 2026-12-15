@@ -1,6 +1,6 @@
 # Manage your computer's agents from a phone
 
-[中文说明](remote.zh-CN.md) · [Quick start](../README.md#use-your-phone)
+[中文说明](remote.zh-CN.md) · [Quick start](../README.md#use-your-phone) · [Harnesses and API settings](providers.md)
 
 The computer stores the journal and runs the agents. Your phone connects to one project over private HTTPS. Before leaving home, pair your phone, test notifications, turn off Wi-Fi on the phone and refresh the page over cellular data.
 

@@ -22,7 +22,7 @@ from check_remote import MOCK, Recorder
 from loopback_https import HOST, Proxy, certificate, running
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 
-from contextdock import conversations, reminders
+from contextdock import api_provider, conversations, reminders
 from contextdock.listener import AddressHTTPServer
 from contextdock.remote import make_remote_server
 from contextdock.store import Store
@@ -281,6 +281,28 @@ def verify(browser: Browser, url: str, codes, desktop: Store, sender: Recorder):
               return false;
             }"""
         )
+        # Operators can use a provider started by the computer, but may never
+        # view or submit API credentials. Local setup routes are never probed.
+        controls = []
+        alternate.on(
+            "request", lambda r: controls.append(r.url) if "/api/engines/" in r.url else None
+        )
+        provider = Store(desktop.root, "writer", home=desktop.path.parent)
+        model = api_provider.Connection("chat", "https://example.org/v1", "desk", "temporary")
+        with _lease(provider, "api", model=model):
+            alternate.evaluate("refresh()")
+            alternate.locator('[data-agent="writer"]').tap()
+            preview(alternate, QUESTION)
+            expect(alternate.locator("#review-title")).to_contain_text("example.org · desk")
+            alternate.locator("#cancel").tap()
+            alternate.locator("#composer").fill("")
+            alternate.locator("#connect-agent").tap()
+            alternate.locator('#connect-engines [data-engine="api"]').tap()
+            expect(alternate.locator("#connect-command")).to_contain_text("provider set")
+            expect(alternate.locator("#connect-key, #connect-start")).to_have_count(0)
+            alternate.locator("#connect-guide-close").tap()
+            assert not controls
+        alternate.evaluate("refresh()")
         enable_alerts(primary, sender)
         todo = organize(primary, alternate, desktop, sender)
         task = converse(primary, alternate, desktop, lease, sender)

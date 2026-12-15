@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import ExitStack
 from datetime import datetime
 from http.client import HTTPConnection
 from pathlib import Path
@@ -49,6 +50,10 @@ def run(root):
         Store(private.root, name, home=private.path.parent, isolated=True)
         for name in ("reviewer", "writer")
     )
+    providers = {
+        engine: Store(private.root, f"team-{engine}", home=private.path.parent, isolated=True)
+        for engine in ("dsh", "deepseek", "api")
+    }
     with (
         remote.make_remote_server(
             private,
@@ -59,10 +64,14 @@ def run(root):
         ) as server,
         _lease(reviewer, "codex") as (_, token),
         _lease(writer, "stdio") as (_, second_token),
+        ExitStack() as leases,
         subprocess.Popen(
             [sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
         ) as swift,
     ):
+        for engine, agent in providers.items():
+            model = SimpleNamespace(name=f"example.invalid · {engine}-test", digest="a" * 64)
+            leases.enter_context(_lease(agent, engine, model=model))
         thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
         thread.start()
         try:
@@ -86,6 +95,7 @@ def run(root):
                 if packet["path"].endswith("/preview"):
                     assert reviewer.claim_dispatch(token=token) is None
                     assert writer.claim_dispatch(token=second_token) is None
+                    assert all(agent.claim_dispatch() is None for agent in providers.values())
                 if packet["path"].endswith("/schedule"):
                     scheduled += 1
                     assert reviewer.claim_dispatch(token=token) is None
@@ -107,9 +117,16 @@ def run(root):
                         job = reviewer.claim_dispatch(token=token)
                         reviewer.change_task(job["task"]["id"], "finish", "先做计划")
                     if sent == 3:
-                        assert writer.claim_dispatch(token=second_token) is not None
+                        job = writer.claim_dispatch(token=second_token)
+                        writer.change_task(job["task"]["id"], "finish", "answer-writer")
+                    if sent > 3:
+                        request = json.loads(base64.b64decode(packet["body"]))
+                        assert not {"model", "model_id", "engine"} & request.keys()
+                        agent = providers[request["agent"].removeprefix("team-")]
+                        job = agent.claim_dispatch()
+                        agent.change_task(job["task"]["id"], "finish", f"answer-{agent.agent}")
                 print(json.dumps(result), file=swift.stdin, flush=True)
-            assert swift.wait(timeout=5) == 0 and sent == 3 and scheduled == 3 and deletions == 2
+            assert swift.wait(timeout=5) == 0 and sent == 6 and scheduled == 3 and deletions == 2
         finally:
             swift.stdin.close()
             server.shutdown()

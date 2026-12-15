@@ -37,7 +37,7 @@ const Activity=(()=>{
     if(readOnly)item.id="activity-"+thread.id;
     item.dataset.phase=kind;
     const engine=state.workers.find(w=>w.name===turn.agent)?.engine;
-    const symbol={codex:"terminal",claude:"pen",ollama:"stack"}[engine]||"adapter";
+    const [symbol]=ConnectGuide.style(engine);
     const agent=el("span","avatar");
     agent.dataset.engine=engine||"";
     agent.append(icon(symbol));
@@ -105,7 +105,7 @@ const Activity=(()=>{
           el("p","",connected?tr("输入任务，选好 Agent，预览后再发送。","Write a request, choose an agent and review before sending."):
             tr("连接后可以查看进度、接收回复，或把对话交给另一个 Agent。","Follow requests here and hand a conversation to another agent.")));
         box.append(connected?button("text",tr("写下任务","Write a request"),()=>$("composer").focus(),"edit"):
-          button("text",tr("查看接入步骤","See setup steps"),()=>ConnectGuide.open(),"next"));
+          button("text",t("connectAgent"),()=>ConnectGuide.open(),"next"));
         list.append(box);
       }
     }

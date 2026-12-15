@@ -138,14 +138,15 @@ const Dock = (() => {
     if(changed){
       key=stamp;over=home=gesture=null;
       const keys=[];
-      const styles={codex:["terminal","blue"],claude:["pen","coral"],ollama:["stack","mint"]};
       const choose=id=>{
         $("worker").value=id;
         $("worker").dispatchEvent(new Event("change",{bubbles:true}));
       };
       for(const w of state.workers){
-        const [art,tone]=styles[w.engine]||["adapter",["violet","sky","mint","coral"][keys.length%4]];
-        keys.push(tile(w.name,art,tone,()=>choose(w.name),w.name));
+        const [art,tone]=ConnectGuide.style(w.engine);
+        const item=tile(w.name,art,tone,()=>choose(w.name),w.name);
+        item.title=ConnectGuide.describe(w);
+        keys.push(item);
       }
       if(keys.length>1)keys.push(tile(tr("智能选择","Auto"),"magic","night",()=>choose(":auto"),":auto"));
       tray.replaceChildren(...keys);

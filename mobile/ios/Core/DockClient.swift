@@ -62,18 +62,32 @@ struct DockOrigin {
 struct AgentLabel {
     let engine: String
 
-    var external: Bool { !["codex", "claude", "ollama"].contains(engine) }
-
     var title: String {
         switch engine {
         case "codex": return "Codex"
-        case "claude": return "Claude"
+        case "claude": return "Claude Code"
+        case "dsh": return "DeepSeek Harness"
+        case "deepseek": return "DeepSeek API"
+        case "api": return "自定义 API"
         case "ollama": return "Ollama"
         case "stdio": return "外部程序 · stdio"
         default:
             guard engine.range(of: "\\A[A-Za-z0-9._+@-]{1,64}\\z", options: .regularExpression) != nil
             else { return "其他执行器" }
             return "其他执行器 · " + engine
+        }
+    }
+
+    var disclosure: String {
+        switch engine {
+        case "api", "deepseek":
+            return "电脑会把下方内容发给所选 API，可能按用量计费。请核对服务地址和模型。"
+        case "codex", "claude", "dsh":
+            return "电脑上的助手可能把下方内容发送到模型服务并产生费用。"
+        case "ollama":
+            return "电脑将通过 Ollama 处理下方内容。请核对模型。"
+        default:
+            return "所选程序以电脑用户的权限运行，可能把下方内容发给外部服务并产生费用。"
         }
     }
 
@@ -123,9 +137,20 @@ struct Snapshot: Decodable {
     }
 
     struct Access: Decodable { let edit: Bool; let expiresAt: String }
-    struct Worker: Decodable, Identifiable {
+    struct Worker: Decodable, Identifiable, Hashable {
         let name, engine: String
+        let model: String? // Older desktop versions supply this only in previews.
         var id: String { name }
+        var label: String { AgentLabel(engine: engine).display(name, model: model) }
+
+        func matches(_ preview: Preview) -> Bool {
+            guard name == preview.agent, engine == preview.engine, !preview.digest.isEmpty,
+                  model == nil || model == preview.model else { return false }
+            if ["api", "deepseek", "dsh"].contains(engine) {
+                return preview.model?.isEmpty == false && preview.modelId?.isEmpty == false
+            }
+            return true
+        }
     }
     struct Memory: Decodable, Identifiable {
         let id: Int
@@ -254,7 +279,7 @@ func dockDate(_ text: String) -> Date? {
 
 struct Preview: Decodable {
     let agent, engine, title, body, digest: String
-    let model: String?
+    let model, modelId: String?
 }
 
 struct Receipt: Decodable {

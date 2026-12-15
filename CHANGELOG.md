@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- [Choose a harness or bring an API](docs/providers.md). Add official DeepSeek Harness, direct DeepSeek API and custom Chat Completions, Responses and Messages connections. Support named profiles and dedicated Codex and Claude Code gateways.
+- Start, test and switch assistants from the computer. Keep API keys out of profiles and phone controls. Bind confirmations to the selected model and worker across the web, Android and iOS.
+
 - Bind remote pages and notification links to one server session. A stale confirmation cannot claim a task in another project at the same address.
 - Require the displayed revision when deleting private memory from a phone. Check project suggestions again before inserting them. Respect read-only pairing in the native companion apps.
 - Move project-specific private data in its [own encrypted archive](docs/attached-backup.md). Upgrade the destination before writing a new project backup. Older project snapshots remain readable.

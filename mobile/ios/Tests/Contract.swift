@@ -62,10 +62,12 @@ struct Contract {
         precondition(observer.reminderScope(plain) == a.reminderScope(plain))
         precondition(observer.reminderItems == nil && a.reminderItems?.isEmpty == true)
         let custom = AgentLabel(engine: "stdio")
-        precondition(custom.external && custom.display("helper", model: "helper") == "helper · 外部程序 · stdio")
+        precondition(custom.disclosure.contains("电脑用户的权限"))
+        precondition(custom.display("helper", model: "helper") == "helper · 外部程序 · stdio")
         precondition(AgentLabel(engine: "other-v2").title.contains("other-v2"))
         precondition(!AgentLabel(engine: "bad\nengine").title.contains("\n"))
-        precondition(!AgentLabel(engine: "codex").external)
+        precondition(AgentLabel(engine: "claude").title == "Claude Code")
+        precondition(AgentLabel(engine: "ollama").display("local", model: "qwen") == "local · Ollama · qwen")
         precondition(AgentLabel(engine: "codex").display("codex") == "codex")
         func activity(_ status: String, _ answer: String?) -> Conversation.Activity {
             let turn = Conversation.Turn(taskId: 3, text: "今天的行程", agent: "reader",
@@ -93,7 +95,7 @@ struct Contract {
         guard let code = readLine() else { throw DockError.pairing }
         try await service.pair(code)
         let first = try await service.fetch()!
-        precondition(first.isolated && first.phone.edit && first.workers.count == 2)
+        precondition(first.isolated && first.phone.edit && first.workers.count == 5)
         precondition(first.workspaceId?.isEmpty == false)
         precondition(first.workers.contains { $0.name == "writer" && $0.engine == "stdio" })
         precondition(dockDate(first.phone.expiresAt) != nil)
@@ -160,7 +162,29 @@ struct Contract {
         let followUp = try await service.review(reply)
         precondition(followUp.preview.body.contains("先做计划"))
         precondition(followUp.preview.engine == "stdio" && followUp.preview.model == "writer")
+        let legacyWriter = Snapshot.Worker(name: "writer", engine: "stdio", model: nil)
+        precondition(legacyWriter.matches(followUp.preview))
         _ = try await service.send(followUp)
+        var previous = "writer"
+        for (engine, title) in [("dsh", "DeepSeek Harness"), ("deepseek", "DeepSeek API"), ("api", "自定义 API")] {
+            let worker = first.workers.first { $0.engine == engine }!
+            let model = "example.invalid · \(engine)-test"
+            precondition(worker.label == "team-\(engine) · \(title) · \(model)")
+            let note = AgentLabel(engine: engine).disclosure
+            precondition(note.contains("计费") || note.contains("费用"))
+            let question = Message(text: "继续核对", agent: worker.name, thread: receipt.threadId, memories: [])
+            let item = try await service.review(question)
+            precondition(worker.matches(item.preview) && item.preview.model == model)
+            precondition(item.preview.body.contains("answer-\(previous)") && !item.preview.body.contains("不要发送这条"))
+            let changed = Snapshot.Worker(name: worker.name, engine: engine, model: "another.invalid · changed")
+            precondition(!changed.matches(item.preview))
+            let unbound = Preview(agent: worker.name, engine: engine, title: "转交", body: "继续核对",
+                                  digest: item.preview.digest, model: model, modelId: nil)
+            precondition(!worker.matches(unbound))
+            let continued = try await service.send(item)
+            precondition(continued.threadId == receipt.threadId)
+            previous = worker.name
+        }
         let later = Message(text: "整理周报", agent: "reviewer", thread: nil,
                             memories: [], step: progress.availableSteps[0])
         do {

@@ -1,10 +1,11 @@
-"""Exercise the real dock, interrupted previews and first-load recovery, without a provider.
+"""Exercise the real dock, interrupted previews and first-load recovery and loopback-only API onboarding.
 
 uv run --with playwright python examples/check_dock.py [--browser webkit]
 """
 
 import argparse
 import os
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -17,6 +18,92 @@ from contextdock import assistant, personal
 from contextdock.remote import make_remote_server
 from contextdock.store import Store
 from contextdock.worker import _lease
+
+
+class Models(BaseHTTPRequestHandler):
+    """A local mock. A connection test must not submit a prompt."""
+
+    def do_GET(self):
+        self.server.requests.append((self.path, self.headers.get("x-api-key")))
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(b'{"data":[{"id":"desk-model"}]}')
+
+    def do_POST(self):
+        self.server.requests.append(("unexpected POST", ""))
+        self.send_error(400)
+
+    def log_message(self, *_):
+        pass
+
+
+def connections(page: Page):
+    f = page.locator
+    events, output = [], []
+    secret = "temporary-connection-value"
+    page.on("request", lambda request: events.append(request.url))
+    page.on("console", lambda message: output.append(message.text))
+    before = f("#composer").input_value()
+    f("#connect-agent").click()
+    expect(f("#connect-guide")).to_be_visible()
+    expect(f("#connect-engines button")).to_have_count(6)
+    for engine, protocol in [
+        ("codex", "responses"),
+        ("claude", "messages"),
+        ("deepseek", "chat"),
+        ("dsh", "chat"),
+    ]:
+        f(f'#connect-engines [data-engine="{engine}"]').click()
+        if engine in ("codex", "claude"):
+            expect(f("#connect-key")).to_be_hidden()
+            f("#connect-custom").check()
+        expect(f("#connect-protocol")).to_have_value(protocol)
+        expect(f("#connect-key")).to_have_attribute("type", "password")
+        expect(f("#connect-key")).to_have_value("")
+        f("#connect-key").fill(secret)
+    page.keyboard.press("Escape")
+    expect(f("#connect-key")).to_have_count(0)
+    f("#connect-agent").click()
+    f('#connect-engines [data-engine="api"]').click()
+    expect(f("#connect-key")).to_have_value("")
+    f("#connect-protocol").select_option("messages")
+    f("#connect-name").fill("writer")
+    f("#connect-model").fill("desk-model")
+    f("#connect-key").fill(secret)
+    with HTTPServer(("127.0.0.1", 0), Models) as service, running(service):
+        service.requests = []
+        host = f"127.0.0.1:{service.server_port}"
+        f("#connect-url").fill(f"http://{host}/v1")
+        expect(f("#connect-key")).to_have_value("")
+        f("#connect-key").fill(secret)
+        assert f("#connect-guide").evaluate("d => d.scrollWidth <= d.clientWidth")
+        f("#connect-test").click()
+        expect(f("#connect-result")).to_contain_text("Connected")
+        expect(f("#worker")).to_have_value("codex")
+        f("#connect-start").click()
+        expect(f("#connect-guide")).to_have_count(0)
+        expect(f("#worker")).to_have_value("writer")
+        expect(f("#composer")).to_have_value(before)
+        expect(f('[data-agent="writer"]')).to_have_attribute("aria-pressed", "true")
+        f("#send").click()
+        expect(f("#review-title")).to_contain_text(host + " · desk-model")
+        f("#cancel").click()
+        assert service.requests == [("/v1/models", secret)]
+    f("#nav-chat").click()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    f("#connect-agent").click()
+    f("#connect-running summary").click()
+    expect(f("#connect-running")).to_contain_text("writer")
+    page.once("dialog", lambda popup: popup.accept())
+    f("#connect-running button").click()
+    expect(f("#worker option[value=writer]")).to_have_count(0)
+    f("#connect-guide-close").click()
+    assert secret not in page.evaluate(
+        "() => JSON.stringify([localStorage, sessionStorage, document.body.innerHTML])"
+    )
+    assert all(secret not in text for text in events + output)
+    assert not any(url.endswith("/send") for url in events)
 
 
 def check(page: Page, server, *, touch):
@@ -109,6 +196,7 @@ def check(page: Page, server, *, touch):
                 && document.documentElement.scrollWidth <= innerWidth;
         }"""
     )
+    connections(page)
     assert not errors, errors
 
 

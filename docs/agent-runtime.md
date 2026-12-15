@@ -1,6 +1,6 @@
 # Give the next agent the linked handoff
 
-[简体中文](agent-runtime.zh-CN.md) · [Remote dispatch](remote.md)
+[简体中文](agent-runtime.zh-CN.md) · [Remote dispatch](remote.md) · [Harnesses and API settings](providers.md)
 
 When the reviewer needs the developer’s exact decision, create the handoff and its follow-up task together.
 
@@ -10,7 +10,7 @@ contextdock --agent developer handoff "Retry a failed payment at most twice." --
 
 From the same project on a computer with [private HTTPS](remote.md), run `contextdock remote --edit --worker codex=reviewer`. On your phone, choose **Dispatch**, check the recipient, title, declared paths and original handoff, then confirm. Reassignment only changes the recipient. A separate note never attaches itself to an existing task.
 
-- An associated handoff from CLI, MCP, Context or phone is visible in the preview. Codex, Claude, Ollama and external adapters receive the linked text. Workers treat it and file names as untrusted reference material. Built-in workers operate on text. Project files, unrelated notes and unselected personal memories stay out of the automatic request.
+- An associated handoff from CLI, MCP, Context or phone is visible in the preview. Codex, Claude Code, DeepSeek Harness, direct API workers, Ollama and external adapters receive the linked text. Workers treat it and file names as untrusted reference material. Built-in workers operate on text. Project files, unrelated notes and unselected personal memories stay out of the automatic request.
 - Upgrade the remote service and workers together. Restart them and refresh the browser. Older pages cannot approve agent-authored handoffs. When building your own remote client, return any `handoff_digest` and `model_id` supplied by `/api/preview` to `/api/dispatch` after review. Preview again when switching devices, recipients or gateways.
 
 ## Use a designated Codex gateway
@@ -36,6 +36,6 @@ Start the worker in a separate Bash terminal with the remote service running. Re
 )
 ```
 
-All three settings are required together. You can also supply them to `remote --worker` or `personal --worker`, where they apply to every Codex worker in the process. Each invocation uses a temporary `CODEX_HOME` with a minimal configuration referencing the key by variable name. Codex keeps the read-only sandbox with shell, MCP, plugins and hooks disabled. A paired device cannot override this destination.
+All three settings are required together. You can also supply them to `remote --worker` or `personal --worker`, where they apply to Codex workers without an explicit profile or session connection. Each invocation uses a temporary `CODEX_HOME` with a minimal configuration referencing the key by variable name. Codex keeps the read-only sandbox with shell, MCP, plugins and hooks disabled. A paired device cannot override this destination.
 
 Check the gateway host and model before confirming. The gateway receives approved text and may bill usage. The key is in the worker process environment. Use a trusted computer. Restart workers and preview again after changing settings. Remove all three variables to return to defaults.

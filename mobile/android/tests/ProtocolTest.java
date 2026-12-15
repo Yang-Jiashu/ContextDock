@@ -139,7 +139,7 @@ public final class ProtocolTest {
         Instant at = Instant.now();
         AgentChoice choice = new AgentChoice(worker,"question",ids,at);
         check(choice.current(preview,worker,"question",ids,at));
-        check(choice.external());
+        check(choice.disclosure().contains("电脑用户的权限"));
         check(choice.label(preview).equals("helper · 外部程序 · stdio"));
         check(!choice.current(preview,worker,"edited",ids,at));
         check(!choice.current(preview,worker,"question",ids,null));
@@ -152,6 +152,44 @@ public final class ProtocolTest {
         check(choice.question(5,null).getJSONArray("memory_ids").length()==2);
         check(AgentChoice.label("agent","new-engine",null).contains("new-engine"));
         check(!AgentChoice.label("agent","bad\nengine",null).contains("\n"));
+        check(AgentChoice.label("work","claude",null).equals("work · Claude Code"));
+        check(AgentChoice.label("local","ollama","qwen").equals("local · Ollama · qwen"));
+    }
+
+    private static void providers(Client phone) throws Exception {
+        JSONArray online = phone.get().getJSONArray("workers");
+        String[][] engines = {{"dsh","DeepSeek Harness"}, {"deepseek","DeepSeek API"}, {"api","自定义 API"}};
+        String previous = null;
+        long thread = 0;
+        int round = 0;
+        for (String[] item : engines) {
+            String name = "team-" + item[0];
+            String model = "example.invalid · " + item[0] + "-test";
+            JSONObject worker = null;
+            for (int i=0; i<online.length(); i++) {
+                if (name.equals(online.getJSONObject(i).getString("name"))) worker = online.getJSONObject(i);
+            }
+            check(worker!=null && model.equals(AgentChoice.modelOf(worker)) && !worker.has("model_id"));
+            String text = previous==null ? "整理发布清单" : "继续核对";
+            ArrayList<Long> ids = new ArrayList<>();
+            AgentChoice selected = new AgentChoice(worker,text,ids,null);
+            JSONObject question = selected.question(thread,null);
+            check(!question.has("model") && !question.has("engine") && !question.has("model_id"));
+            JSONObject preview = phone.post("preview",question);
+            check(selected.current(preview,worker,text,ids,null));
+            check(selected.label(preview).equals(name+" · "+item[1]+" · "+model));
+            check(selected.disclosure().contains("费用") || selected.disclosure().contains("计费"));
+            check(!selected.current(preview,null,text,ids,null));
+            JSONObject changed = new JSONObject(preview.toString()).put("model","another.invalid · changed");
+            check(!selected.current(changed,worker,text,ids,null));
+            changed = new JSONObject(preview.toString()).put("model_id",JSONObject.NULL);
+            check(!selected.current(changed,worker,text,ids,null));
+            if (previous!=null) check(preview.getString("body").contains("answer-"+previous));
+            JSONObject receipt = phone.approve(question,preview,"provider-"+name,null);
+            if (thread==0) thread = receipt.getLong("thread_id");
+            check(waitForReply(phone,++round).getLong("id")==thread);
+            previous = name;
+        }
     }
 
     public static void main(String[] args) throws Exception {
@@ -245,6 +283,7 @@ public final class ProtocolTest {
         check(phone.get().getJSONArray("memories").length()==0);
         schedules(phone,next.getLong("id"));
         goals(phone);
+        providers(phone);
         phone.disconnect();
         try { phone.get(); throw new AssertionError(); }
         catch(Client.Error error) {check(error.code==401);}

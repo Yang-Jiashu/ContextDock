@@ -155,7 +155,7 @@ const Relay=(()=>{
     memoryPicker();
     const names=state.workers.map(w=>w.name);
     const first=names.includes($("worker").value)?$("worker").value:names[0];
-    for(const id of ["agent","reviewer"])field(id).replaceChildren(...names.map(n=>new Option(n,n)));
+    for(const id of ["agent","reviewer"])field(id).replaceChildren(...state.workers.map(ConnectGuide.option));
     field("agent").value=first;
     field("reviewer").value=names.find(n=>n!==first);
     field("text").value=$("composer").value;
@@ -175,7 +175,7 @@ const Relay=(()=>{
     field("next").textContent=preview?tr("开始接力","Start relay"):tr("预览两步","Review both steps");
     field("next").disabled=!!preview;
     if(!preview)return;
-    const model=(name,engine,version)=>[name,engine===name?null:engine,version].filter(Boolean).join(" · ");
+    const model=(name,engine,version)=>name+" · "+ConnectGuide.destination(engine,version);
     field("send-to").textContent=model(preview.agent,preview.engine,preview.model);
     field("body").textContent=preview.body;
     field("pass-to").textContent=model(preview.reviewer,preview.reviewer_engine,preview.reviewer_model);

@@ -1,6 +1,6 @@
 # Desktop controls for Dori
 
-[简体中文](desktop.zh-CN.md) · [Personal assistant](personal.md) · [Installation](../packaging/README.md)
+[简体中文](desktop.zh-CN.md) · [Personal assistant](personal.md) · [Installation](../packaging/README.md) · [Harnesses and API settings](providers.md)
 
 Open the verified standalone executable without arguments, select option **3** in the [Quickstart](../packaging/quickstart/README.md#english) or run `contextdock --lang en desktop`. In the ContextDock window you can choose devices and models, then start or stop the service. Dori, your personal assistant, opens in a browser.
 
@@ -18,6 +18,7 @@ Before starting the service, select **Choose models** next to **AI assistants**.
 
 Select **Check setup** to look for local commands and query the local Ollama model list. This does not sign you in, download anything or run the commands. Choose **Setup guide** for a component to open its official documentation in your browser. Restart the window after changing your PATH.
 
+- The main branch adds **DeepSeek Harness**, **DeepSeek API** and **Custom API**. Select a worker and choose **Set API**. Enter the URL, model ID and key. **Test connection** checks the provider’s model list. Choose **Use this session** and start the service. Deselecting the worker or stopping the service clears the key entered here.
 - Select Codex, Claude or both after installing and signing in to their CLIs. Review what you send. Provider charges may apply.
 - For [Ollama](ollama.md), start the local service and check **Ollama**. Choose an installed chat model under **Local model** or enter its name. Use **Refresh** after installing a model. A valid `CONTEXTDOCK_OLLAMA_MODEL` prefills the field. No environment variable is required.
 - Tesseract OCR is optional for reading images. Tailscale enables private phone access.

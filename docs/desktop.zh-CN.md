@@ -1,6 +1,6 @@
 # 小渡 Dori 的桌面控制窗口
 
-[English](desktop.md) · [个人助理](personal.zh-CN.md) · [安装说明](../packaging/README.md)
+[English](desktop.md) · [个人助理](personal.zh-CN.md) · [安装说明](../packaging/README.md) · [选择执行器与自定义 API](providers.zh-CN.md)
 
 直接打开已核验的独立程序，在[快速启动包](../packaging/quickstart/README.md)中选 **3 桌面窗口**，或运行 `contextdock --lang zh desktop`。在 ContextDock 控制窗口选择设备和模型、启动或停止服务。个人助理小渡（Dori）在浏览器里打开。
 
@@ -18,6 +18,7 @@
 
 点 **检查环境** 查找本机程序、读取本机 Ollama 模型列表。检查时不会运行这些命令、下载软件或登录账号。点对应的 **安装指南** 可在浏览器打开官方说明。更改 PATH 后，重新打开桌面窗口。
 
+- 使用主分支源码时，还可选择 **DeepSeek Harness**、**DeepSeek API** 或 **自定义 API**。勾选后点 **配置 API**，填入服务地址、模型 ID 和密钥。**测试连接** 只查看服务端的模型列表。点 **本次使用**，然后启动服务。取消勾选或停止服务会清除本次输入的密钥。
 - 安装并登录 Codex CLI 和 Claude Code 后，勾选一个或两个助手。发送前核对内容，模型服务商可能收取费用。
 - 使用 [Ollama](ollama.zh-CN.md) 时先启动本机服务。勾选 **Ollama**，在 **本地模型** 下拉列表中选择或直接输入已下载的聊天模型名。下载新模型后点 **刷新**。已设置有效的 `CONTEXTDOCK_OLLAMA_MODEL` 时会自动预填，无需专门配置环境变量。
 - 图片识别可选装 Tesseract OCR。手机私网访问需要 Tailscale。

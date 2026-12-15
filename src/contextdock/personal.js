@@ -42,7 +42,7 @@ const copy={
   reminder:["设个提醒","Reminder"],remember:["记住偏好","Remember"],brief:["今日概览","Briefing"],
   answers:["对话回复","Chat replies"],expired:["已停止或未被领取。可在协作面板查看详情。","Stopped or unclaimed. Check the agent dashboard."],
   open:["等待接单…","Queued…"],claimed:["正在处理…","Working…"],me:["我","You"],
-  setup:["还没有在线的 Agent。点下方「连接 Agent」查看接入步骤。","Choose Connect agent below to set up your first chat."],
+  setup:["还没有在线的 Agent。点「连接 Agent」开始设置。","Choose Connect agent below to set up your first chat."],
   failed:["连接失败，请检查网络和电脑服务。","Could not connect. Check the network and computer service."],
 };
 const t=k=>((readOnly&&taskCopy[k])||copy[k])[zh()?0:1];
@@ -407,13 +407,16 @@ function setupComposer(){
   const listKey=JSON.stringify([state.workers,language]);
   if(worker.dataset.list!==listKey){
     worker.dataset.list=listKey;
-    worker.replaceChildren(...state.workers.map(w=>new Option(w.name,w.name)));
+    worker.replaceChildren(...state.workers.map(ConnectGuide.option));
     if(state.workers.length>1)worker.add(new Option(tr("智能选择","Auto"),":auto"));
     if(!state.workers.length)worker.add(new Option(tr("本地助理","Local"),""));
   }
   worker.disabled=!state.workers.length;
   worker.hidden=view!=="chat"||!state.workers.length;
-  $("connect-agent").hidden=!!state.workers.length;
+  const connect=$("connect-agent");
+  connect.hidden=readOnly;
+  connect.classList.toggle("compact",!!state.workers.length);
+  label(connect,t("connectAgent"));
   $("landing").hidden=view!=="today"||!state.workers.length;
   $("toolbar").classList.toggle("with-dock",!$("landing").hidden);
   if([...worker.options].some(w=>w.value===old))worker.value=old;
@@ -681,7 +684,7 @@ async function submit(){
     const preview=await mutate("preview",question);
     if(!isCurrent(stamp))return;
     if($("review").open)return;
-    const engine=preview.engine==="stdio"?tr("外部程序","External adapter"):[preview.engine,preview.model].filter(Boolean).join(" · ");
+    const engine=ConnectGuide.destination(preview.engine,preview.model);
     review("send",{...question,digest:preview.digest,request_id:randomId()},preview.body,engine,preview.title);
     pending.stamp=stamp;
   }catch(e){toast(errorText(e));}
