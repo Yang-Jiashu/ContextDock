@@ -4,7 +4,7 @@
 
 ## 使用
 
-1. 在电脑安装 ContextDock，连接 Tailscale 并启用私网 HTTPS。先运行 `contextdock --lang zh personal --remote`，就能管理待办和记忆。需要对话时，先安装并登录对应的执行器，再按需启动，例如 `contextdock --lang zh personal --remote --worker codex --worker claude`。保持电脑唤醒并让命令持续运行。
+1. 在电脑安装 ContextDock，连接 Tailscale 并启用私网 HTTPS。先运行 `contextdock --lang zh personal --remote`，就能管理待办和记忆。需要对话时，先登录对应的执行器或配置 API，再按需启动，例如 `contextdock --lang zh personal --remote --worker codex --worker claude`。保持电脑唤醒并让命令持续运行。
 2. iPhone 加入同一私网。核对并输入自己电脑屏幕上的网址和一组 10 位一次性配对码。仅接受 `https://机器名.私网名.ts.net` 及其显式端口，如 `https://mac.team.ts.net:8443`。保留电脑显示的端口。客户端拒绝跳转，使用系统证书验证。不要从他人消息中复制配对地址。
 3. “今天”中可添加带日期或不带日期的待办，轻点条目切换完成状态。“记忆”中添加或删除偏好。删除记忆会移除全部版本，保留历史对话中的副本。若其他设备刚更正内容，请刷新后重新确认要删除的版本。
 4. “对话”中选择新会话或已有会话，每轮均可更换执行器。按需勾选记忆，点击“预览发送内容”核对模型、上下文和正文。立即发送需点击“确认并发送”。历史答复可经系统分享。模型调用可能计费，向外部模型发送前请核对隐私信息。
@@ -23,6 +23,23 @@
 每段对话的草稿单独保留在本次配对的内存中，返回列表再打开仍可继续编辑。断开连接或关闭应用进程后会清除草稿。
 
 ## 在手机上切换不同的 Agent
+
+在电脑上为同一段对话准备多个助手。安装并登录 Codex、Claude Code，安装 DeepSeek Harness（`dsh`），在启动服务的环境中设置 `DEEPSEEK_API_KEY`。按需保留已准备好的 `--worker` 参数。`dsh` 通过本机程序运行，`deepseek` 直接调用 DeepSeek API。
+
+```sh
+contextdock --lang zh personal --remote --worker codex --worker claude --worker dsh --worker deepseek
+```
+
+使用自己的 API 时，在电脑上把密钥放进环境变量（示例用 `WORK_API_KEY`），将下面的示例地址和模型换成实际值。`--key-env` 只填变量名。此例接入兼容 Chat Completions 的服务，另可按服务商文档选择 `responses` 或 `messages`。
+
+```sh
+contextdock provider set work --protocol chat --base-url https://gateway.example.com/v1 --model your-model --key-env WORK_API_KEY
+contextdock --lang zh personal --remote --worker codex --worker api:work=review
+```
+
+例如先让 Codex 列出发版检查项，收到答复后在原对话切换到“review · 自定义 API”，追问“哪项最容易遗漏？”。预览会显示本轮发送的近期对话、所选记忆和目标助手。使用 API 时还要核对服务主机和模型，确认后调用可能计费。若助手离线或模型已变，请刷新后重新选择。密钥和服务配置都留在电脑上，手机只能选择在线助手。只读配对无法发消息。以上新执行器需要配套版本的电脑端和手机端。
+
+### 试用离线适配程序
 
 在电脑上按[适配程序指南](../../docs/stdio.zh-CN.md)准备一个可信的程序。启动个人助理时可同时带上内置执行器和自己的程序。例如在 macOS 或 Linux 上，从源码目录运行下面的命令即可试用离线摘录，无需模型账号。
 
@@ -83,4 +100,4 @@ python -m pip install .
 PYTHON="$(command -v python)" sh mobile/ios/check.sh
 ```
 
-此检查会解析 SwiftUI 源码、类型检查网络层，并让 Swift 客户端通过测试专用管道访问临时的 Python 回环 HTTP 服务。内置执行器与外部 stdio 程序的模拟会话验证选中记忆、确认前无派发、重试去重和跨执行器续聊。测试还覆盖旧版响应、地址与 Cookie 校验、配对、条件刷新、待办提醒时间、目标步骤顺序、勾选、关联执行、搜索、预约时限、重复预约、取消、模拟时钟下的到期派发及退出。测试无需真实账号、模型或私网。Linux 上无法验证 SwiftUI 编译、实机 TLS、蜂窝漫游、VoiceOver 或系统通知。真机复测时可创建两条两分钟后到期的待办，分别开启提醒后取消其中一条，锁屏确认只收到另一条的通用提示。
+此检查会解析 SwiftUI 源码、类型检查网络层，并让 Swift 客户端通过测试专用管道访问临时的 Python 回环 HTTP 服务。模拟 Codex、外部 stdio 程序、DeepSeek Harness、DeepSeek API 和自定义 API 先后接手同一对话，验证选中记忆、确认前无派发、重试去重、模型变更检查和上下文传递。测试还覆盖旧版响应、地址与 Cookie 校验、配对、条件刷新、待办提醒时间、目标步骤顺序、勾选、关联执行、搜索、预约时限、重复预约、取消、模拟时钟下的到期派发及退出。测试无需真实账号、模型或私网。Linux 上无法验证 SwiftUI 编译、实机 TLS、蜂窝漫游、VoiceOver 或系统通知。真机复测时可创建两条两分钟后到期的待办，分别开启提醒后取消其中一条，锁屏确认只收到另一条的通用提示。

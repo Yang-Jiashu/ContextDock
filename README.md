@@ -7,7 +7,7 @@
 
 The developer changed the payment retry limit to two. QA is still testing for three. **ContextDock** keeps the decision, the test results and the next task together, so a new agent can check the current rule and trace who changed it.
 
-Dori keeps personal memories on your computer. Codex, Claude Code, Ollama and other tools can work from the same project through MCP, the CLI or JSON Lines. With a private network and your computer online, you can review handoffs, dispatch tasks and receive completion alerts on your phone.
+Dori keeps personal memories on your computer. Different agents can work from the same project through MCP, the CLI or JSON Lines. With a private network and your computer online, you can review handoffs, dispatch tasks and receive completion alerts on your phone.
 
 [Download v2.2.0][release] · [Pair a phone](docs/phone-check.md) · [Long-term memory](docs/memory.md) · [Connect DocThinker](docs/docthinker.md) · [24 MCP tools](docs/projects.md#24-mcp-tools)
 
@@ -26,7 +26,19 @@ contextdock --agent qa --lang en brief
 
 `find` returns both the rule (`source=memory`) and the handoff (`source=note`). `brief` puts the QA assignment and recent decisions up front and groups automatic updates. To review earlier versions, run `contextdock memory history 1` with the actual memory ID.
 
-**To involve a live model**, follow the [worker and gateway guide](docs/agent-runtime.md). Review the recipient, task and linked handoff on your phone before confirming dispatch. Codex supports an optional streaming Responses API gateway. Unrelated notes, personal memories and source files stay out of the dispatch unless you share them.
+### Draft with Codex and ask DeepSeek to review
+
+Ask Codex to draft tests for the retry decision. In the same chat, switch to DeepSeek and ask “If the payment fails three times, which assertion is missing?” Review the destination and included history before sending. To approve both steps together, use the two-agent relay.
+
+**Available on the main branch, ahead of the v2.2.0 downloads.** Run `uv run contextdock --lang en personal --open` in this repository. Choose **Connect an agent**. You can start several assistants and keep your draft when you switch.
+
+[![The local connection dialog with a custom Chat Completions endpoint, model, API key and connection test](docs/showcase/providers-en.png)](docs/providers.md)
+
+- **Use an installed harness.** Choose Codex, Claude Code or [DeepSeek Harness](docs/deepseek-harness.md). Local Ollama and trusted stdio adapters also work.
+- **Bring an API key.** Choose DeepSeek API or Custom API. Set the base URL, model ID and key. Direct connections support Chat Completions, Responses and Messages. Testing looks up the model list without sending a chat.
+- **Reuse a setup.** Use [named CLI profiles](docs/providers.md) for regular connections. Keys entered in the UI last for the session. Paired phones can select running assistants without access to keys or gateway settings.
+
+Built-in workers handle approved text tasks. Providers may charge for usage. For agents that edit a project in your IDE, share tasks and memory over [MCP](docs/projects.md). [Worker and gateway guide](docs/agent-runtime.md)
 
 ### Upgrading from v2.1
 
@@ -114,7 +126,7 @@ contextdock --agent qa context snapshot
 | Switch between programs and models in one chat | [External adapters](docs/stdio.md) · [Offline outline](examples/stdio_agent.py) · [Local Chat Completions](examples/local_chat_agent.py) |
 | Share context with a text-only app | Review and paste selected parts of `contextdock brief` |
 
-Codex, Claude Code and Ollama have built-in workers. Connect other tools through an adapter. Register only trusted programs on your computer. They run with your user permissions. The personal workspace is separate by default. You choose which private conversations to share.
+[Choose a harness or connect your own API](docs/providers.md). Connect other tools through an adapter. Register only trusted programs on your computer. They run with your user permissions. The personal workspace is separate by default. You choose which private conversations to share.
 
 ## Download
 

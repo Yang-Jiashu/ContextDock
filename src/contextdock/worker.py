@@ -15,9 +15,23 @@ from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile
 from threading import Event, Thread
+from typing import Protocol, runtime_checkable
 
-from . import codex_gateway, ollama, stdio
+from . import api_provider, claude_gateway, codex_gateway, ollama, stdio
 from .store import CredentialError, JournalBusyError, Store, clean, name
+
+BUILTINS = ("codex", "claude", "dsh", "deepseek", "api", "ollama")
+ENGINES = (*BUILTINS, "stdio")
+_PROTOCOLS = {"dsh": "chat", "deepseek": "chat", "codex": "responses", "claude": "messages"}
+
+
+@runtime_checkable
+class ModelBinding(Protocol):
+    @property
+    def name(self) -> str: ...
+    @property
+    def digest(self) -> str: ...
+
 
 _HEARTBEAT = 8
 _LEASE = 40
@@ -51,10 +65,10 @@ def worker_details(db: sqlite3.Connection, agent: str, engine: str) -> dict[str,
         if not row:
             raise ValueError("External worker is offline. Preview again.")
         return {"model": agent, "model_id": hashlib.sha256(row[0].encode()).hexdigest()}
-    if engine not in ("ollama", "codex"):
+    if engine not in BUILTINS:
         raise ValueError("This worker has no model binding")
     # Historically called worker_ollama. Reuse its ephemeral model binding
-    # for an explicitly configured Codex provider without changing backups.
+    # for all explicitly configured providers without changing backups.
     if db.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='worker_ollama'"
     ).fetchone():
@@ -67,9 +81,10 @@ def worker_details(db: sqlite3.Connection, agent: str, engine: str) -> dict[str,
         if row:
             model_id = hashlib.sha256(json.dumps(list(row)).encode()).hexdigest()
             return {"model": row[1], "model_id": model_id}
-    if engine == "codex":
+    if engine in ("codex", "claude"):
         return {}
-    raise ValueError("Ollama worker is offline. Restart it and preview again.")
+    label = "Ollama" if engine == "ollama" else "API"
+    raise ValueError(f"{label} worker is offline. Restart it and preview again.")
 
 
 def _clear_dispatches(db, agent):
@@ -104,7 +119,7 @@ def _lease(
     engine: str,
     *,
     group: Event | None = None,
-    model: ollama.Model | codex_gateway.Gateway | None = None,
+    model: ModelBinding | None = None,
 ):
     """Only the current token may renew or release a name, even after a crash."""
     if engine == "ollama" and model is None:
@@ -189,20 +204,53 @@ def _system_path(root: Path) -> str:
     )
 
 
-def _command(
-    engine: str, root: Path, *, ollama_model: str | None = None
-) -> list[str] | ollama.Model | codex_gateway.Gateway:
-    if engine == "ollama":
-        return ollama.connect(ollama_model)
-    if engine not in ("codex", "claude"):
-        raise ValueError("Unknown built-in worker")
-    # The executable comes solely from the local operator's PATH. No remote
-    # value, including any file reference, is used as a path or argument.
+def executable(engine: str, root: Path) -> str:
+    # Only explicitly supported programs from outside the project can run.
+    if engine not in ("codex", "claude", "dsh"):
+        raise ValueError("Unknown CLI harness")
     program = shutil.which(engine, path=_system_path(root))
     if not program or not os.path.isabs(program) or Path(program).resolve().is_relative_to(root):
         raise ValueError(f"Install {engine} on PATH outside this project before starting a worker")
+    return program
+
+
+def validate_connection(engine: str, connection: api_provider.Connection):
+    if engine not in (*_PROTOCOLS, "api"):
+        raise ValueError("This worker does not support API profiles.")
+    if engine in _PROTOCOLS and connection.protocol != _PROTOCOLS[engine]:
+        raise ValueError(f"Choose the {_PROTOCOLS[engine]} protocol for {engine}.")
+    if engine in ("codex", "claude", "dsh") and not connection.key:
+        raise ValueError(
+            "Set a key for CLI harnesses or use the direct API for a keyless local service."
+        )
+    if engine == "claude" and not connection.base_url.endswith("/v1"):
+        raise ValueError("Use a Claude Code Messages base URL ending in /v1.")
+
+
+def _command(
+    engine: str,
+    root: Path,
+    *,
+    ollama_model: str | None = None,
+    connection: api_provider.Connection | None = None,
+):
+    if connection is not None:
+        validate_connection(engine, connection)
+    if engine in ("deepseek", "api"):
+        from . import providers
+
+        return connection or providers.resolve(None, engine)
+    if engine == "ollama":
+        return ollama.connect(ollama_model)
+    if engine not in ("codex", "claude", "dsh"):
+        raise ValueError("Unknown built-in worker")
+    program = executable(engine, root)
+    if engine == "dsh":
+        from . import deepseek_harness, providers
+
+        return deepseek_harness.Harness(program, connection or providers.resolve(None, "deepseek"))
     if engine == "claude":
-        return [
+        flags = [
             program,
             "--print",
             "--output-format",
@@ -215,6 +263,7 @@ def _command(
             "--disable-slash-commands",
             "--no-session-persistence",
         ]
+        return claude_gateway.Gateway(tuple(flags), connection) if connection else flags
     flags = [
         program,
         "exec",
@@ -228,6 +277,8 @@ def _command(
         "mcp_servers={}",
         "-c",
         'web_search="disabled"',
+        "-c",
+        "features.goals=false",
         "-c",
         'shell_environment_policy.inherit="none"',
     ]
@@ -243,7 +294,15 @@ def _command(
         "view_image",
     ):
         flags.extend(["--disable", feature])
-    return codex_gateway.configured([*flags, "--output-last-message", "answer.txt", "-"])
+    flags.extend(["--output-last-message", "answer.txt", "-"])
+    if connection:
+        return codex_gateway.Gateway(
+            tuple(v for v in flags if v != "--ignore-user-config"),
+            connection.base_url,
+            connection.model,
+            connection.key,
+        )
+    return codex_gateway.configured(flags)
 
 
 def _environment(engine: str, root: Path):
@@ -326,6 +385,10 @@ def _summary(engine, output, *, secret=None):
         raise CredentialError("Unsafe model response")
     if engine == "stdio":
         answer = stdio.decode(answer)
+    elif engine == "dsh":
+        from . import deepseek_harness
+
+        answer = deepseek_harness.summary(raw)
     elif engine == "claude":
         result = json.loads(answer)
         if (
@@ -335,6 +398,8 @@ def _summary(engine, output, *, secret=None):
         ):
             raise ValueError("Missing successful Claude result")
         answer = result.get("result")
+    if secret and isinstance(answer, str) and secret in answer:
+        raise CredentialError("Unsafe model response")
     # Inspect the complete answer for common credential formats before clipping.
     text = clean(answer, "answer", _MAX_BYTES)
     if any(not c.isprintable() and c not in "\r\n\t\u200d\u200c\u00a0" for c in text):
@@ -371,6 +436,11 @@ def _answer(command, engine, job, timeout, lost, root):
     # Keep project configuration and project files out of the model's workdir.
     if lost.is_set():
         raise _Cancelled
+    if engine in ("api", "deepseek"):
+        text = api_provider.answer(command, _prompt(job).decode("utf-8"), timeout, lost)
+        if lost.is_set():
+            raise _Cancelled
+        return _summary(engine, BytesIO(text.encode("utf-8")), secret=command.key)
     if engine == "ollama":
         text = ollama.answer(command, _prompt(job).decode("utf-8"), timeout, lost)
         if lost.is_set():
@@ -382,13 +452,15 @@ def _answer(command, engine, job, timeout, lost, root):
         external = engine == "stdio"
         request.write(_prompt(job, external=external))
         request.seek(0)
-        gateway = isinstance(command, codex_gateway.Gateway)
+        gateway = engine == "dsh" or isinstance(
+            command, (codex_gateway.Gateway, claude_gateway.Gateway)
+        )
         env = _environment("gateway" if gateway else engine, root)
         if gateway:
             argv = command.prepare(directory, env)
         else:
             argv = command.command() if external else command
-        stdout = output if engine == "claude" else subprocess.DEVNULL
+        stdout = output if engine in ("claude", "dsh") else subprocess.DEVNULL
         if lost.is_set():
             raise _Cancelled
         with subprocess.Popen(
@@ -428,9 +500,9 @@ def _answer(command, engine, job, timeout, lost, root):
                 if lost.is_set():
                     raise _Cancelled
                 return _summary(engine, BytesIO(response))
-        if engine == "claude":
+        if engine in ("claude", "dsh"):
             output.seek(0)
-            return _summary(engine, output)
+            return _summary(engine, output, secret=command.key if gateway else None)
         path = Path(directory) / "answer.txt"
         if path.is_symlink() or not path.is_file():
             raise ValueError("Missing final answer")
@@ -458,10 +530,12 @@ def _process(store, command, engine, job, timeout, lost):
             lost, lambda: store.change_task(task_id, "finish", summary, expected_revision=revision)
         )
         failure = None
-    except (_Cancelled, ollama.Cancelled):
+    except (_Cancelled, ollama.Cancelled, api_provider.Cancelled):
         failure = "stopped"
     except (subprocess.TimeoutExpired, TimeoutError):
         failure = "timed out"
+    except api_provider.Failure as exc:
+        failure = f"could not answer. {str(exc).rstrip('.')}"
     except ollama.Failure as exc:
         # Ollama failures contain fixed diagnostics, never the daemon response.
         failure = f"could not answer. Check local Ollama. {str(exc).rstrip('.')}"
@@ -475,6 +549,14 @@ def _process(store, command, engine, job, timeout, lost):
             failure = "could not answer safely. Check local Ollama and restart the worker with its installed model"
         elif engine == "stdio":
             failure = "could not answer safely. Check the external adapter and restart the worker"
+        elif engine == "dsh":
+            failure = "could not answer safely. Check DeepSeek Harness (dsh), the model and the key"
+        elif isinstance(command, claude_gateway.Gateway):
+            failure = (
+                "could not answer safely. Check the Claude Code Messages gateway, model and key"
+            )
+        elif engine in ("deepseek", "api"):
+            failure = "could not answer safely. Check the API settings and response format"
         elif isinstance(command, codex_gateway.Gateway):
             failure = "could not answer safely. Check the Codex Responses gateway, model and key"
         else:
@@ -504,6 +586,27 @@ def _poll(store, command, engine, lost, token, *, interval, timeout=600, once=Fa
         lost.wait(interval)
 
 
+def _configured_command(store, engine, agent, profile, *, connection=None, ollama_model=None):
+    if profile is not None:
+        from . import providers
+
+        if connection is not None:
+            raise ValueError("Choose either a named profile or a session connection.")
+        home = store.path.parent.parent if store.isolated else store.path.parent
+        connection = providers.resolve(home, profile)
+    if connection is not None:
+        if connection.key and connection.key in agent:
+            raise ValueError("Keep the API key out of the worker name.")
+        return _command(engine, store.root, connection=connection)
+    if engine == "ollama" and ollama_model is not None:
+        return _command(engine, store.root, ollama_model=ollama_model)
+    return _command(engine, store.root)
+
+
+def _binding(command) -> ModelBinding | None:
+    return command if isinstance(command, ModelBinding) else None
+
+
 def run_worker(
     store: Store,
     engine: str,
@@ -512,10 +615,13 @@ def run_worker(
     timeout: int = 600,
     once: bool = False,
     adapter: str | None = None,
+    profile: str | None = None,
 ) -> None:
     """Wait for explicit dispatch. In once mode exit after processing the first job."""
-    if engine not in ("codex", "claude", "ollama", "stdio") or store.agent == "phone":
-        raise ValueError("Choose codex, claude, ollama or stdio and a worker name other than phone")
+    if engine not in ENGINES or store.agent == "phone":
+        raise ValueError("Choose a supported engine and a worker name other than phone")
+    if profile is not None and engine in ("stdio", "ollama"):
+        raise ValueError("--profile requires an API-compatible engine")
     if engine != "stdio" and adapter is not None:
         raise ValueError("--adapter requires the stdio engine")
     if not math.isfinite(interval) or not 1 <= interval <= 60:
@@ -525,9 +631,9 @@ def run_worker(
     command = (
         stdio.Adapter.load(adapter, store.root, _system_path(store.root))
         if engine == "stdio"
-        else _command(engine, store.root)
+        else _configured_command(store, engine, store.agent, profile)
     )
-    model = command if isinstance(command, (ollama.Model, codex_gateway.Gateway)) else None
+    model = _binding(command)
     with _lease(store, engine, model=model) as (lost, token):
         _poll(store, command, engine, lost, token, interval=interval, timeout=timeout, once=once)
         if lost.is_set():
@@ -541,27 +647,34 @@ def worker_group(
     *,
     ollama_model: str | None = None,
     adapters: list[str] | None = None,
+    provider_connections: dict[str, api_provider.Connection] | None = None,
 ):
     """Start an all-or-nothing set of foreground workers for one remote session."""
     engines = {}
+    profiles = {}
     for spec in specs:
-        engine, sep, label = spec.partition("=")
-        if engine not in ("codex", "claude", "ollama"):
-            raise ValueError("Use codex, claude, ollama or engine=name for --worker")
-        agent = name(label if sep else engine)
+        source, sep, label = spec.partition("=")
+        engine, has_profile, profile = source.partition(":")
+        if engine not in BUILTINS or has_profile and (not profile or engine == "ollama"):
+            raise ValueError("Use engine[:profile][=name] for --worker")
+        agent = name(label if sep else profile or engine)
         if agent == "phone" or agent in engines:
             raise ValueError("Use unique worker names other than phone")
         engines[agent] = engine
+        profiles[agent] = profile if has_profile else None
 
+    # Two workers may use the same protocol or harness but different gateways.
     commands = {
-        engine: (
-            _command(engine, store.root, ollama_model=ollama_model)
-            if engine == "ollama"
-            else _command(engine, store.root)
+        agent: _configured_command(
+            store,
+            engine,
+            agent,
+            profiles[agent],
+            connection=(provider_connections or {}).get(engine),
+            ollama_model=ollama_model,
         )
-        for engine in set(engines.values())
+        for agent, engine in engines.items()
     }
-    external = {}
     for spec in adapters or ():
         label, sep, path = spec.partition("=")
         if not sep:
@@ -569,7 +682,7 @@ def worker_group(
         agent = name(label)
         if agent == "phone" or agent in engines:
             raise ValueError("Use unique worker names other than phone")
-        external[agent] = stdio.Adapter.load(path, store.root, _system_path(store.root))
+        commands[agent] = stdio.Adapter.load(path, store.root, _system_path(store.root))
         engines[agent] = "stdio"
 
     stop = Event()
@@ -577,7 +690,7 @@ def worker_group(
 
     def serve(local, engine, token):
         try:
-            command = external[local.agent] if engine == "stdio" else commands[engine]
+            command = commands[local.agent]
             _poll(local, command, engine, stop, token, interval=_GROUP_INTERVAL)
         except (ValueError, sqlite3.Error, OSError):
             # The foreground remote loop checks alive() and reports failure.
@@ -602,11 +715,7 @@ def worker_group(
                     local,
                     engine,
                     group=stop,
-                    model=(
-                        commands[engine]
-                        if isinstance(commands.get(engine), (ollama.Model, codex_gateway.Gateway))
-                        else None
-                    ),
+                    model=_binding(commands[agent]),
                 )
             )
             threads.append(

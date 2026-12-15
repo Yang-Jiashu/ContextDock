@@ -1,15 +1,140 @@
 """Real Tk controls, local HTTP and an isolated stand-in for the private proxy."""
 
 import gc
+import threading
 import time
 from contextlib import nullcontext
 from queue import SimpleQueue
+from unittest.mock import Mock
 from urllib.parse import urlsplit
 
 import httpx
 import pytest
 
 from contextdock import desktop
+
+
+@pytest.mark.parametrize("lang", ["en", "zh"])
+def test_harness_picker_and_session_only_api_settings(tmp_path, monkeypatch, lang):
+    tk = pytest.importorskip("tkinter")
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("Needs a display, e.g. xvfb-run -a")
+    for name in ("DEEPSEEK_API_KEY", "CONTEXTDOCK_API_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+    serve = Mock()
+    monkeypatch.setattr(desktop.remote, "serve_remote", serve)
+    checked = []
+
+    def check(connection):
+        checked.append((connection.model, threading.current_thread()))
+        if connection.model == "missing":
+            raise ValueError("Private response " + connection.key)
+
+    monkeypatch.setattr(desktop.api_provider, "check", check)
+    window = desktop._Window(root, lang, tmp_path)
+    errors = []
+    root.report_callback_exception = lambda *exc: errors.append(exc)
+
+    def wait_for(condition):
+        deadline = time.monotonic() + 10
+        while not condition():
+            root.update()
+            assert not errors, errors
+            assert time.monotonic() < deadline
+            time.sleep(0.02)
+        root.update()
+
+    editor = None
+    try:
+        window.choose.invoke()
+        root.update()
+        assert not any(value.get() for value in window.models.values())
+        assert all(check.winfo_ismapped() for check in window.checks.values())
+        window.checks["dsh"].invoke()
+        editor = window.editor
+        assert editor.url.get() == "https://api.deepseek.com"
+        assert editor.model.get() == desktop.providers.DEEPSEEK_MODEL
+        assert editor.protocol.instate(["disabled"])
+        editor.close()
+        assert not window.models["dsh"].get()
+
+        # Local CLI login is the default. Overriding one CLI cannot alter another.
+        for name in ("codex", "claude"):
+            window.checks[name].invoke()
+            assert not window.editor
+            window.configure_api[name].invoke()
+            editor = window.editor
+            editor.model.insert(0, "demo")
+            editor.key.insert(0, "private-" + name)
+            editor.save.invoke()
+        assert window.connections["codex"].protocol == "responses"
+        assert window.connections["claude"].protocol == "messages"
+        window.checks["claude"].invoke()
+        assert "claude" not in window.connections
+
+        # Existing environment credentials are never reused for edited destinations.
+        monkeypatch.setenv("DEEPSEEK_API_KEY", "private-env")
+        window.checks["deepseek"].invoke()
+        assert not window.editor and "deepseek" not in window.connections
+        window.configure_api["deepseek"].invoke()
+        editor = window.editor
+        assert not editor.key.get()
+        editor.url.insert("end", "/v1")
+        editor.test.invoke()
+        assert not checked and editor.status.cget("fg") == desktop.ALERT
+        editor.close()
+
+        window.checks["api"].invoke()
+        editor = window.editor
+        assert str(editor.key.cget("show")) == "*"
+        assert not editor.key.get()
+        editor.protocol.set("Responses")
+        editor.url.insert(0, "https://gateway.example/v1")
+        editor.model.insert(0, "missing")
+        editor.key.insert(0, "fake-private-test")
+        editor.test.invoke()
+        assert editor.save.instate(["disabled"])
+        wait_for(lambda: not editor.pending)
+        assert editor.status.cget("fg") == desktop.ALERT
+        assert "fake-private-test" not in editor.status.cget("text")
+        editor.model.delete(0, "end")
+        editor.model.insert(0, "demo")
+        editor.test.invoke()
+        wait_for(lambda: not editor.pending)
+        assert editor.status.cget("fg") == desktop.INK
+        assert [name for name, _ in checked] == ["missing", "demo"]
+        assert all(thread is not threading.current_thread() for _, thread in checked)
+        editor.save.invoke()
+        window.configure_api["api"].invoke()
+        editor = window.editor
+        assert not editor.key.get()
+        editor.url.delete(0, "end")
+        editor.url.insert(0, "https://another.example/v1")
+        editor.test.invoke()
+        assert editor.status.cget("fg") == desktop.ALERT and len(checked) == 2
+        editor.close()
+
+        window.start.invoke()
+        wait_for(lambda: window.session is None)
+        options = serve.call_args.kwargs
+        assert options["workers"] == ["codex", "deepseek", "api"]
+        overrides = options["provider_connections"]
+        assert set(overrides) == {"codex", "api"}
+        assert overrides["api"].base_url == "https://gateway.example/v1"
+        assert overrides["api"].protocol == "responses"
+        assert overrides["api"].key == "fake-private-test"
+        assert not window.connections
+        assert not window.models["codex"].get() and not window.models["api"].get()
+        assert not errors
+    finally:
+        if window.session:
+            window.session.stop.set()
+            window.session.thread.join(10)
+        root.destroy()
+        editor = window = root = None
+        gc.collect()
 
 
 @pytest.mark.parametrize("lang", ["en", "zh"])

@@ -17,10 +17,12 @@ import segno
 
 from . import (
     __version__,
+    api_provider,
     assistant,
     desktop_controls,
     extract,
     ollama,
+    providers,
     remote,
     tailnet,
     vault,
@@ -34,12 +36,34 @@ AMBER = "#FFC419"
 MUTED = "#60636B"
 LINE = "#E3E4E8"
 ALERT = "#AD2D30"
-ENGINES = {"codex": "Codex", "claude": "Claude", "ollama": "Ollama"}
+ENGINES = {
+    "codex": "Codex",
+    "claude": "Claude Code",
+    "dsh": "DeepSeek Harness",
+    "ollama": "Ollama",
+    "deepseek": "DeepSeek API",
+    "api": "Custom API",
+}
+_CLI = ("codex", "claude", "dsh")
+_PROTOCOLS = {
+    "chat": "Chat Completions",
+    "responses": "Responses",
+    "messages": "Messages",
+}
+_DEEPSEEK = ("chat", providers.DEEPSEEK_BASE_URL, providers.DEEPSEEK_MODEL)
+_PRESETS = {
+    "codex": ("responses", "https://api.openai.com/v1", ""),
+    "claude": ("messages", "https://api.anthropic.com/v1", ""),
+    "dsh": _DEEPSEEK,
+    "deepseek": _DEEPSEEK,
+    "api": ("chat", "", ""),
+}
 
 
 GUIDES = {
     "codex": "https://developers.openai.com/codex/cli/",
     "claude": "https://code.claude.com/docs/en/setup",
+    "dsh": "https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/bundle/headless",
     "ollama": "https://ollama.com/download",
     "tailscale": "https://tailscale.com/download",
     "dns": "https://login.tailscale.com/admin/dns",
@@ -61,10 +85,10 @@ def _limits(local, devices, hours):
 def _diagnose(home, results):
     """Report only availability. Do not execute commands, create a workspace or contact providers."""
     found = set()
-    for engine in ("codex", "claude"):
+    for engine in _CLI:
         with suppress(ValueError, OSError, RuntimeError):
             folder = Path(home or os.getenv("CONTEXTDOCK_HOME") or Path.home() / ".contextdock")
-            worker._command(engine, (folder.expanduser() / "personal").resolve())
+            worker.executable(engine, (folder.expanduser() / "personal").resolve())
             found.add(engine)
     with suppress(ValueError, OSError):
         tailnet._executable(False)
@@ -137,6 +161,18 @@ def _error(exc, zh):
             if zh
             else "Stop the other worker with this name first."
         )
+    if message.lower().startswith("install dsh "):
+        return (
+            "请安装 DeepSeek Harness（dsh），或改用无需安装的 DeepSeek API。"
+            if zh
+            else "Install DeepSeek Harness (dsh) or use DeepSeek API directly."
+        )
+    if isinstance(exc, api_provider.Failure) or "API" in message:
+        return (
+            "请检查所选助手的 API 地址、模型和密钥。"
+            if zh
+            else "Check your assistant's API URL, model and key."
+        )
     for engine, title in ENGINES.items():
         if message.lower().startswith("install " + engine + " "):
             return (
@@ -180,8 +216,9 @@ class _Session:
         https_port=8443,
         unlock=None,
         shared=None,
+        provider_connections=None,
     ):
-        if read_only and (local or engines or ollama_model):
+        if read_only and (local or engines or ollama_model or provider_connections):
             raise ValueError("The phone viewer must run separately from local workers.")
         self.https_port = https_port
         self.unlock = unlock
@@ -191,11 +228,23 @@ class _Session:
         self.events = SimpleQueue()
         self.thread = Thread(
             target=self._serve,
-            args=(local, engines, lang, home, devices, hours, ollama_model, read_only),
+            args=(
+                local,
+                engines,
+                lang,
+                home,
+                devices,
+                hours,
+                ollama_model,
+                read_only,
+                provider_connections,
+            ),
             name="contextdock-desktop",
         )
 
-    def _serve(self, local, engines, lang, home, devices, hours, ollama_model, read_only):
+    def _serve(
+        self, local, engines, lang, home, devices, hours, ollama_model, read_only, connections
+    ):
         error = None
         try:
             if self.unlock is not None:
@@ -223,6 +272,7 @@ class _Session:
                 lang=lang,
                 stop_event=self.stop,
                 on_ready=lambda server: self.events.put(("ready", server)),
+                **({"provider_connections": connections} if connections else {}),
             )
         except Exception as exc:  # noqa: BLE001 - catch and redact at the service thread boundary
             if not self.stop.is_set():
@@ -331,7 +381,7 @@ def _styles(root, family, logo):
             focuscolor=INK,
         )
         style.map(key, background=[("active", LINE)])
-    for key in ("TCombobox", "TSpinbox"):
+    for key in ("TCombobox", "TSpinbox", "TEntry"):
         style.configure(
             key,
             padding=6,
@@ -363,8 +413,207 @@ def _styles(root, family, logo):
         markers[kind] = (photo(empty), "selected", photo(checked))
     # The images must live as long as the Tcl theme elements.
     with Image.open(BytesIO(logo)) as brand:
-        mark = photo(brand.convert("RGBA"), 2)
+        mark = photo(brand.convert("RGBA"), 3 if root.winfo_screenheight() < 850 else 2)
     return images, markers, mark
+
+
+def _check_api(connection, results):
+    """Never hand Tk objects to this thread or surface a provider's raw errors."""
+    try:
+        api_provider.check(connection)
+    except Exception:  # noqa: BLE001 - redact credentials, endpoints and provider responses
+        results.put(False)
+    else:
+        results.put(True)
+
+
+class _ApiEditor:
+    """One engine, one session. Never prefill or forward credentials from the environment."""
+
+    def __init__(self, parent, engine, reset):
+        import tkinter as tk
+        from tkinter import ttk
+
+        self.parent, self.engine = parent, engine
+        t = parent._t
+        current = parent.connections.get(engine)
+        protocol, url, model = _PRESETS[engine]
+        if current:
+            protocol, url, model = current.protocol, current.base_url, current.model
+        self.results = SimpleQueue()
+        self.pending = None
+        w = self.window = tk.Toplevel(parent.root, bg=PAPER, padx=22, pady=18)
+        w.transient(parent.root)
+        w.title(t("配置 API", "API settings"))
+        w.resizable(False, False)
+        w.protocol("WM_DELETE_WINDOW", self.close)
+        w.bind("<Escape>", lambda e: self.close())
+        label = parent.label
+        width = max(400, min(parent.width - 92, 570))
+        heading = tk.Frame(w, bg=PAPER)
+        heading.pack(fill="x")
+        label(heading, parent._title(engine), bold=True, size=14).pack(side="left")
+        if current:
+            ttk.Button(
+                heading,
+                style="Toggle.TButton",
+                text=t("恢复默认", "Use default") if reset else t("移除", "Remove"),
+                command=lambda: self.apply(None),
+            ).pack(side="right")
+        label(
+            w,
+            t(
+                "设置仅在本次运行生效，停止后清除。请核对地址，密钥只填在密钥栏。",
+                "For this session only. Check the destination and enter your key only in the key field.",
+            ),
+            fg=MUTED,
+            wrap=width,
+        ).pack(fill="x", pady=(4, 12))
+        form = tk.Frame(w, bg=PAPER)
+        form.pack(fill="x")
+        form.columnconfigure(1, weight=1)
+        self.protocol = ttk.Combobox(
+            form, values=tuple(_PROTOCOLS.values()), state="readonly", width=26
+        )
+        self.protocol.set(_PROTOCOLS[protocol])
+        if engine != "api":
+            self.protocol.state(["disabled"])
+        self.url = ttk.Entry(form)
+        self.url.insert(0, url)
+        self.model = ttk.Entry(form)
+        self.model.insert(0, model)
+        self.key = ttk.Entry(form, show="*", exportselection=False)
+        self.inputs = (self.protocol, self.url, self.model, self.key)
+        fields = (
+            t("协议", "Protocol"),
+            t("基础地址", "Base URL"),
+            t("模型 ID", "Model ID"),
+            t("API 密钥", "API key"),
+        )
+        for i, (name, field) in enumerate(zip(fields, self.inputs)):
+            label(form, name, bold=True).grid(row=i, column=0, padx=(0, 14), sticky="w")
+            field.grid(row=i, column=1, sticky="ew", pady=4)
+        if current and current.key:
+            hint = t(
+                "地址不变时，可留空沿用本次密钥。",
+                "Leave the key blank to keep it at the same URL.",
+            )
+        elif engine == "claude":
+            hint = t(
+                "地址需以 /v1 结尾。Claude Code 必须提供密钥。",
+                "End the base URL with /v1. Claude Code requires a key.",
+            )
+        elif engine in _CLI:
+            hint = t(
+                "使用 CLI 时须提供密钥，即使地址是本机。",
+                "CLI tools require a key even for local URLs.",
+            )
+        else:
+            hint = t("仅本机回环地址支持 HTTP。", "Use HTTPS, or HTTP for loopback only.")
+        label(w, hint, fg=MUTED, wrap=width).pack(fill="x", pady=(3, 10))
+        self.hint = t(
+            "测试仅请求 GET /models，不发送对话。",
+            "Test sends only GET /models, without a conversation.",
+        )
+        self.status = label(w, self.hint, fg=MUTED, wrap=width)
+        self.status.pack(fill="x")
+        for field in self.inputs:
+            field.bind("<KeyRelease>", self._changed)
+        self.protocol.bind("<<ComboboxSelected>>", self._changed)
+        actions = tk.Frame(w, bg=PAPER)
+        actions.pack(fill="x", pady=(12, 0))
+        self.test = ttk.Button(
+            actions, style="Soft.TButton", text=t("测试连接", "Test API"), command=self._test
+        )
+        self.test.pack(side="left")
+        self.save = ttk.Button(
+            actions, style="Run.TButton", text=t("本次使用", "Use this session"), command=self._save
+        )
+        self.save.pack(side="right")
+        ttk.Button(
+            actions, style="Toggle.TButton", text=t("取消", "Cancel"), command=self.close
+        ).pack(side="right", padx=10)
+        w.update_idletasks()
+        w.grab_set()
+        (self.url if not url else self.model if not model else self.key).focus_set()
+
+    def _changed(self, event):
+        if not self.pending:
+            self.status.configure(text=self.hint, fg=MUTED)
+
+    def _connection(self):
+        protocol = tuple(_PROTOCOLS)[self.protocol.current()]
+        url, model, key = self.url.get().strip(), self.model.get().strip(), self.key.get()
+        previous = self.parent.connections.get(self.engine)
+        if not key and previous and previous.base_url == url:
+            key = previous.key
+        try:
+            connection = api_provider.Connection(protocol, url, model, key)
+            worker.validate_connection(self.engine, connection)
+            return connection
+        except ValueError:
+            t = self.parent._t
+            message = t(
+                "请核对基础地址、模型 ID 和密钥，地址中不要包含密钥。",
+                "Check the base URL, model ID and key. Keep credentials out of URLs.",
+            )
+            if not model:
+                message = t("请输入模型 ID。", "Enter a model ID.")
+            elif self.engine == "claude" and not url.rstrip("/").endswith("/v1"):
+                message = t("地址需以 /v1 结尾。", "End the base URL with /v1.")
+            elif not key:
+                message = t("请核对地址并输入 API 密钥。", "Check the URL and enter an API key.")
+            self.status.configure(fg=ALERT, text=message)
+            return None
+
+    def _test(self):
+        if connection := self._connection():
+            for widget in (*self.inputs, self.test, self.save):
+                widget.state(["disabled"])
+            self.status.configure(text=self.parent._t("正在测试…", "Testing..."), fg=MUTED)
+            Thread(target=_check_api, args=(connection, self.results), daemon=True).start()
+            self.pending = self.window.after(100, self._poll)
+
+    def _poll(self):
+        try:
+            ok = self.results.get_nowait()
+        except Empty:
+            self.pending = self.window.after(100, self._poll)
+            return
+        self.pending = None
+        for widget in (*self.inputs, self.test, self.save):
+            widget.state(["!disabled"])
+        if self.engine != "api":
+            self.protocol.state(["disabled"])
+        t = self.parent._t
+        self.status.configure(
+            fg=INK if ok else ALERT,
+            text=t("已在模型列表中找到此模型。", "Model found in GET /models.")
+            if ok
+            else t(
+                "未能确认模型。请检查地址、密钥、模型 ID 和服务是否支持 GET /models。",
+                "Could not verify the model. Check the URL, key, model ID and GET /models support.",
+            ),
+        )
+
+    def _save(self):
+        if connection := self._connection():
+            self.apply(connection)
+
+    def apply(self, connection):
+        if connection:
+            self.parent.connections[self.engine] = connection
+        else:
+            self.parent.connections.pop(self.engine, None)
+        self.close()
+
+    def close(self):
+        if self.pending:
+            self.window.after_cancel(self.pending)
+        self.key.delete(0, "end")
+        self.window.destroy()
+        self.parent.editor = None
+        self.parent._refresh_api(self.engine)
 
 
 class _Window:
@@ -382,6 +631,8 @@ class _Window:
         self.checking = False
         self.results = SimpleQueue()
         self.device_panel = None
+        self.editor = None
+        self.connections = {}
         self.https_port = 8443
         self.diagnostic = None
         families = {face.lower() for face in font.families(root)}
@@ -416,7 +667,7 @@ class _Window:
         surface = tk.Frame(canvas, bg=PAPER)
         content = canvas.create_window(0, 0, window=surface, anchor="nw")
         preferred = max(640, round(432 * root.winfo_fpixels("1p")))
-        width = max(540, min(preferred, root.winfo_screenwidth() - 70))
+        self.width = width = max(540, min(preferred, root.winfo_screenwidth() - 70))
         inner = width - 60
 
         def resize(event=None):
@@ -449,8 +700,9 @@ class _Window:
                 pady=0,
             )
 
+        self.label = label
         self.theme_images, markers, self.mark = _styles(root, family, logo)
-        banner = tk.Frame(surface, bg=INK, padx=26, pady=13)
+        banner = tk.Frame(surface, bg=INK, padx=26, pady=10)
         banner.pack(fill="x")
         tk.Label(banner, image=self.mark, bg=INK, bd=0).pack(side="left", padx=(0, 18))
         wordmark = tk.Frame(banner, bg=INK)
@@ -469,7 +721,7 @@ class _Window:
             wrap=inner - 235,
         ).pack(side="left", padx=(12, 0))
 
-        body = tk.Frame(surface, bg=PAPER, padx=28, pady=24)
+        body = tk.Frame(surface, bg=PAPER, padx=28, pady=18)
         body.pack(fill="x")
         self.form = tk.Frame(body, bg=PAPER)
         self.form.pack(fill="x")
@@ -527,7 +779,7 @@ class _Window:
         self.note = label(self.form, fg=MUTED)
         self.note.pack(fill="x")
 
-        tk.Frame(self.form, bg=LINE, height=1).pack(fill="x", pady=(20, 13))
+        tk.Frame(self.form, bg=LINE, height=1).pack(fill="x", pady=(12, 8))
         summary = tk.Frame(self.form, bg=PAPER)
         summary.pack(fill="x")
         label(summary, t("AI 助手", "AI assistants"), size=12, bold=True).pack(side="left")
@@ -543,22 +795,45 @@ class _Window:
         models.pack(fill="x")
         self.models = {}
         self.checks = {}
-        for i, (engine, name) in enumerate(ENGINES.items()):
+        for i, engine in enumerate(ENGINES):
             value = tk.BooleanVar(master=root, value=False)
             check = ttk.Checkbutton(
                 models,
-                text="  " + name,
+                text="  " + self._title(engine),
                 image=markers["check"],
                 compound="left",
                 variable=value,
                 style="Model.TCheckbutton",
                 cursor="hand2",
-                command=self._model_choice if engine == "ollama" else self._summary,
+                command=lambda key=engine: self._model_choice(key),
             )
-            models.columnconfigure(i, weight=1, uniform="model")
-            check.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 4, 0 if i == 2 else 4))
+            row, col = divmod(i, 3)
+            models.columnconfigure(col, weight=1, uniform="model")
+            check.grid(
+                row=row,
+                column=col,
+                sticky="ew",
+                padx=(0 if col == 0 else 4, 0 if col == 2 else 4),
+                pady=(6 if row else 0, 0),
+            )
             self.models[engine] = value
             self.checks[engine] = check
+        self.api_rows = {}
+        self.api_labels = {}
+        self.configure_api = {}
+        for engine in _PRESETS:
+            row = self.api_rows[engine] = tk.Frame(self.engines, bg=PAPER)
+            label(row, self._title(engine), bold=True).pack(side="left")
+            self.configure_api[engine] = ttk.Button(
+                row,
+                style="Toggle.TButton",
+                text=t("配置 API", "Set API"),
+                cursor="hand2",
+                command=lambda key=engine: self._edit_api(key),
+            )
+            self.configure_api[engine].pack(side="right")
+            self.api_labels[engine] = label(row, fg=MUTED, wrap=inner - 275)
+            self.api_labels[engine].pack(side="left", padx=10)
         self.local_ai = tk.Frame(self.engines, bg=PAPER)
         field = tk.Frame(self.local_ai, bg=PAPER)
         field.pack(fill="x")
@@ -591,11 +866,12 @@ class _Window:
             self.form, bg="white", padx=14, pady=12, highlightbackground=LINE, highlightthickness=1
         )
         self.rows = {}
-        for key, title in {**ENGINES, "tailscale": "Tailscale", "ocr": "Tesseract OCR"}.items():
+        tools = {k: ENGINES[k] for k in (*_CLI, "ollama")}
+        for key, title in {**tools, "tailscale": "Tailscale", "ocr": "Tesseract OCR"}.items():
             row = tk.Frame(self.setup, bg="white")
             row.pack(fill="x")
             name = label(row, title, bold=True)
-            name.configure(width=14)
+            name.configure(width=19)
             name.pack(side="left")
             ttk.Button(
                 row,
@@ -603,13 +879,13 @@ class _Window:
                 style="Guide.TButton",
                 command=lambda k=key: self._guide(k),
             ).pack(side="right")
-            self.rows[key] = label(row, fg=MUTED, wrap=inner - 295)
+            self.rows[key] = label(row, fg=MUTED, wrap=inner - 330)
             self.rows[key].pack(side="left")
         label(
             self.setup,
             t(
-                "以上组件均为可选。仅检查本机程序和 Ollama 服务。Codex、Claude 和 Tailscale 需自行登录。Tesseract 用于图片识别。",
-                "All optional. Checks local commands and Ollama only. Sign in to Codex, Claude or Tailscale separately. Tesseract reads images.",
+                "只检查本机程序和 Ollama。dsh 需设置 DEEPSEEK_API_KEY 或在上方配置 API。Tesseract 用于图片识别。",
+                "Only local commands and Ollama are checked. For dsh, set DEEPSEEK_API_KEY or use Set API above. Tesseract reads images.",
             ),
             fg=MUTED,
             wrap=inner - 30,
@@ -705,6 +981,9 @@ class _Window:
     def _t(self, cn, en):
         return cn if self.lang == "zh" else en
 
+    def _title(self, engine):
+        return self._t("自定义 API", "Custom API") if engine == "api" else ENGINES[engine]
+
     def _status(self, text="", fg=INK):
         self.status.configure(fg=fg, text=text)
         if text:
@@ -713,7 +992,7 @@ class _Window:
             self.status.pack_forget()
 
     def _summary(self):
-        names = [name for key, name in ENGINES.items() if self.models[key].get()]
+        names = [self._title(key) for key in ENGINES if self.models[key].get()]
         expanded = bool(self.engines.winfo_manager())
         self.choose.configure(
             text=self._t("收起模型", "Hide models")
@@ -722,12 +1001,12 @@ class _Window:
         )
         if expanded:
             text = self._t(
-                "可多选。打开助理后再选择本次使用的模型。",
-                "Select one or more. Choose a model per message.",
+                "可多选。勾选后可单独配置 API，发送时再选助手。",
+                "Select one or more to configure their APIs. Choose per message.",
             )
         elif names:
             text = "   ·   ".join(names)
-            if self.models["codex"].get() or self.models["claude"].get():
+            if names != ["Ollama"]:
                 text += self._t("    云端模型可能收费。", "    Cloud models may incur fees.")
         else:
             text = self._t(
@@ -759,7 +1038,41 @@ class _Window:
             self.inspect.configure(text=self._t("收起检查", "Hide setup"))
             self._scan()
 
-    def _model_choice(self):
+    def _default_api(self, engine):
+        if engine in ("codex", "claude"):
+            return self._t("本机 CLI", "Local CLI")
+        with suppress(ValueError):
+            providers.resolve(self.home, "deepseek" if engine == "dsh" else engine)
+            return self._t("使用环境配置", "Environment settings")
+        return None
+
+    def _edit_api(self, engine):
+        if not self.session and not self.editor:
+            self.editor = _ApiEditor(self, engine, self._default_api(engine))
+
+    def _refresh_api(self, engine):
+        connection = self.connections.get(engine)
+        status = connection.name if connection else self._default_api(engine)
+        if not status:
+            self.models[engine].set(False)
+        row = self.api_rows[engine]
+        if self.models[engine].get():
+            self.api_labels[engine].configure(text=status)
+            row.pack(fill="x", before=self.fees, pady=(4, 0))
+        else:
+            self.connections.pop(engine, None)
+            self.api_labels[engine].configure(text="")
+            row.pack_forget()
+        self._summary()
+
+    def _model_choice(self, engine):
+        self._status()
+        if engine != "ollama":
+            if self.models[engine].get() and not self._default_api(engine):
+                self._edit_api(engine)
+            else:
+                self._refresh_api(engine)
+            return
         self._summary()
         if self.models["ollama"].get():
             self.local_ai.pack(fill="x", before=self.fees, pady=(8, 4))
@@ -767,7 +1080,6 @@ class _Window:
             self._scan()
         else:
             self.local_ai.pack_forget()
-        self._status()
 
     def _scan(self):
         if self.checking:
@@ -936,7 +1248,7 @@ class _Window:
         self.hint.configure(text="")
 
     def _start(self):
-        if self.session:
+        if self.session or self.editor:
             return
         engines = [name for name, value in self.models.items() if value.get()]
         local = self.mode.get() == "local"
@@ -993,7 +1305,7 @@ class _Window:
             self.viewer_options = (devices, hours)
         if unlock is not None:
             mode += self._t(" · 加密", " · Vault")
-        self.running.configure(text="  ·  ".join([mode, *(ENGINES[key] for key in engines)]))
+        self.running.configure(text="  ·  ".join([mode, *(self._title(key) for key in engines)]))
         self.running.configure(wraplength=260 if viewing else 380)
         self.stop.pack(side="right")
         self.running.pack(side="left")
@@ -1008,6 +1320,7 @@ class _Window:
             hours=hours,
             ollama_model=model,
             engines=engines,
+            provider_connections={k: self.connections[k] for k in engines if k in self.connections},
             lang=self.service_lang,
             home=self.home,
         )
@@ -1186,6 +1499,7 @@ class _Window:
             self.closing = True
             self._stop()
         else:
+            self.connections.clear()
             self.root.destroy()
 
     def _finish(self, data):
@@ -1196,6 +1510,9 @@ class _Window:
         self.viewer = None
         self.session.lock_vault()
         self.session = None
+        for engine in tuple(self.connections):
+            self.models[engine].set(False)
+            self._refresh_api(engine)
         if self.closing:
             self.root.destroy()
             return

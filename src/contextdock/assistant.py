@@ -72,6 +72,19 @@ def snapshot(store, phone, *, plans=None, relays=None, tasks_only=False):
             if active
             else []
         )
+        if workers and not tasks_only:
+            from .worker import worker_details
+
+            for item in workers:
+                if item["engine"] != "stdio":
+                    try:
+                        binding = worker_details(db, item["name"], item["engine"])
+                    except ValueError:
+                        # An older worker may not have a binding. A preview
+                        # still requires a valid, live model before dispatch.
+                        continue
+                    if "model" in binding:
+                        item["model"] = binding["model"]
     # Don't even read the library in observer mode. Its contents and revisions
     # must not influence the response body or conditional request tag.
     todos, active_goals = ([], []) if tasks_only else goals.snapshot(store)

@@ -6,8 +6,10 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from contextlib import ExitStack
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 APP = Path(__file__).resolve().parents[1]
 ROOT = APP.parents[1]
@@ -126,6 +128,10 @@ def main(tmp):
     store = workspace(None, tmp)
     worker = Store(store.root, "codex", home=store.path.parent, isolated=True)
     reviewer = Store(store.root, "review", home=store.path.parent, isolated=True)
+    providers = {
+        engine: Store(store.root, f"team-{engine}", home=store.path.parent, isolated=True)
+        for engine in ("dsh", "deepseek", "api")
+    }
 
     class TestProxy(Proxy):
         def do_POST(self):
@@ -139,7 +145,7 @@ def main(tmp):
         def do_GET(self):
             # Drive the same planner as the desktop loop and return deterministic worker replies.
             backend.planner.tick()
-            for agent in (worker, reviewer):
+            for agent in (worker, reviewer, *providers.values()):
                 job = agent.claim_dispatch()
                 if job:
                     agent.change_task(job["task"]["id"], "finish", f"answer-{agent.agent}")
@@ -149,7 +155,11 @@ def main(tmp):
         ThreadingHTTPServer((HOST, 0), TestProxy) as proxy,
         _lease(worker, "codex"),
         _lease(reviewer, "stdio"),
+        ExitStack() as leases,
     ):
+        for engine, agent in providers.items():
+            model = SimpleNamespace(name=f"example.invalid · {engine}-test", digest="a" * 64)
+            leases.enter_context(_lease(agent, engine, model=model))
         origin = f"https://{host}:{proxy.server_port}"
         proxy.socket = tls.wrap_socket(
             proxy.socket, server_side=True, do_handshake_on_connect=False

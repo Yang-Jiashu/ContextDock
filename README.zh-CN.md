@@ -7,7 +7,7 @@
 
 开发把支付重试上限改成了两次，测试却还在按旧规则写用例。用 **ContextDock** 把决定、验证结果和待办放进同一个项目。换工具、开新会话，下一位 Agent 也能查到最新版本和修改依据。
 
-小渡把个人长期记忆留在你的电脑上。你可以让 Codex、Claude Code、Ollama 和其他工具通过 MCP、CLI 或 JSON Lines 接手同一个项目。配置好私网后，电脑保持在线，你能在手机上核对交接内容、派发任务、接收完成提醒。
+小渡把个人长期记忆留在你的电脑上。你可以让不同的 Agent 通过 MCP、CLI 或 JSON Lines 接手同一个项目。配置好私网后，电脑保持在线，你能在手机上核对交接内容、派发任务、接收完成提醒。
 
 [下载 v2.2.0][release] · [手机配对](docs/phone-check.zh-CN.md) · [长期记忆](docs/memory.zh-CN.md) · [连接 DocThinker](docs/docthinker.zh-CN.md) · [24 个 MCP 工具](docs/projects.zh-CN.md#24-个-mcp-工具)
 
@@ -26,7 +26,19 @@ contextdock --agent qa --lang zh brief
 
 `find` 会同时找到规则（`source=memory`）和交接原文（`source=note`）。`brief` 把交给 QA 的任务和最新决定放在前面，合并自动进度记录。想查旧版本时，用 `contextdock memory history 1`，把 `1` 换成实际记忆编号。
 
-**要交给真实模型处理**，请按[交接与网关指南](docs/agent-runtime.zh-CN.md)启动执行器。手机派发前会显示接收者、任务和关联的交接正文，确认后才会发送。Codex 可选用支持流式 Responses API 的网关。其他笔记、个人记忆和源文件不会自动附上。
+### 让 Codex 起草，换 DeepSeek 复核
+
+在同一个对话里选 Codex，让它根据刚才的重试规则起草测试用例。再切到 DeepSeek，问它“连续失败三次，会漏掉哪条断言？”在预览里核对接收方、模型和附带的历史，再确认发送。要一次安排好两步，也可以用[双人接力](#双人接力一人起草一人复核)。
+
+**当前主分支的新功能**，v2.2.0 下载包尚未包含。在本仓库根目录运行 `uv run contextdock --lang zh personal --open`，点 **连接 Agent**。可以同时启动多个助手，切换时保留草稿。
+
+[![电脑端实拍。选择 DeepSeek API，核对模型 ID 和服务地址，输入密钥后可以测试连接](docs/showcase/providers-zh.png)](docs/providers.zh-CN.md)
+
+- **已经装了执行器**，选 Codex、Claude Code 或 [DeepSeek Harness](docs/deepseek-harness.zh-CN.md)。也能接入本机 Ollama 和受信任的 stdio 外部程序。
+- **只有 API 密钥**，选 DeepSeek API 或自定义 API，填写服务地址、模型 ID 和密钥。支持 Chat Completions、Responses 和 Messages。测试连接只查询模型列表，不发送对话。
+- **经常切换服务**，用 [CLI 命名配置](docs/providers.zh-CN.md)复用设置。界面输入的密钥仅本次使用。配对手机可以从已启动的助手中选择，不能查看密钥或修改网关。
+
+内置助手处理已授权的文字任务，模型服务可能计费。要让编辑器里的 Agent 操作项目，请通过 [MCP](docs/projects.zh-CN.md) 共享任务和记忆。[交接与网关指南](docs/agent-runtime.zh-CN.md)
 
 ### 从 v2.1 升级
 
@@ -117,7 +129,7 @@ contextdock --agent qa context snapshot
 | 在对话里切换不同的模型或程序 | [外部执行器](docs/stdio.zh-CN.md) · [离线摘录](examples/stdio_agent.py) · [本机聊天服务](examples/local_chat_agent.py) |
 | 目标应用只有文本输入框 | 用 `contextdock --lang zh brief` 生成交接摘要，核对后粘贴 |
 
-内置 Codex、Claude Code、Ollama。其他工具可按协议接入。外部程序由电脑端显式注册，以本机用户权限运行，只使用自己信任的程序。个人空间默认与项目分开，其他应用的私聊需要主动分享。
+[选择执行器或接入自定义 API](docs/providers.zh-CN.md)。其他工具可按协议接入。外部程序由电脑端显式注册，以本机用户权限运行，只使用自己信任的程序。个人空间默认与项目分开，其他应用的私聊需要主动分享。
 
 ## 下载
 

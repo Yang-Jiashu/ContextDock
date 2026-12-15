@@ -10,23 +10,31 @@ import org.json.JSONObject;
 
 /** The desktop picks the executable. Phones select a named worker, never a command. */
 final class AgentChoice {
-    private final String agent, engine, text;
+    private final String agent, engine, model, text;
     private final List<Long> memories;
     private final Instant time;
 
     AgentChoice(JSONObject worker, String input, List<Long> ids, Instant runAt) {
         agent = worker.optString("name");
         engine = worker.optString("engine");
+        model = modelOf(worker);
         text = input;
         memories = new ArrayList<>(ids);
         time = runAt;
+    }
+
+    static String modelOf(JSONObject row) {
+        return row.isNull("model") ? null : row.optString("model");
     }
 
     static String label(String name, String engine, String model) {
         String title;
         switch (engine) {
             case "codex": title = "Codex"; break;
-            case "claude": title = "Claude"; break;
+            case "claude": title = "Claude Code"; break;
+            case "dsh": title = "DeepSeek Harness"; break;
+            case "deepseek": title = "DeepSeek API"; break;
+            case "api": title = "自定义 API"; break;
             case "ollama": title = "Ollama"; break;
             case "stdio": title = "外部程序 · stdio"; break;
             default:
@@ -36,12 +44,21 @@ final class AgentChoice {
         return name + (name.equalsIgnoreCase(title) ? "" : " · " + title) + detail;
     }
 
-    boolean external() {
-        return !engine.equals("codex") && !engine.equals("claude") && !engine.equals("ollama");
+    String disclosure() {
+        switch (engine) {
+            case "api": case "deepseek":
+                return "电脑会把下方内容发给所选 API，可能按用量计费。请核对服务地址和模型。";
+            case "codex": case "claude": case "dsh":
+                return "电脑上的助手可能把下方内容发送到模型服务并产生费用。";
+            case "ollama":
+                return "电脑将通过 Ollama 处理下方内容。请核对模型。";
+            default:
+                return "所选程序以电脑用户的权限运行，可能把下方内容发给外部服务并产生费用。";
+        }
     }
 
     String label(JSONObject preview) {
-        return label(agent, engine, preview.isNull("model") ? null : preview.optString("model"));
+        return label(agent, engine, modelOf(preview));
     }
 
     JSONObject question(long thread, JSONObject step) throws JSONException {
@@ -51,9 +68,16 @@ final class AgentChoice {
     }
 
     boolean current(JSONObject preview, JSONObject worker, String input, List<Long> ids, Instant runAt) {
-        return agent.equals(worker.optString("name")) && engine.equals(worker.optString("engine"))
+        if (engine.equals("api") || engine.equals("deepseek") || engine.equals("dsh")) {
+            if (preview.isNull("model") || preview.optString("model").isEmpty()
+                || preview.isNull("model_id") || preview.optString("model_id").isEmpty()) return false;
+        }
+        return worker != null && agent.equals(worker.optString("name")) && engine.equals(worker.optString("engine"))
+            && Objects.equals(model, modelOf(worker))
             && agent.equals(preview.optString("agent")) && engine.equals(preview.optString("engine"))
-            && !preview.optString("digest").isEmpty()
+            // Older desktop versions provide the model only in the preview.
+            && (model == null || model.equals(modelOf(preview)))
+            && !preview.isNull("digest") && !preview.optString("digest").isEmpty()
             && text.equals(input) && memories.equals(ids) && Objects.equals(time, runAt);
     }
 

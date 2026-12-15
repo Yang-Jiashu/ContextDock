@@ -1,24 +1,69 @@
 #connect-guide {
   --guide-count:#faefd6; --guide-number:#74511b;
   --guide-note:#eaf2ee; --guide-success:#305c4b;
-  overflow:auto;
+  width:min(680px,100% - 32px); padding:22px 26px; overflow:auto;
 }
 html[data-theme=dark] #connect-guide {
   --guide-count:#403428; --guide-number:var(--gold);
   --guide-note:#203b3a; --guide-success:#a2d9c7;
 }
-#connect-guide .sub { margin:6px 0 18px; color:var(--muted) }
+#connect-guide .sub { margin:0 0 18px; color:var(--muted) }
+#connect-guide-close { margin-right:-6px }
+#connect-running:not(:empty) {
+  padding:0 14px; border-radius:13px; background:var(--guide-note); color:var(--guide-success);
+  margin:0 0 14px; font-size:14px;
+}
+#connect-running summary { line-height:42px; cursor:pointer; font-weight:600 }
+#connect-running .line { border-top:1px solid var(--line); font-size:13px }
+#connect-running button { color:var(--danger); flex:none }
 #connect-engines {
-  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); padding:4px;
-  background:var(--tint); border-radius:15px; gap:2px;
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px;
 }
 #connect-engines button {
-  min-height:42px; color:var(--muted); letter-spacing:-.01em; font-size:14px;
-  border:1px solid transparent; min-width:0;
+  display:grid; grid-template-columns:auto minmax(0,1fr); align-content:center; gap:1px 8px;
+  font-size:14px; letter-spacing:-.015em; text-align:left; line-height:1.4;
+  padding:12px 10px; border:1px solid var(--edge); border-radius:14px;
 }
+#connect-engines .tile {
+  grid-row:1/3; width:31px; height:31px; background:var(--tint); border-radius:10px;
+}
+#connect-engines .tile svg { width:18px; height:18px; stroke-width:2 }
+#connect-engines small { font-size:12px; font-weight:450; letter-spacing:0 }
 #connect-engines [aria-pressed=true] {
-  background:var(--surface); color:var(--ink); font-weight:650; border-color:var(--gold);
-  box-shadow:0 2px 5px #30250912;
+  background:var(--warm); font-weight:650; border-color:var(--gold);
+}
+#connect-engines [aria-pressed=true] .tile { color:#30210e; background:var(--gold) }
+#connect-engines [aria-pressed=true] small { color:var(--body) }
+#connect-available {
+  margin-top:16px; font-size:13px; line-height:1.5; color:var(--attention);
+}
+#connect-form {
+  display:grid; margin:18px 0 0; padding:0; border:none; min-width:0; gap:12px;
+}
+#connect-form label:not(.connect-toggle) { display:grid; gap:5px; min-width:0 }
+#connect-form label { font-size:13px; font-weight:600 }
+#connect-form input:not([type=checkbox]),#connect-form select {
+  background:var(--paper); width:100%; font-size:15px; font-weight:450; min-height:44px;
+  padding:8px 11px;
+}
+#connect-form select:disabled { opacity:1; color:var(--muted) }
+#connect-api,.connect-basics,.connect-controls {
+  display:grid; gap:12px; grid-template-columns:repeat(2,minmax(0,1fr));
+}
+.connect-basics label:only-child { grid-column:1/-1 }
+.connect-toggle { display:flex; align-items:center; gap:10px; min-height:44px; align-self:end; cursor:pointer }
+#connect-note { line-height:1.55; text-wrap:pretty }
+#connect-result { color:var(--guide-success); font-size:14px }
+#connect-result.error { color:var(--danger) }
+#connect-result:empty,#connect-running:empty { display:none }
+#connect-form:disabled { cursor:progress }
+.connect-controls { margin-top:2px }
+.connect-controls button { min-height:45px }
+#connect-stdio { margin-top:10px; font-size:13px; color:var(--body); padding-inline:8px }
+#connect-stdio svg { width:16px; height:16px }
+#connect-stdio[aria-pressed=true] { background:var(--warm); color:var(--ink) }
+@media(hover:hover){
+  #connect-engines button:enabled[aria-pressed=false]:hover,#connect-stdio:hover { background:var(--hover) }
 }
 #connect-steps { padding:0; list-style:none; counter-reset:guide; margin:20px 0 }
 #connect-steps li {
@@ -52,15 +97,41 @@ html[data-theme=dark] #connect-guide {
 #connect-terminal .fine { display:block; margin:10px 0 14px; color:var(--muted) }
 #connect-info:not(:empty) { margin-top:10px; color:var(--guide-success); font-size:13px; font-weight:600 }
 #connect-guide .connect-scope {
-  display:flex; align-items:flex-start; gap:9px; margin-top:16px; color:var(--guide-success);
+  display:flex; align-items:flex-start; gap:9px; margin-top:4px; color:var(--guide-success);
   background:var(--guide-note); padding:12px 14px; font-size:13px; border-radius:14px;
 }
+@media(max-width:620px){
+  #connect-guide { padding:14px 18px 18px; width:calc(100% - 20px); max-height:calc(100dvh - 20px) }
+  #connect-guide .sub { margin-bottom:12px; font-size:13px }
+  #connect-engines { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px }
+  #connect-engines button { padding:9px; font-size:13px; line-height:1.3 }
+  #connect-engines .tile { width:28px; height:28px }
+  #connect-form input:not([type=checkbox]),#connect-form select { font-size:16px }
+  .connect-controls { gap:8px }
+  .connect-controls button { padding:8px; font-size:13px }
+}
+@media(max-width:560px){
+  #connect-guide {
+    width:100%; padding-bottom:calc(14px + env(safe-area-inset-bottom));
+    max-height:calc(100dvh - max(16px, env(safe-area-inset-top)));
+  }
+}
+@media(max-width:480px){
+  #connect-api,.connect-basics { grid-template-columns:minmax(0,1fr); gap:10px }
+  #connect-form { gap:10px; margin-top:14px }
+  .connect-toggle { min-height:34px }
+}
 @media(max-width:365px) {
-  #connect-engines { grid-template-columns:1fr 1fr }
+  #connect-guide { padding-inline:12px }
+  #connect-guide .sub { display:none }
+  #connect-guide>.line { margin-bottom:8px }
+  #connect-engines button { padding:8px; font-size:12px; gap:1px 5px }
+  #connect-engines .tile { width:24px; height:24px; border-radius:8px }
+  .connect-controls svg { display:none }
   #connect-os { flex-basis:100% }
 }
 @media(prefers-reduced-motion:no-preference) {
-  #connect-steps { animation:guide-change .2s ease-out }
+  #connect-steps,#connect-form { animation:guide-change .2s ease-out }
   #connect-terminal summary::after { transition:transform .16s ease-out }
   @keyframes guide-change { from { opacity:.6; transform:translateY(4px) } to { opacity:1; transform:none } }
 }

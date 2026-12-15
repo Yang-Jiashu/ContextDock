@@ -1,6 +1,6 @@
 # Plan your day with Dori in ContextDock
 
-[中文说明](personal.zh-CN.md) · [Home](../README.md) · [Trace a memory in Graph](graph.md) · [Manage a coding project](remote.md)
+[中文说明](personal.zh-CN.md) · [Home](../README.md) · [Trace a memory in Graph](graph.md) · [Manage a coding project](remote.md) · [Harnesses and API settings](providers.md)
 
 Dori is ContextDock’s personal assistant. Your computer stores your conversations, goals, to-dos and saved memories. You can manage to-dos and preferences without a phone, Tailscale or an AI account. Connect Codex, Claude or local Ollama when you want a model response.
 

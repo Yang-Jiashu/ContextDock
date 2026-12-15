@@ -11,7 +11,7 @@ enum ChatRoute: Hashable {
 
 private struct ChatDraft {
     var input = ""
-    var agent = ""
+    var worker: Snapshot.Worker?
     var delayed = false
     var runAt = Date.now.addingTimeInterval(900)
     var chosen = Set<Int>()
@@ -116,7 +116,7 @@ private struct ChatDetail: View {
     private var text: String { draft.input.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var canRequest: Bool {
         guard validTime, !dock.busy, state.phone.edit, !text.isEmpty, text.unicodeScalars.count <= 2000,
-              state.workers.contains(where: { $0.name == draft.agent }) else { return false }
+              let worker = draft.worker, state.workers.contains(worker) else { return false }
         if threadID != nil && current == nil { return false }
         if draft.stepID != nil && step == nil { return false }
         return current?.turns.contains(where: \.pending) != true
@@ -161,11 +161,11 @@ private struct ChatDetail: View {
             selectAgent()
             draft.chosen.formIntersection(state.memories.map(\.id))
         }
-        .onChange(of: state.workers.map(\.name)) { _, _ in selectAgent() }
+        .onChange(of: state.workers) { _, _ in selectAgent() }
         .onChange(of: state.memories.map(\.id)) { _, ids in draft.chosen.formIntersection(ids) }
         .sheet(item: $approval) { item in
             ReviewSheet(item: item, isolated: state.isolated) { outcome in
-                draft = ChatDraft(agent: item.message.agent)
+                draft = ChatDraft(worker: state.workers.first { $0.matches(item.preview) })
                 approval = nil
                 switch outcome {
                 case .sent(let receipt): chatPath = [.thread(receipt.threadId)]
@@ -176,27 +176,31 @@ private struct ChatDetail: View {
     }
 
     private func selectAgent() {
-        if !state.workers.contains(where: { $0.name == draft.agent }) {
-            // A worker going offline should never silently retarget an existing draft.
-            let last = current?.turns.last?.agent
-            let previous = state.workers.first { $0.name == last }
-            draft.agent = text.isEmpty && draft.chosen.isEmpty ? (previous?.name ?? state.workers.first?.name ?? "") : ""
+        if let worker = draft.worker {
+            // A name may be reused for a different provider, including mid-draft.
+            if !state.workers.contains(worker) { draft.worker = nil }
+        } else if text.isEmpty && draft.chosen.isEmpty {
+            if let last = current?.turns.last?.agent {
+                draft.worker = state.workers.first { $0.name == last }
+            } else {
+                draft.worker = state.workers.first
+            }
         }
     }
 
     private func preview() {
-        guard canRequest else { return }
+        guard canRequest, let worker = draft.worker else { return }
         let time = plannedTime
-        let message = Message(text: text, agent: draft.agent, thread: threadID, memories: draft.chosen.sorted(), step: step)
+        let message = Message(text: text, agent: worker.name, thread: threadID, memories: draft.chosen.sorted(), step: step)
         Task {
             await dock.perform(syncAfter: false) { service in
                 let review = try await service.review(message, runAt: time)
-                guard state.workers.contains(where: { $0.name == review.preview.agent && $0.engine == review.preview.engine }) else {
+                guard state.workers.contains(worker), worker.matches(review.preview) else {
                     throw DockError.conflict
                 }
                 guard chatPath.last == route, area == .chats, validTime,
                       step == message.step, time == plannedTime, text == message.text,
-                      draft.agent == message.agent, threadID == message.thread,
+                      draft.worker == worker, threadID == message.thread,
                       draft.chosen.sorted() == message.memories else { return }
                 approval = review
             }
@@ -215,11 +219,14 @@ private struct ChatDetail: View {
             } else {
                 TextField(threadID == nil ? "想让我帮你做什么？" : "继续这段对话…", text: $draft.input, axis: .vertical)
                     .lineLimit(2...8)
-                Picker("交给", selection: $draft.agent) {
-                    if draft.agent.isEmpty { Text("请选择助手").tag("") }
+                Picker("交给", selection: $draft.worker) {
+                    if draft.worker == nil { Text("请选择助手").tag(nil as Snapshot.Worker?) }
                     ForEach(state.workers) { worker in
-                        Text(verbatim: AgentLabel(engine: worker.engine).display(worker.name)).tag(worker.name)
+                        Text(verbatim: worker.label).tag(Optional(worker))
                     }
+                }
+                if let worker = draft.worker, let model = worker.model, model != worker.name {
+                    Text(verbatim: model).font(.footnote).foregroundStyle(Color.dockSecondary)
                 }
                 if !state.availableSteps.isEmpty || draft.stepID != nil {
                     Picker("关联目标步骤", selection: $draft.stepID) {
@@ -333,10 +340,7 @@ private struct ReviewSheet: View {
                     }
                     let label = AgentLabel(engine: item.preview.engine)
                     Text(verbatim: label.display(item.preview.agent, model: item.preview.model))
-                    if label.external {
-                        Text("将交给电脑上配置的程序。它以电脑用户的权限运行，可能将下方内容发送给外部服务。")
-                            .font(.footnote).foregroundStyle(Color.dockSecondary)
-                    }
+                    Text(verbatim: label.disclosure).font(.footnote).foregroundStyle(Color.dockSecondary)
                     Text(verbatim: item.preview.title).font(.headline)
                     Text(verbatim: item.preview.body).textSelection(.enabled)
                 }
@@ -344,7 +348,10 @@ private struct ReviewSheet: View {
                 Section {
                     Text(isolated ? "本次请求和答复将保存在个人空间，配对设备都可查看。" :
                             "本次请求、附带的记忆和答复将进入项目共享记录，项目成员可查看。")
-                    Text("模型调用可能计费。请先核对完整内容。")
+                    let current = dock.state?.workers.contains(where: { $0.matches(item.preview) }) == true
+                    if !current {
+                        Text("助手或模型已变化，请返回重新选择并预览。").foregroundStyle(Color.dockError)
+                    }
                     Notice()
                     Button(item.runAt == nil ? "确认并发送" : "确认预约", systemImage: "paperplane.fill") {
                         Task {
@@ -360,7 +367,7 @@ private struct ReviewSheet: View {
                         }
                     }
                     .buttonStyle(DockAction())
-                    .disabled(dock.busy)
+                    .disabled(dock.busy || !current)
                 }
                 .dockRows()
             }

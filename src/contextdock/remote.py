@@ -212,6 +212,12 @@ class RemoteServer(AddressHTTPServer):
         self.nonce = secrets.token_urlsafe(24)
         self.device_limit = devices
         self.sessions = {}
+        self.engine_managers = {}
+        self.engine_routes = set()
+        if local and personal and edit:
+            from .engine_manager import ROUTES
+
+            self.engine_routes = ROUTES
         self._devices = {}
         self._revoking = set()
         self._issued_labels = set()
@@ -342,6 +348,9 @@ class RemoteServer(AddressHTTPServer):
             self.notifications.unsubscribe(device)
             if self.edit:
                 self.store.revoke_dispatches(device)
+            manager = self.engine_managers.pop(digest, None)
+            if manager:
+                manager.close()
             del self.sessions[digest]
             self._devices.pop(digest, None)
             self._revoking.discard(digest)
@@ -356,7 +365,11 @@ class RemoteServer(AddressHTTPServer):
                 for digest in list(self.sessions):
                     self.forget(digest)
         finally:
-            self.notifications.stop()
+            try:
+                for manager in self.engine_managers.values():
+                    manager.close()
+            finally:
+                self.notifications.stop()
 
 
 def _digest(token):
@@ -539,7 +552,11 @@ class RemoteRequest(PhoneRequest):
         digest = self._credential()
         if not self._matches_scope(digest):
             return self._respond(412, {"error": "Service changed. Reload the page."})
-        if self.path not in _ROUTES and not (s.personal and self.path in assistant.ROUTES):
+        if (
+            self.path not in _ROUTES
+            and self.path not in s.engine_routes
+            and not (s.personal and self.path in assistant.ROUTES)
+        ):
             return self._respond(404, {"error": "Unknown endpoint"})
         if self.path != "/api/pair" and not self._session(digest):
             return self._respond(401, {"error": "Pair this browser"})
@@ -559,6 +576,8 @@ class RemoteRequest(PhoneRequest):
         if data is None:
             return
         try:
+            if self.path in s.engine_routes:
+                return self._engine_action(digest, data)
             with s.lock:
                 if self.path == "/api/pair":
                     if set(data) != {"code"} or self._session(digest):
@@ -607,6 +626,25 @@ class RemoteRequest(PhoneRequest):
         except sqlite3.Error:
             self._respond(503, {"error": "Project temporarily unavailable"})
 
+    def _engine_action(self, digest, data):
+        from .engine_manager import EngineManager
+
+        s = self.server
+        with s.lock:
+            if not self._session(digest):
+                return self._respond(401, {"error": "Pair this browser"})
+            if digest not in s.engine_managers:
+                s.engine_managers[digest] = EngineManager(s.store)
+            manager = s.engine_managers[digest]
+        # A slow provider must not block pairing, previews or notifications.
+        try:
+            result = manager.handle(self.path.rsplit("/", 1)[-1], data)
+        except (OSError, RuntimeError):
+            return self._respond(503, {"error": "Check the connection and restart the worker."})
+        if not self._session(digest):
+            return self._respond(401, {"error": "Pair this browser"})
+        return self._respond(200, result)
+
     def _extract(self, digest):
         s = self.server
         if not s.capture_limit.acquire(blocking=False):
@@ -643,16 +681,11 @@ class RemoteRequest(PhoneRequest):
             expected = keys | {"engine"}
             if "handoff_digest" in data:
                 expected.add("handoff_digest")
-            if data.get("engine") in ("ollama", "stdio") or (
-                data.get("engine") == "codex" and "model_id" in data
-            ):
+            from .worker import ENGINES
+
+            if data.get("engine") not in ("codex", "claude") or "model_id" in data:
                 expected.add("model_id")
-            if set(data) != expected or data.get("engine") not in (
-                "codex",
-                "claude",
-                "ollama",
-                "stdio",
-            ):
+            if set(data) != expected or data.get("engine") not in ENGINES:
                 raise ValueError("Select the current worker engine")
             preview = _dispatch_preview(store, device, data["task_id"], data["revision"])
             approved = data.pop("handoff_digest", "")
@@ -795,6 +828,7 @@ def serve_remote(
     stop_event=None,
     on_ready=None,
     ollama_model=None,
+    provider_connections=None,
 ):
     """Keep the loopback backend and the private proxy in the same foreground lifetime."""
     from contextlib import nullcontext
@@ -866,7 +900,11 @@ def serve_remote(
                 from .worker import worker_group
 
                 with worker_group(
-                    store, workers or [], adapters=adapters, ollama_model=ollama_model
+                    store,
+                    workers or [],
+                    adapters=adapters,
+                    ollama_model=ollama_model,
+                    provider_connections=provider_connections,
                 ) as running:
                     if on_ready is not None:
                         on_ready(server)

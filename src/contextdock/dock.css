@@ -49,6 +49,13 @@ header #graph-open { background:transparent; border:1px solid var(--edge); font-
 #send:hover {background:var(--cta-hover)}
 #connect-agent {background:var(--tint); padding:0 13px; font-weight:550; font-size:14px; flex:none}
 #connect-agent svg {width:17px}
+/* Clip native option text during WebKit view transitions, even with long provider labels. */
+#worker,.relay-path select {contain:paint; min-width:0; text-overflow:ellipsis}
+#toolbar #connect-agent.compact {width:40px; margin-bottom:2px; padding:0; border-radius:12px}
+#toolbar #connect-agent.compact span {display:none}
+#toolbar #connect-agent.compact svg {display:block; width:19px}
+#toolbar:not(.with-dock) #connect-agent.compact {order:1}
+#toolbar:not(.with-dock) :is(#tools,#send) {order:2}
 #landing {max-width:100%;min-width:0;overflow:auto hidden;scrollbar-width:none;overscroll-behavior-x:contain;margin-left:-4px}
 #landing::-webkit-scrollbar {display:none}
 #runway {width:max-content;position:relative;padding:42px 4px 4px;margin-top:0}
@@ -62,10 +69,10 @@ header #graph-open { background:transparent; border:1px solid var(--edge); font-
 .agent-tile span:last-child {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile {display:grid;place-items:center;flex:none;transition:transform .28s cubic-bezier(.22,1.4,.35,1);transform-origin:50% 85%}
 #agent-dock .tile svg {width:18px;height:18px;stroke-width:2}
-[data-tone=blue] .tile,.thread .avatar[data-engine=codex] {color:var(--working)}
+[data-tone=blue] .tile,.thread .avatar:is([data-engine=codex],[data-engine=deepseek]) {color:var(--working)}
 [data-tone=coral] .tile,.thread .avatar[data-engine=claude] {color:var(--attention)}
 [data-tone=mint] .tile,.thread .avatar[data-engine=ollama] {color:var(--good)}
-[data-tone=violet] .tile,[data-tone=sky] .tile {color:var(--other)}
+[data-tone=violet] .tile,[data-tone=sky] .tile,.thread .avatar:is([data-engine=api],[data-engine=dsh]) {color:var(--other)}
 #agent-dock .agent-tile.lift {background:var(--tint)}
 #agent-dock .agent-tile[aria-pressed=true] {background:var(--gold);color:#211a0c;font-weight:650}
 #agent-dock .agent-tile[aria-pressed=true] .tile {color:inherit}
@@ -86,7 +93,7 @@ header #graph-open { background:transparent; border:1px solid var(--edge); font-
 #latest .thread:hover:before {content:"";position:absolute;inset:3px -9px;z-index:-1;background:var(--tint);border-radius:12px}
 .thread .avatar {display:grid;place-items:center;width:39px;height:39px;background:color-mix(in srgb,var(--other) 12%,var(--surface));color:var(--other);border-radius:13px;flex:none}
 .thread .avatar[data-engine=claude] {background:color-mix(in srgb,var(--attention) 11%,var(--surface))}
-.thread .avatar[data-engine=codex] {background:color-mix(in srgb,var(--working) 11%,var(--surface))}
+.thread .avatar:is([data-engine=codex],[data-engine=deepseek]) {background:color-mix(in srgb,var(--working) 11%,var(--surface))}
 .thread .avatar[data-engine=ollama] {background:color-mix(in srgb,var(--good) 11%,var(--surface))}
 #latest .subject,#latest .byline {display:flex;align-items:center;gap:9px}
 .subject strong {font-size:15px;font-weight:600}
@@ -182,7 +189,9 @@ header #graph-open { background:transparent; border:1px solid var(--edge); font-
   #compose {padding:15px 14px 10px;border-radius:18px}
   #composer {font-size:16px;min-height:48px}
   #compose #toolbar.with-dock {display:grid; grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:-3px}
-  #landing {grid-column:1/-1}
+  #landing {grid-column:1}
+  #toolbar.with-dock #connect-agent.compact {justify-self:end; margin-bottom:0}
+  #toolbar.with-dock #send {justify-self:end}
   #tools button,#tools #capture {min-height:42px;font-size:13px}
   #compose #tools {margin:0;gap:0;justify-content:flex-start;min-width:0}
   #toolbar:not(.with-dock) #tools {margin-left:auto}
