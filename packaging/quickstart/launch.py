@@ -7,12 +7,21 @@ import sys
 import venv
 from pathlib import Path
 
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 ROOT = Path(__file__).resolve().parent
 WHEEL = ROOT / f"contextdock-{VERSION}-py3-none-any.whl"
 ENV = Path.home() / ".contextdock" / "tools" / VERSION
 PYTHON = ENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-WORKERS = {"0": (), "1": ("codex",), "2": ("claude",), "3": ("codex", "claude"), "4": ("ollama",)}
+WORKERS = {
+    "0": (),
+    "1": ("codex",),
+    "2": ("claude",),
+    "3": ("codex", "claude"),
+    "4": ("ollama",),
+    "5": ("dsh",),
+    "6": ("deepseek",),
+    "7": ("api",),
+}
 
 
 def choose(question, options):
@@ -97,9 +106,15 @@ def main():
     if mode == "2":
         print("手机和电脑须连接同一个 Tailscale 私网。所有配对设备都可读写个人数据。")
         print("Connect both devices to the same tailnet. All paired devices can read and edit.")
-    print("AI 需要电脑已安装并登录对应 CLI，模型调用可能计费。")
-    print("AI requires signed-in CLIs. Model use may incur fees.")
-    model = choose("0 无模型 / No AI    1 Codex    2 Claude    3 两者 / Both    4 Ollama", WORKERS)
+    print("模型调用可能计费。5、6、7 需预先配置环境变量，详见 README.md。请勿在此输入密钥。")
+    print("Model use may incur fees. Set up 5–7 as described in README.md. Never enter keys here.")
+    if mode == "1":
+        print("选 0 后可在网页连接 Agent。Choose 0 to connect an agent from the local browser.")
+    model = choose(
+        "0 无模型 / No AI    1 Codex    2 Claude Code    3 两者 / Both    4 Ollama\n"
+        "5 DeepSeek Harness (dsh)    6 DeepSeek API    7 自定义 API / Custom API",
+        WORKERS,
+    )
     if model == "4":
         name = (
             os.environ.get("CONTEXTDOCK_OLLAMA_MODEL")

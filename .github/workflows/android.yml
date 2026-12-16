@@ -47,6 +47,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ContextDock-Android-Preview
-          path: mobile/android/build/ContextDock-2.2.0-android-test.apk
+          path: mobile/android/build/ContextDock-2.3.0-android-test.apk
           if-no-files-found: error
           retention-days: 7

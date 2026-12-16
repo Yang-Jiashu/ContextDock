@@ -2,9 +2,9 @@
 
 [中文说明](personal.zh-CN.md) · [Home](../README.md) · [Trace a memory in Graph](graph.md) · [Manage a coding project](remote.md) · [Harnesses and API settings](providers.md)
 
-Dori is ContextDock’s personal assistant. Your computer stores your conversations, goals, to-dos and saved memories. You can manage to-dos and preferences without a phone, Tailscale or an AI account. Connect Codex, Claude or local Ollama when you want a model response.
+Dori is ContextDock’s personal assistant. Your computer stores your conversations, goals, to-dos and saved memories. You can manage to-dos and preferences without a phone, Tailscale or an AI account. For model replies, connect Codex, Claude Code, DeepSeek Harness, local Ollama or a direct API.
 
-**v2.2.0** · Start locally. Use [Check connection](phone-check.md) before joining by phone. Read-only phones can see recent chats and completion alerts. Choose full access to edit and send tasks. [Revoke old devices](devices.md) from the computer.
+**v2.3.0** · Start locally. Use [Check connection](phone-check.md) before joining by phone. Read-only phones can see recent chats and completion alerts. Choose full access to edit and send tasks. [Revoke old devices](devices.md) from the computer.
 
 To encrypt personal records on disk, select [Encrypted space](vault.md). In the CLI start with `contextdock personal --create-vault --open`, adding `--import-existing` to copy the ordinary records and keep the original. On subsequent launches use `personal --vault` for each session including a separate read-only viewer. Omitting this flag opens the ordinary space.
 
@@ -32,10 +32,10 @@ Use Python 3.11+ on Windows, macOS or Linux. Before upgrading, stop running serv
 | Installation | On your computer |
 | --- | --- |
 | [uv](https://docs.astral.sh/uv/) | Run `uv tool install .` in the extracted source directory. Use `uv tool install --force .` for upgrades. |
-| Virtual environment | Activate it and run `python -m pip install --upgrade ./contextdock-2.2.0-py3-none-any.whl`, or run `python -m pip install --upgrade .` from source. |
+| Virtual environment | Activate it and run `python -m pip install --upgrade ./contextdock-2.3.0-py3-none-any.whl`, or run `python -m pip install --upgrade .` from source. |
 | Standalone | [Choose a build for your OS and CPU](../packaging/README.md). Keep the original path or update existing MCP client configurations. |
 
-Check `contextdock --version` against the build you installed. The wheel above is the v2.2.0 example. `contextdock check-update` queries GitHub for the latest stable release on demand. Standalone builds support [automatic staging and verified launch](updates.md). If Windows PowerShell cannot find a uv installation, run `uv tool update-shell` and reopen the terminal. For a standalone build, use your actual path, for example `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" personal --open`.
+Check `contextdock --version` against the build you installed. The wheel above is the v2.3.0 example. `contextdock check-update` queries GitHub for the latest stable release on demand. Standalone builds support [automatic staging and verified launch](updates.md). If Windows PowerShell cannot find a uv installation, run `uv tool update-shell` and reopen the terminal. For a standalone build, use your actual path, for example `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" personal --open`.
 
 ## Get started on your computer
 
@@ -64,6 +64,16 @@ If you saved a trip checklist as a [goal](goals.md) on your computer, you can re
 On a reply in the web app, choose **Remember**. Edit the suggested text before saving. The draft includes up to the first 500 characters of the answer. **Link original conversation** is checked by default. Clear it to save just the edited text.
 
 Open **Memory** and choose **View original** on a linked entry to check the original question and answer. Selecting that memory for a new message attaches the saved text. The source link does not add the original exchange. Recent chat history can still include that exchange, so check the full outgoing preview.
+
+## Choose a harness or connect your own API
+
+On the local web page, select **Connect an agent** and name the assistant. **DeepSeek API** makes a direct request. [DeepSeek Harness](deepseek-harness.md) needs the installed `dsh` CLI. For another provider, choose **Custom API**, select Chat Completions, Responses or Messages, then enter the model ID, base URL and key.
+
+<img src="showcase/providers-en.png" alt="The local connection dialog showing Custom API settings">
+
+**Test connection** queries the provider’s model list without sending chat content. If the provider does not offer a list, check the model ID and protocol with them. Choose **Start and select**. Add more assistants from the same page. For phone access, configure assistants on the computer under **Choose models → Set API** before starting. Phones can select connected assistants but cannot configure keys.
+
+Keys entered in the UI last for the current session. Use [named API profiles](providers.md) to reuse a URL and model. Check costs and only send content to providers you trust.
 
 ## Continue a conversation with another model
 
@@ -112,7 +122,7 @@ Full access includes to-do reminders and task completions. Read-only phones get 
 
 ### Native companion previews
 
-The Android 8+ test build uses a temporary signing key. Changing keys requires uninstalling first. Optional foreground alerts poll every 30 seconds, subject to OS limits. The iOS 17+ SwiftUI source requires a Mac, Xcode and signing for devices. Use the Home Screen web app for iPhone lock-screen alerts. Both native clients accept Tailscale HTTPS addresses and keep sessions in memory. Each client and browser needs its own pairing code. Use `--devices 4` to pair both clients and both browsers.
+The Android 8+ test build uses a temporary signing key. Changing keys requires uninstalling first. Optional foreground alerts poll every 30 seconds, subject to OS limits. The [iPhone companion](../mobile/ios/README.md) requires iOS 17+. For a device, build and sign the source in Xcode on a Mac, or sign the unsigned IPA yourself. The simulator ZIP runs only in the iOS Simulator on Mac. Use the Home Screen web app for iPhone lock-screen alerts. Both native clients accept Tailscale HTTPS addresses and keep sessions in memory. Each client and browser needs its own pairing code. Use `--devices 4` to pair both clients and both browsers.
 
 ## Who can see your data
 

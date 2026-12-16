@@ -2,6 +2,10 @@
 
 Android 8.0 及以上。界面为简体中文，使用 Android 平台控件和 HTTPS API。电脑保管工作空间、模型凭证和任务记录。手机可以使用移动数据，无需和电脑连接同一 Wi-Fi。
 
+## 安装 v2.3.0
+
+在 [GitHub Release](https://github.com/Yang-Jiashu/ContextDock/releases/tag/v2.3.0) 下载 `ContextDock-2.3.0-android-test.apk`，用同一发布页的 `SHA256SUMS` 核对文件。每次构建使用独立的临时测试签名。**若已安装其他测试包，请先在旧应用断开配对，卸载后再安装新版。** 电脑上的对话、待办和记忆会保留。安装后用新的配对码连接。
+
 ## 从手机连接
 
 1. 在电脑和手机上登录同一个 Tailscale 私网。电脑需保持开机、联网、允许 Tailscale Serve，并已安装与手机端匹配的 ContextDock。要调用云端模型，先在电脑上登录对应的 CLI 或配置 API。
@@ -11,7 +15,7 @@ Android 8.0 及以上。界面为简体中文，使用 Android 平台控件和 H
    contextdock --lang zh personal --remote --worker codex --worker claude
    ```
 
-3. 从可信渠道取得测试 APK，核对下载文件的 SHA-256。安装后手动输入电脑显示的完整 HTTPS 地址和一组未使用的 **10 位配对码**。请保留前导零。只允许 `https://<电脑名>.<私网名>.ts.net[:端口]`，使用系统证书校验，拒绝明文、额外路径和重定向。域名格式无法证明设备归属，配对前逐字核对终端内容。
+3. 在手机上手动输入电脑显示的完整 HTTPS 地址和一组未使用的 **10 位配对码**。请保留前导零。只允许 `https://<电脑名>.<私网名>.ts.net[:端口]`，使用系统证书校验，拒绝明文、额外路径和重定向。域名格式无法证明设备归属，配对前逐字核对终端内容。
 4. 在「今天」中添加安排、设定本地时间或勾选完成。在「记忆」保存或删除偏好。在「对话」选择在线执行器，可在下一轮切换执行器，也可选取本轮要附带的记忆。没有在线执行器时仍可查阅已有对话。
 5. 点「预览」检查模型、上下文和实际发送内容。点「确认发送」后电脑才会派单。外部模型可能产生费用。已传入模型或写入记录的副本不会随记忆删除而撤回。请勿填写密钥。
 
@@ -94,10 +98,10 @@ The app uses Java and Android platform APIs. There is no WebView, analytics libr
 ```sh
 cd mobile/android
 bash build.sh
-sha256sum build/ContextDock-2.2.0-android-test.apk
+sha256sum build/ContextDock-2.3.0-android-test.apk
 ```
 
-The script generates a temporary test key, signs the APK, verifies the signature and checks ZIP alignment. It deletes the key on exit. Every build has a different signature and hash. **Uninstall the previous preview before installing another build.** This is a sideloaded test package. A production release requires a stable, separately managed signing key.
+The script generates a temporary test key, signs the APK, verifies the signature and ZIP alignment, and checks the signed package ID, version code and version name. It deletes the key on exit. Every build has a different signature and hash. **Uninstall the previous preview before installing another build.** This is a sideloaded test package. A production release requires a stable, separately managed signing key.
 
 ## Run the local protocol tests
 
@@ -111,4 +115,4 @@ echo "3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796  $JSON_JA
 python mobile/android/tests/check.py
 ```
 
-The fixture runs the desktop server on loopback with a temporary workspace, certificate and JVM-only hosts file. It checks address and cookie validation, redirect refusal, pairing, conditional reads, to-dos, memories, same-thread handoffs between simulated workers (Codex, stdio, DeepSeek Harness, DeepSeek API and a custom API), changed or missing model bindings, stale preview rejection, preview confirmation, scheduled dispatch, cancellation, goal-linked tasks, search, reminder deduplication, calendar parsing, daylight saving transitions and session revocation. No account or real model is used. Device rendering, system share and calendar pickers, cellular routing and notification delivery require separate on-device testing.
+The fixture runs the desktop server on loopback with a temporary workspace, certificate and JVM-only hosts file. It checks address and cookie validation, redirect refusal, pairing, conditional reads, to-dos, memories, same-thread handoffs between simulated workers (Codex, stdio, DeepSeek Harness, DeepSeek API, a custom API and Codex and Claude Code gateways), changed or missing model bindings, stale preview rejection, preview confirmation, scheduled dispatch, cancellation, goal-linked tasks, search, reminder deduplication, calendar parsing, daylight saving transitions and session revocation. No account or real model is used. Device rendering, system share and calendar pickers, cellular routing and notification delivery require separate on-device testing.

@@ -4,8 +4,10 @@ import argparse
 import gzip
 import hashlib
 import json
+import plistlib
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -118,6 +120,70 @@ def brand_kit(out, stem):
             archive.writestr(entry, (ROOT / path).read_bytes(), zipfile.ZIP_DEFLATED)
 
 
+def ios_product(path: Path, version: str, *, device: bool) -> str:
+    """Reject stale, swapped or provisioned iOS artifacts before uploading them."""
+    platform = "iPhoneOS" if device else "iPhoneSimulator"
+    app = "Payload/ContextDock.app/" if device else "ContextDock.app/"
+    with zipfile.ZipFile(path) as package:
+        entries = package.infolist()
+        if len(entries) != len(set(package.namelist())) or any(
+            not entry.filename.startswith(app)
+            or ".." in entry.filename.split("/")
+            or "\\" in entry.filename
+            or stat.S_ISLNK(entry.external_attr >> 16)
+            or entry.filename.endswith(".mobileprovision")
+            or "/_CodeSignature/" in entry.filename
+            for entry in entries
+        ):
+            raise ValueError(f"Unexpected bundle layout in {path.name}")
+        info = plistlib.loads(package.read(app + "Info.plist"))
+        expected = {
+            "CFBundleIdentifier": "org.contextdock.personal",
+            "CFBundleShortVersionString": version,
+            "CFBundleSupportedPlatforms": [platform],
+            "CFBundleExecutable": "ContextDock",
+            "CFBundlePackageType": "APPL",
+        }
+        binary = package.getinfo(app + "ContextDock")
+        build = info.get("CFBundleVersion", "")
+        if (
+            any(info.get(key) != value for key, value in expected.items())
+            or not isinstance(build, str)
+            or not build.isdecimal()
+            or not binary.file_size
+            or not ((binary.external_attr >> 16) & stat.S_IXUSR)
+            or not package.getinfo(app + "Assets.car").file_size
+        ):
+            raise ValueError(f"Wrong {platform} product in {path.name}")
+        return build
+
+
+def collect_ios(run_id: int, version: str, out: Path) -> tuple[str, str]:
+    stem = f"ContextDock-{version}-ios"
+    ipa, simulator = stem + "-unsigned.ipa", stem + "-simulator.zip"
+    with tempfile.TemporaryDirectory() as work:
+        for artifact in ("Device", "Simulator"):
+            command(
+                "gh",
+                "run",
+                "download",
+                str(run_id),
+                "-n",
+                f"ContextDock-iOS-{artifact}",
+                "-D",
+                work,
+            )
+        device_path = Path(work) / ipa
+        simulator_path = Path(work) / "ContextDock-Simulator.zip"
+        if ios_product(device_path, version, device=True) != ios_product(
+            simulator_path, version, device=False
+        ):
+            raise ValueError("The iPhone and simulator builds must match")
+        shutil.copyfile(device_path, out / ipa)
+        shutil.copyfile(simulator_path, out / simulator)
+    return ipa, simulator
+
+
 def prepare(out):
     manifest = json.loads((ROOT / "packaging/release.json").read_text())
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
@@ -141,6 +207,7 @@ def prepare(out):
         "-D",
         out,
     )
+    ios_assets = collect_ios(manifest["ios"], version, out)
     with tempfile.TemporaryDirectory() as work:
         command("gh", "run", "download", str(manifest["ci"]), "-D", work)
         for platform in PLATFORMS:
@@ -165,6 +232,7 @@ def prepare(out):
             stem + "-Starter.zip",
             stem + "-Dori.zip",
             stem + "-android-test.apk",
+            *ios_assets,
             "Personal-Guide.zh-CN.html",
             "Personal-Agent.zh-CN.html",
         }
@@ -174,7 +242,7 @@ def prepare(out):
     for path in out.iterdir():
         if not path.is_file() or path.is_symlink() or not path.stat().st_size:
             raise ValueError(f"Unexpected asset {path.name}")
-        if path.suffix in (".apk", ".zip", ".whl"):
+        if path.suffix in (".apk", ".ipa", ".zip", ".whl"):
             with zipfile.ZipFile(path) as archive:
                 if archive.testzip():
                     raise ValueError(f"Invalid archive {path.name}")

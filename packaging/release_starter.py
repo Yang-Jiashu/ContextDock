@@ -103,7 +103,9 @@ NOTES = f"""ContextDock {VERSION}  |  私人助理  |  Apache-2.0
 　　Linux 或 Ubuntu 在此目录执行 ./Start-Linux.sh。脚本未签名，核对下载来源再运行。
 　　首次选择 1，联网下载依赖。安装完成后选 3 桌面窗口（需 Tk），或选 1 本机浏览器。
 　　若出现模型菜单，选 0。桌面窗口中可不勾选模型。先建一个“出行准备”目标。勾选步骤由你确认，进度保存在电脑。
-　　如需 AI，先在电脑安装并登录 Codex 或 Claude CLI，或在本机 Ollama 中准备模型。
+　　需要 AI 时在本机网页点“连接 Agent”，或在桌面控制窗口点“选择模型”。
+　　可以使用 Codex、Claude Code、DeepSeek Harness、本机 Ollama，也可直连 DeepSeek 或自定义 API。
+　　需要手机访问时请先在电脑端配置模型和密钥。请勿在菜单或对话中输入密钥。
 　　云端处理会发送预览中的信息，并可能产生费用。包内不含密钥、模型或订阅。
 
 3　手机外出管理
@@ -115,7 +117,8 @@ NOTES = f"""ContextDock {VERSION}  |  私人助理  |  Apache-2.0
 　　出门前关闭手机 Wi-Fi，刷新页面，测试蜂窝数据和锁屏通知。默认会话 24 小时，
 　　到期或停止服务后重新启动并配对。手机系统设置和网络可能影响提醒送达。
 　　Android 目录含可选测试 APK，签名为临时密钥。与旧版签名不同时需要先卸载旧测试版，
-　　本机会话将丢失。长期离开网页时，推荐用网页版 Web Push。iPhone 通过主屏幕使用。
+　　本机会话将丢失。需要锁屏提醒时，推荐用网页版 Web Push。iPhone 通过主屏幕使用。
+　　原生 iPhone 客户端见版本下载页。真机 IPA 需自行签名，模拟器 ZIP 仅供 Mac 上的模拟器使用。
 
 4　独立程序
 　　也可从版本下载页另取独立程序，无需安装 Python 或运行 Computer 目录中的启动脚本。
@@ -131,6 +134,8 @@ English
 Extract the full folder. See Computer/README.md for Windows, macOS and Linux launchers.
 Python 3.11+, pip, venv and an internet connection are required for first setup. Choose mode 1
 for a local browser or 3 for the desktop window. Leave models off for local tasks.
+Choose Connect an agent in the local browser or Choose models on the desktop to add assistants.
+Configure API keys on the computer before enabling phone access. Never enter keys in menus or chats.
 Choose View on phone for progress and alerts. Full access lets paired devices read and edit the entire space.
 Keep the computer awake and the service running for remote access. Use Tailscale and HTTPS.
 On iPhone add the site to your Home Screen before pairing. On Android we recommend Chrome.
@@ -149,7 +154,18 @@ INSTALL = """
 
 首次试用，**模式选 1 本机，模型选 0 无模型**。在浏览器中输入“明天下午3点提醒我取快递”，检查时间并保存。若 macOS 或 Linux 丢失启动权限，可在解压目录运行 `python3 -I -X utf8 launch.py`。
 
-如要出门用手机，先看下方的手机配对说明。推荐选 **3 桌面窗口 → 手机只读** 接收进度和完成通知，或选 **手机可操作** 派发任务。命令行启动包选 **2 手机** 会授予完整读写权限，模型选 0 无模型、1 Codex、2 Claude、3 两者或 4 本机 Ollama。先安装并登录所需的 CLI。请保持电脑唤醒和服务运行。
+如要出门用手机，先看下方的手机配对说明。推荐选 **3 桌面窗口 → 手机只读** 接收进度和完成通知，或选 **手机可操作** 派发任务。命令行启动包选 **2 手机** 会授予完整读写权限，请保持电脑唤醒和服务运行。
+
+### 模型菜单
+
+电脑选 **1 本机** 或 **2 手机可操作** 后会出现模型菜单。要从本机网页手动配置，先选 **1 本机**，再选 **0 无模型**，点 **连接 Agent**。不要在菜单或对话中输入密钥。
+
+| 选项 | 准备工作 |
+| --- | --- |
+| 1 Codex、2 Claude Code、3 两者 | 在电脑上安装并登录对应 CLI。 |
+| 4 Ollama | 预先下载本地聊天模型，启动本机 Ollama。 |
+| 5 DeepSeek Harness、6 DeepSeek API | 设置 `DEEPSEEK_API_KEY`。选 5 另需安装 `dsh`。 |
+| 7 自定义 API | 设置 `CONTEXTDOCK_API_BASE_URL`、`CONTEXTDOCK_API_MODEL` 和 `CONTEXTDOCK_API_KEY`。`CONTEXTDOCK_API_PROTOCOL` 默认 `chat`，也支持 `responses` 和 `messages`。 |
 
 ### 独立程序
 
@@ -205,15 +221,21 @@ def article(guide: bool) -> str:
         memory = (DOCS / "memory.zh-CN.md").read_text(encoding="utf-8")
         raw += '\n\n## 长期记忆与项目协作\n\n<img alt="记忆库示例" src="brand/memory-v2.zh-CN.webp">\n\n'
         raw += memory[memory.index("## 试一次跨会话召回") :]
-    # Standalone copies cannot rely on the Markdown source tree. Leave the text
-    # of local links readable, and keep explicit HTTPS references for later use.
+    # Standalone readers have no adjacent source tree. Keep the relevant
+    # instructions and screenshots offline and link to the matching release.
+    base = f"https://github.com/Yang-Jiashu/ContextDock/blob/v{VERSION}/"
+    raw = re.sub(
+        r"\]\(([a-z-]+\.zh-CN\.md)\)",
+        lambda m: f"]({base}docs/{m[1]})",
+        raw,
+    ).replace("](../mobile/ios/README.md)", f"]({base}mobile/ios/README.md)")
     raw = re.sub(r"\[([^\]]+)\]\((?!https://)[^)]+\)", r"\1", raw)
     # Python-Markdown handles fenced blocks only at the document root.
     raw = re.sub(r"(?m)^   ```sh\n   (.+)\n   ```$", r"        \1", raw)
     body = markdown.markdown(raw, extensions=["tables", "fenced_code"])
     body = body.replace("<p>\n  <img", '<p class="shots">\n  <img')
     body = re.sub(
-        r'src="([\w-]+\.png|brand/memory-v2\.zh-CN\.webp)"',
+        r'src="([\w-]+\.png|showcase/providers-zh\.png|brand/memory-v2\.zh-CN\.webp)"',
         lambda match: f'src="{image(DOCS / match[1])}"',
         body,
     )

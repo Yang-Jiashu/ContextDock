@@ -10,7 +10,6 @@ tools="${ANDROID_BUILD_TOOLS:-$sdk/build-tools/35.0.0}"
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 mkdir -p build "$work"/{classes,gen,dex}
-out="$PWD/build/ContextDock-2.2.0-android-test.apk"
 # Keep the launcher and in-app portrait in sync with the shared Dori artwork.
 cp -R res "$work/res"
 mkdir -p "$work/res/drawable-nodpi"
@@ -34,5 +33,15 @@ keytool -genkeypair -storetype PKCS12 -keystore "$work/preview.p12" \
   --v4-signing-enabled false --out "$work/test.apk" "$work/aligned.apk"
 "$tools/apksigner" verify --verbose --print-certs "$work/test.apk"
 "$tools/zipalign" -c 4 "$work/test.apk"
+# Name the download from its signed manifest. A stale version or package ID must
+# fail the build instead of publishing a mislabeled APK.
+badging="$("$tools/aapt2" dump badging "$work/test.apk")"
+identity="^package: name='io[.]github[.]yangjiashu[.]contextdock' versionCode='([0-9]+)' versionName='([0-9]+)[.]([0-9]+)[.]([0-9]+)'"
+[[ "$badging" =~ $identity ]] || { echo 'Unexpected Android package identity.' >&2; exit 1; }
+code="${BASH_REMATCH[1]}"
+version="${BASH_REMATCH[2]}.${BASH_REMATCH[3]}.${BASH_REMATCH[4]}"
+expected=$((10#${BASH_REMATCH[2]} * 10000 + 10#${BASH_REMATCH[3]} * 100 + 10#${BASH_REMATCH[4]}))
+[[ "$code" == "$expected" ]] || { echo "Expected Android versionCode $expected for $version." >&2; exit 1; }
+out="$PWD/build/ContextDock-$version-android-test.apk"
 cp "$work/test.apk" "$out"
 sha256sum "$out"

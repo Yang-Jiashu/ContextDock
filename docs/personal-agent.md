@@ -1,4 +1,4 @@
-# How the ContextDock 2.2.0 personal assistant works
+# How the ContextDock 2.3.0 personal assistant works
 
 [中文说明](personal-agent.zh-CN.md) · [Desktop setup](desktop.md) · [Agent relay](relay.md) · [Encrypted space](vault.md)
 

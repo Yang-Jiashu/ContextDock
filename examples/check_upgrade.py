@@ -1,4 +1,4 @@
-"""Test a ContextDock 0.2.0 through 2.1.0 to 2.2.0 upgrade on Linux x86_64.
+"""Test a ContextDock 0.2.0 through 2.2.0 to 2.3.0 upgrade on Linux x86_64.
 
 Run both builds in a temporary project, replacing the executable at the original path.
 Supply trusted local builds only. The checksum in the old archive checks integrity
@@ -89,6 +89,7 @@ def exercise(root, archive, candidate, check_show):
             "1.5.0",
             "2.0.0",
             "2.1.0",
+            "2.2.0",
         },
         "Unexpected old build",
     )
@@ -98,7 +99,8 @@ def exercise(root, archive, candidate, check_show):
     ignore = source / ".gitignore"
     ignore.write_bytes(b"# Keep existing exclusions\n/build/\n")
     init = ("init", *CLIENTS, "--instructions")
-    plan = invoke("human", *init)
+    pinned = ("--absolute-paths",) if old_version == "2.2.0" else ()
+    plan = invoke("human", *init, *pinned)
     check(plan["changed"], "Old CLI did not initialize clients")
     old_paths = {p.relative_to(source): p.read_bytes() for p in source.rglob("*") if p.is_file()}
     old_doctor = invoke("human", "doctor")
@@ -124,8 +126,8 @@ def exercise(root, archive, candidate, check_show):
     open_task = invoke("cursor", "task", "create", "Keep this task open")
     previous = invoke("claude", "read")
     old_export = root / "old.json"
-    # Export with the original CLI, which predates the explicit --full flag.
-    previous_count = invoke("human", "export", old_export)["notes"]
+    scope = ("--full",) if old_version == "2.2.0" else ()
+    previous_count = invoke("human", "export", old_export, *scope)["notes"]
     check(previous_count == len(previous["notes"]) >= 5, previous)
     print(
         f"v{old_version} fixture ready. {previous_count} records, 2 tasks, 6 clients.", flush=True
@@ -136,7 +138,7 @@ def exercise(root, archive, candidate, check_show):
     shutil.copyfile(candidate, replacement)
     replacement.chmod(0o700)
     replacement.replace(executable)
-    check(invoke("human", "--version") == "ContextDock 2.2.0", "Expected a v2.2.0 build")
+    check(invoke("human", "--version") == "ContextDock 2.3.0", "Expected a v2.3.0 build")
     restored = invoke("claude", "read")
     check(previous["revision"] == restored["revision"], restored)
     ensure_retained(previous, restored, "notes")
@@ -145,7 +147,7 @@ def exercise(root, archive, candidate, check_show):
     check(invoke("claude", "search", "NAÏVE")["notes"][0]["id"] == first["id"], "Unicode lookup")
     preview = invoke("human", *init, "--dry-run")
     check(("AGENTS.md" in preview["changed"]) == (old_version == "0.2.0"), preview)
-    check(".gitignore" in preview["changed"], preview)
+    check((".gitignore" in preview["changed"]) == (old_version != "2.2.0"), preview)
     check(all(preview["launch_modes"][c] == "absolute" for c in CLIENTS), preview)
     check(
         all((source / p).read_bytes() == data for p, data in old_paths.items()),
@@ -174,7 +176,7 @@ def exercise(root, archive, candidate, check_show):
         check(detail["task"]["files"] == [] and detail["task"]["handoff_id"] is None, detail)
         ensure_retained({"tasks": [claimed]}, {"tasks": [detail["task"]]}, "tasks")
     print(
-        "v2.2.0 preserved the journal, request IDs, six MCP clients and custom rules.", flush=True
+        "v2.3.0 preserved the journal, request IDs, six MCP clients and custom rules.", flush=True
     )
 
     invoke("codex", "task", "finish", task["id"], "Non-owner", reject=True)
@@ -234,7 +236,7 @@ def exercise(root, archive, candidate, check_show):
     ensure_retained(current, final, "tasks")
     check(final["revision"] == current["revision"] and len(final["notes"]) == count, final)
     print(
-        f"PASS v{old_version} -> v2.2.0. {previous_count} original records, {count} final records, "
+        f"PASS v{old_version} -> v2.3.0. {previous_count} original records, {count} final records, "
         "ownership enforced, old and new bundles deduplicated and round-trip verified."
     )
 
@@ -244,13 +246,13 @@ def main():
         description=__doc__,
         epilog=(
             "Run python examples/check_upgrade.py "
-            "ContextDock-2.1.0-linux-x86_64.tar.gz dist/contextdock-linux-x86_64 --check-show"
+            "ContextDock-2.2.0-linux-x86_64.tar.gz dist/contextdock-linux-x86_64 --check-show"
         ),
     )
     parser.add_argument(
-        "archive", type=Path, help="Original v0.2.0 through v2.1.0 Linux x86_64 .tar.gz"
+        "archive", type=Path, help="Original v0.2.0 through v2.2.0 Linux x86_64 .tar.gz"
     )
-    parser.add_argument("binary", type=Path, help="New v2.2.0 Linux x86_64 executable")
+    parser.add_argument("binary", type=Path, help="New v2.3.0 Linux x86_64 executable")
     parser.add_argument(
         "--check-show", action="store_true", help="Inspect a migrated task with show task ID"
     )

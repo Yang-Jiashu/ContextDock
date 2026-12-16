@@ -131,6 +131,19 @@ public final class ProtocolTest {
         turns.getJSONObject(1).put("status","done").put("answer","可以出发");
         check(AgentChoice.activity(turns)==AgentChoice.Activity.READY);
         check(AgentChoice.label("codex","codex",null).equals("codex"));
+        for (String engine : new String[]{"codex","claude"}) {
+            JSONObject local = new JSONObject().put("name","helper").put("engine",engine);
+            JSONObject review = new JSONObject(local.toString()).put("agent","helper").put("digest","approved");
+            ArrayList<Long> none = new ArrayList<>();
+            AgentChoice cli = new AgentChoice(local,"question",none,null);
+            check(cli.current(review,local,"question",none,null));
+            review.put("model","example.invalid · gateway");
+            check(!cli.current(review,local,"question",none,null));
+            review.put("model_id","bound");
+            check(cli.current(review,local,"question",none,null));
+            review.put("model",JSONObject.NULL);
+            check(!cli.current(review,local,"question",none,null));
+        }
 
         JSONObject worker = new JSONObject().put("name","helper").put("engine","stdio");
         JSONObject preview = new JSONObject(worker.toString()).put("agent","helper").put("digest","approved")
@@ -158,7 +171,8 @@ public final class ProtocolTest {
 
     private static void providers(Client phone) throws Exception {
         JSONArray online = phone.get().getJSONArray("workers");
-        String[][] engines = {{"dsh","DeepSeek Harness"}, {"deepseek","DeepSeek API"}, {"api","自定义 API"}};
+        String[][] engines = {{"dsh","DeepSeek Harness"}, {"deepseek","DeepSeek API"},
+            {"api","自定义 API"}, {"codex","Codex"}, {"claude","Claude Code"}};
         String previous = null;
         long thread = 0;
         int round = 0;

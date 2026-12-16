@@ -1,5 +1,5 @@
 <p align="center">
-  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v2.2.0</a> · <a href="docs/graph.md">Graph</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
+  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v2.3.0</a> · <a href="docs/graph.md">Graph</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
 </p>
 
 <h1 align="center"><img src="src/contextdock/icon-192.png" width="36" alt=""> ContextDock</h1>
@@ -9,7 +9,7 @@ The developer changed the payment retry limit to two. QA is still testing for th
 
 Dori keeps personal memories on your computer. Different agents can work from the same project through MCP, the CLI or JSON Lines. With a private network and your computer online, you can review handoffs, dispatch tasks and receive completion alerts on your phone.
 
-[Download v2.2.0][release] · [Pair a phone](docs/phone-check.md) · [Long-term memory](docs/memory.md) · [Connect DocThinker](docs/docthinker.md) · [24 MCP tools](docs/projects.md#24-mcp-tools)
+[Download v2.3.0][release] · [Pair a phone](docs/phone-check.md) · [Long-term memory](docs/memory.md) · [Connect DocThinker](docs/docthinker.md) · [24 MCP tools](docs/projects.md#24-mcp-tools)
 
 [![Dori’s memory workspace with example data](docs/brand/memory-v2.webp)](docs/memory.md)
 
@@ -28,42 +28,56 @@ contextdock --agent qa --lang en brief
 
 ### Draft with Codex and ask DeepSeek to review
 
-Ask Codex to draft tests for the retry decision. In the same chat, switch to DeepSeek and ask “If the payment fails three times, which assertion is missing?” Review the destination and included history before sending. To approve both steps together, use the two-agent relay.
+On the computer, start **Local only** or run `contextdock --lang en personal --open`. Choose **Connect agent** and start Codex and DeepSeek. Switching assistants preserves your draft.
 
-**Available on the main branch, ahead of the v2.2.0 downloads.** Run `uv run contextdock --lang en personal --open` in this repository. Choose **Connect an agent**. You can start several assistants and keep your draft when you switch.
+1. Ask Codex “A failed payment can be retried at most twice. Draft the boundary tests.”
+2. After Codex replies, switch to DeepSeek in the same chat and ask “If all three attempts fail, which assertion is missing?”
+3. Check the recipient, model and included history before sending. You can also [approve both steps in a relay](#one-agent-drafts-another-reviews).
 
 [![The local connection dialog with a custom Chat Completions endpoint, model, API key and connection test](docs/showcase/providers-en.png)](docs/providers.md)
 
-- **Use an installed harness.** Choose Codex, Claude Code or [DeepSeek Harness](docs/deepseek-harness.md). Local Ollama and trusted stdio adapters also work.
+- **Use an installed harness.** Choose Codex, Claude Code or [DeepSeek Harness](docs/deepseek-harness.md). [Local Ollama](docs/ollama.md) and trusted stdio adapters also work.
 - **Bring an API key.** Choose DeepSeek API or Custom API. Set the base URL, model ID and key. Direct connections support Chat Completions, Responses and Messages. Testing looks up the model list without sending a chat.
 - **Reuse a setup.** Use [named CLI profiles](docs/providers.md) for regular connections. Keys entered in the UI last for the session. Paired phones can select running assistants without access to keys or gateway settings.
 
 Built-in workers handle approved text tasks. Providers may charge for usage. For agents that edit a project in your IDE, share tasks and memory over [MCP](docs/projects.md). [Worker and gateway guide](docs/agent-runtime.md)
 
-### Upgrading from v2.1
+### Upgrade to v2.3.0
 
-Back up [personal data](docs/backup.md) and [project journals](docs/project-backup.md) separately. Stop workers before replacing the application, restart clients and reload paired browsers. Existing pinned configurations stay intact.
+Let active tasks finish. Stop the service and workers, then use the previous version to back up [personal data](docs/backup.md) and [project journals](docs/project-backup.md) separately. Replace the app, restart clients, pair phones again and re-enable alerts. Reconnect custom APIs on the computer.
 
-| If you use | What changes in v2.2.0 |
+<details>
+<summary>Still on v2.1? Check the script and configuration changes introduced in v2.2.0</summary>
+
+| If you use | What to check |
 | --- | --- |
 | [Plaintext transfer scripts](docs/transfer.md) | Check counts with `export FILE --dry-run`. Writing a file requires `--notes-only` or `--full`. Full exports include corrected, archived and expired text. Review before sharing. |
 | [Automated backups](docs/project-backup.md#automation) | Without a terminal, supply `--passphrase-stdin` with a protected pipe. |
 | [Editors and MCP clients](docs/client-config.md) | New configurations expect the project root as the working directory and `contextdock` on PATH. For a standalone binary, use `init codex --absolute-paths` to pin the path. |
 | [Large projects](docs/concurrency.md) | Local project journals use WAL. For an existing large memory library, build the index with `contextdock maintain --reindex`. |
 
+</details>
+
 [All changes](CHANGELOG.md) · [Recall, correct and archive decisions](docs/project-memory.md) · [Reminders and time zones](docs/reminder-input.md)
 
 ### Continue on a new computer
 
-You can move notes, tasks and every revision of a project decision together. Install the new version on both computers and pause writers. Run the first line outside the old checkout. Transfer the archive and source files separately, then run the last two lines on the new computer. Adjust both paths.
+Install v2.3.0 on both computers and pause all writers. The v2.2.0 app cannot open new project backups. Adjust the project paths below. On the old computer, run this outside the checkout to back up notes, tasks and every revision of a project decision.
 
 ```sh
 contextdock --project ./old-checkout project backup ./work.cdenc
+```
+
+**If you use the personal assistant inside a project**, keep writers paused and run `contextdock --project ./old-checkout backup --attached ./private.cdenc`. This [separate encrypted file](docs/attached-backup.md) holds private memories, to-dos and goals. Keep it to yourself.
+
+Transfer the archives and project files separately. On the new computer, preview and restore the shared records first.
+
+```sh
 contextdock --project ./new-checkout project restore ./work.cdenc --dry-run
 contextdock --project ./new-checkout project restore ./work.cdenc
 ```
 
-**If you use the personal assistant inside a project**, its private memories and reminders need a separate encrypted file. With both machines running the [updated source](docs/attached-backup.md), save it on the old computer with `contextdock --project ./old-checkout backup --attached ./private.cdenc` while writers are still paused. Restore the shared project first, then the private file before resuming work. The published 2.2.0 downloads lack this option.
+If you made a private backup, run `contextdock --project ./new-checkout restore --attached ./private.cdenc` before restarting services.
 
 Restore requires an empty journal. Claimed tasks reopen for review. Check previous side effects before resuming work. Changes after the move stay local to each computer. [Move a project](docs/project-backup.md) · [Recover a renamed legacy project](docs/project-recovery.md) · [Move personal data separately](docs/backup.md)
 
@@ -94,7 +108,7 @@ Connect two agents. Open the relay under task activity on Today and preview what
 
 - **A request stopped.** Open the alert on Today, bring the question back into a draft and review the next handoff. An existing draft is preserved.
 - **Work is underway.** Filter by Active to check queue and run times. Choose Replied to open a result and continue the conversation.
-- **Another agent should take over.** Tap or slide between the agent names in the composer. Dori follows your selection. Your draft and selected memories stay in place. Choose Connect agent for setup instructions when none is online.
+- **Another agent should take over.** Tap or slide between the agent names in the composer. Dori follows your selection. Your draft and selected memories stay in place. Choose **Connect agent** on the computer to add another assistant.
 - **Bring your tools.** CLI, JSON Lines, Python and MCP clients can read and write the same project journal. Your personal space and project records are separate by default.
 
 ### Try a search regression with two clients
@@ -139,11 +153,24 @@ Choose the standalone build for your computer. Extract it to a permanent folder 
 | [Mac · Intel][intel] | `./contextdock-macos-x86_64` |
 | [Linux / Ubuntu x64][linux] | `./contextdock-linux-x86_64` |
 
-Check the [release notes][release] for publisher signature and notarization status. Verify the [release source][release] and [SHA-256 checksums][sha]. Already have Python 3.11+? The [Quickstart ZIP][quickstart] downloads dependencies on first use.
+Check the [release source][release], [SHA-256 checksums][sha] and [signing status](docs/signing.md) before opening downloads. With Python 3.11+ you can also use the [Quickstart ZIP][quickstart] or [Python wheel][wheel]. Installing dependencies for the first time needs an internet connection.
 
-**Try it without a model.** In the [desktop window](docs/desktop.md), keep **Local only** selected and leave the assistants unchecked. Choose **Start and open assistant**. Type “Remind me tomorrow at 3 pm to pick up a parcel” in the browser. Check the time, save it and open **To-dos**.
+### Mobile access
 
-For AI replies, install and sign in to Codex CLI or Claude Code, or set up [a local Ollama model](docs/ollama.md). Stop the service, open **Choose models**, select your assistants and start it again. Cloud models may charge for requests.
+Start phone access on your computer and keep it online. Use the [mobile web app](#use-your-phone) for everyday access and task completion alerts.
+
+| Device | How to connect |
+| --- | --- |
+| iPhone · iOS 16.4+ | Open the private URL in Safari, choose **Share → Add to Home Screen**, then launch the icon to pair and enable notifications. |
+| Android | Open the private URL in Chrome. Android 8.0+ also supports the [preview APK][android]. Each build uses a different test key, so disconnect and uninstall any previous preview first. |
+| Native iPhone app · iOS 17+ | We recommend [building and signing from source in Xcode](mobile/ios/README.md) on a Mac. The [unsigned device IPA][ios] requires provisioning and signing before installation. |
+| iPhone simulator | The [simulator ZIP][sim] runs only in Xcode Simulator on a Mac. |
+
+### Try it on your computer
+
+In the [desktop window](docs/desktop.md), keep **Local only** selected and leave the assistants unchecked. Choose **Start and open assistant**. Type “Remind me tomorrow at 3 pm to pick up a parcel” in the browser. Check the time, save it and open **To-dos**.
+
+For AI replies, choose **Connect agent** on the local page and select a [harness or API](docs/providers.md). To send tasks from a phone, configure assistants under **Choose models** in the desktop window before starting phone access. Cloud providers may charge for requests.
 
 ## Get a second opinion on one step
 
@@ -208,15 +235,19 @@ Restart each client and review the project trust prompts. VS Code, Gemini CLI an
 
 </details>
 
-**You choose what to share.** Your personal space is separate from coding projects by default. Agents share what they write to the journal. ContextDock never reads their private chats. Assigning work alone makes no model call. Remote workers return text and cannot control an IDE. The ordinary space and default CLI backups are plaintext. Importing into a vault leaves the original files in place. Keep secrets out of model requests.
+**You choose what to share.** Your personal space is separate from coding projects by default. Agents share what they write to the journal. ContextDock never reads their private chats. Assigning work alone makes no model call. Remote workers return text and cannot control an IDE. The ordinary personal space and its default `contextdock backup` file are plaintext. Importing into a vault leaves the original files in place. Keep secrets out of model requests.
 
 [Personal guide](docs/personal.md) · [Project guide](docs/projects.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v2.2.0
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0-linux-x86_64.tar.gz
-[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0-Quickstart.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0.zip
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v2.3.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-linux-x86_64.tar.gz
+[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-Quickstart.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0.zip
+[android]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-android-test.apk
+[ios]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-ios-unsigned.ipa
+[sim]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-ios-simulator.zip
+[wheel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/contextdock-2.3.0-py3-none-any.whl

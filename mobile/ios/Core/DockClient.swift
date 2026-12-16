@@ -146,7 +146,11 @@ struct Snapshot: Decodable {
         func matches(_ preview: Preview) -> Bool {
             guard name == preview.agent, engine == preview.engine, !preview.digest.isEmpty,
                   model == nil || model == preview.model else { return false }
-            if ["api", "deepseek", "dsh"].contains(engine) {
+            // A local CLI login has neither field. A gateway must supply both,
+            // even if an older worker list omitted its destination.
+            let gateway = ["codex", "claude"].contains(engine)
+                && (preview.model != nil || preview.modelId != nil)
+            if gateway || ["api", "deepseek", "dsh"].contains(engine) {
                 return preview.model?.isEmpty == false && preview.modelId?.isEmpty == false
             }
             return true
