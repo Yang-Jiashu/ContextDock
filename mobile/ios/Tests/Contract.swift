@@ -140,6 +140,23 @@ struct Contract {
             _ = try await service.recall(String(repeating: "字", count: 201))
             fatalError("accepted an oversized search query")
         } catch DockError.conflict {}
+        for engine in ["codex", "claude"] {
+            let model = "gateway.example · test-model"
+            let local = Snapshot.Worker(name: "desk", engine: engine, model: nil)
+            let hosted = Snapshot.Worker(name: "desk", engine: engine, model: model)
+            func preview(_ label: String?, _ id: String?) -> Preview {
+                Preview(agent: "desk", engine: engine, title: "核对", body: "检查",
+                        digest: "approved", model: label, modelId: id)
+            }
+            precondition(local.matches(preview(nil, nil)))
+            precondition(local.matches(preview(model, "bound")))
+            precondition(hosted.matches(preview(model, "bound")))
+            precondition(!hosted.matches(preview(nil, nil)))
+            precondition(!hosted.matches(preview(model, nil)))
+            precondition(!hosted.matches(preview(model, "")))
+            precondition(!local.matches(preview(model, nil)))
+            precondition(!local.matches(preview(nil, "bound")))
+        }
         let message = Message(text: "安排今天", agent: "reviewer", thread: nil,
                               memories: [selected.id], step: fresh.availableSteps[0])
         let approval = try await service.review(message)

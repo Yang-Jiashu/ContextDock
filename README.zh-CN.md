@@ -1,5 +1,5 @@
 <p align="center">
-  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v2.2.0</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
+  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v2.3.0</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
 </p>
 
 <h1 align="center"><img src="src/contextdock/icon-192.png" width="36" alt=""> ContextDock</h1>
@@ -9,7 +9,7 @@
 
 小渡把个人长期记忆留在你的电脑上。你可以让不同的 Agent 通过 MCP、CLI 或 JSON Lines 接手同一个项目。配置好私网后，电脑保持在线，你能在手机上核对交接内容、派发任务、接收完成提醒。
 
-[下载 v2.2.0][release] · [手机配对](docs/phone-check.zh-CN.md) · [长期记忆](docs/memory.zh-CN.md) · [连接 DocThinker](docs/docthinker.zh-CN.md) · [24 个 MCP 工具](docs/projects.zh-CN.md#24-个-mcp-工具)
+[下载 v2.3.0][release] · [手机配对](docs/phone-check.zh-CN.md) · [长期记忆](docs/memory.zh-CN.md) · [连接 DocThinker](docs/docthinker.zh-CN.md) · [24 个 MCP 工具](docs/projects.zh-CN.md#24-个-mcp-工具)
 
 [![小渡的记忆工作区，使用示例数据](docs/brand/memory-v2.zh-CN.webp)](docs/memory.zh-CN.md)
 
@@ -28,42 +28,56 @@ contextdock --agent qa --lang zh brief
 
 ### 让 Codex 起草，换 DeepSeek 复核
 
-在同一个对话里选 Codex，让它根据刚才的重试规则起草测试用例。再切到 DeepSeek，问它“连续失败三次，会漏掉哪条断言？”在预览里核对接收方、模型和附带的历史，再确认发送。要一次安排好两步，也可以用[双人接力](#双人接力一人起草一人复核)。
+在电脑上启动「只在本机」，或运行 `contextdock --lang zh personal --open`。点 **连接 Agent**，分别启动 Codex 和 DeepSeek。切换助手时，草稿会保留。
 
-**当前主分支的新功能**，v2.2.0 下载包尚未包含。在本仓库根目录运行 `uv run contextdock --lang zh personal --open`，点 **连接 Agent**。可以同时启动多个助手，切换时保留草稿。
+1. 选 Codex，输入“支付失败最多重试两次。请写出边界测试用例。”
+2. 收到答复后，在同一段对话切换到 DeepSeek，问“连续失败三次，还缺哪条断言？”
+3. 确认发送前，核对接收方、模型和附带的历史。也可以用[双人接力](#双人接力一人起草一人复核)一次授权两步。
 
 [![电脑端实拍。选择 DeepSeek API，核对模型 ID 和服务地址，输入密钥后可以测试连接](docs/showcase/providers-zh.png)](docs/providers.zh-CN.md)
 
-- **已经装了执行器**，选 Codex、Claude Code 或 [DeepSeek Harness](docs/deepseek-harness.zh-CN.md)。也能接入本机 Ollama 和受信任的 stdio 外部程序。
+- **已经装了执行器**，选 Codex、Claude Code 或 [DeepSeek Harness](docs/deepseek-harness.zh-CN.md)。也能接入[本机 Ollama](docs/ollama.zh-CN.md) 和受信任的 stdio 外部程序。
 - **只有 API 密钥**，选 DeepSeek API 或自定义 API，填写服务地址、模型 ID 和密钥。支持 Chat Completions、Responses 和 Messages。测试连接只查询模型列表，不发送对话。
 - **经常切换服务**，用 [CLI 命名配置](docs/providers.zh-CN.md)复用设置。界面输入的密钥仅本次使用。配对手机可以从已启动的助手中选择，不能查看密钥或修改网关。
 
 内置助手处理已授权的文字任务，模型服务可能计费。要让编辑器里的 Agent 操作项目，请通过 [MCP](docs/projects.zh-CN.md) 共享任务和记忆。[交接与网关指南](docs/agent-runtime.zh-CN.md)
 
-### 从 v2.1 升级
+### 升级到 v2.3.0
 
-先[备份个人空间](docs/backup.zh-CN.md)和[项目日志](docs/project-backup.zh-CN.md)。暂停旧执行器，替换程序后重启客户端并刷新手机页面。原有的固定路径配置会保留。
+先等任务结束，停止服务和执行器，用原版本分别[备份个人空间](docs/backup.zh-CN.md)和[项目日志](docs/project-backup.zh-CN.md)。替换程序，重启客户端，手机重新配对并开启通知。使用自定义 API 时，在电脑上重新选择或配置连接。
 
-| 如果你在用 | v2.2.0 的变化 |
+<details>
+<summary>还在用 v2.1？检查 v2.2.0 引入的脚本与配置变化</summary>
+
+| 如果你在用 | 升级时要检查什么 |
 | --- | --- |
 | [明文交接脚本](docs/transfer.zh-CN.md) | 先用 `export FILE --dry-run` 核对数量。写文件须加 `--notes-only` 或 `--full`。后者含归档、过期和已更正的旧正文，请先审阅再分享。 |
 | [自动备份](docs/project-backup.zh-CN.md#在自动化中使用) | 无终端时，用 `--passphrase-stdin` 从受保护的管道读取口令。 |
 | [编辑器和 MCP 客户端](docs/client-config.zh-CN.md) | 新配置从项目根目录启动，默认通过 PATH 查找 `contextdock`。独立版可用 `init codex --absolute-paths` 固定程序路径。 |
 | [大型项目](docs/concurrency.zh-CN.md) | 本机读写采用 WAL。旧项目已有大量记忆时，运行 `contextdock maintain --reindex` 建立索引。 |
 
+</details>
+
 [查看全部变化](CHANGELOG.md) · [召回、纠错和归档](docs/project-memory.zh-CN.md) · [提醒和时区](docs/reminder-input.zh-CN.md)
 
 ### 换电脑后，接着上次的决定做
 
-可以把项目笔记、任务和每一版决策加密带走。先在旧电脑安装新版，暂停写入，在仓库外运行第一行。把备份和项目文件分别带到新电脑，再运行后两行。将示例路径换成实际项目目录。
+在两台电脑上安装 v2.3.0，暂停所有写入。v2.2.0 无法读取新版项目备份。把命令中的路径换成实际项目目录。在旧电脑的项目目录外备份项目笔记、任务和每一版决策。
 
 ```sh
 contextdock --project ./old-checkout project backup ./work.cdenc
+```
+
+**如果你在项目内使用个人助理**，保持写入暂停，再运行 `contextdock --project ./old-checkout backup --attached ./private.cdenc`。这个[单独加密的文件](docs/attached-backup.zh-CN.md)保存私人记忆、待办和目标，请自己保管。
+
+将备份和项目文件分别传到新电脑。先预览，再恢复共享记录。
+
+```sh
 contextdock --project ./new-checkout project restore ./work.cdenc --dry-run
 contextdock --project ./new-checkout project restore ./work.cdenc
 ```
 
-**如果你在项目内使用个人助理**，其中的私人记忆和待办需要单独加密迁移。两台电脑都用[更新后的源码](docs/attached-backup.zh-CN.md)，趁写入仍暂停，在旧电脑上运行 `contextdock --project ./old-checkout backup --attached ./private.cdenc`。新电脑先恢复共享项目，再恢复私人文件，最后启动客户端。已发布的 2.2.0 下载包还没有此选项。
+如有私人备份，在重新启动服务前运行 `contextdock --project ./new-checkout restore --attached ./private.cdenc`。
 
 恢复只接受空项目日志。已领取的任务会重新开放，请先核对旧电脑上的执行结果。两台电脑后续各自工作。[换机指南](docs/project-backup.zh-CN.md) · [旧项目改名后找回记录](docs/project-recovery.zh-CN.md) · [单独备份个人空间](docs/backup.zh-CN.md)
 
@@ -97,7 +111,7 @@ contextdock --project ./new-checkout project restore ./work.cdenc
 
 - **有任务中断**。点顶部提示，打开未完成的请求，可以把原问题放回草稿。已有草稿会保留。选好接手的 Agent，重新预览后再决定是否发送。
 - **有任务在跑**。按「进行中」筛选，查看排队或运行时间。点「已回复」看结果，打开原对话就能继续。
-- **想换个 Agent**。点按或滑过输入框下方的 Agent 名称，小渡会跟着移动。草稿和已选记忆都会留下。尚未连接时点「连接 Agent」查看电脑上的操作步骤。
+- **想换个 Agent**。点按或滑过输入框下方的 Agent 名称，小渡会跟着移动。草稿和已选记忆都会留下。在本机网页点「连接 Agent」可添加或切换助手。
 - **想把自己的工具也接进来**。CLI、JSON Lines、Python 和 MCP 客户端可以读写同一个项目的交接记录。个人空间和项目记录默认分开保存。
 
 ### 第一次试用，跑一遍搜索回归测试
@@ -142,11 +156,24 @@ contextdock --agent qa context snapshot
 | [Mac · Intel][intel] | `./contextdock-macos-x86_64` |
 | [Linux / Ubuntu x64][linux] | `./contextdock-linux-x86_64` |
 
-签名和公证状态见[版本说明][release]。运行前请核对[发布来源][release]和 [SHA-256][sha]。已有 Python 3.11+ 也可选用[中文图文启动包][starter]，首次启动需联网下载依赖。
+运行前请核对[发布来源][release]、[SHA-256][sha] 和[签名状态](docs/signing.zh-CN.md)。已有 Python 3.11+ 也可以选[中文图文启动包][starter]或 [Python wheel][wheel]，首次安装依赖需要联网。
+
+### 手机端
+
+先在电脑启动手机访问，保持电脑在线。日常使用和任务完成通知推荐[手机网页版](#手机远程管理)。
+
+| 设备 | 使用方式 |
+| --- | --- |
+| iPhone · iOS 16.4+ | 用 Safari 打开电脑显示的私网网址，点 **分享 → 添加到主屏幕**，从主屏幕图标启动后配对并开启通知。 |
+| Android | 用 Chrome 打开私网网址。Android 8.0+ 也可试用 [APK][android]。每次构建使用不同的测试签名，请先断开配对并卸载旧测试版。 |
+| iPhone 原生客户端 · iOS 17+ | 建议用 Mac 上的 Xcode [从源码签名安装](mobile/ios/README.md)。[未签名 IPA][ios] 需要自行配置描述文件并签名，无法直接安装。 |
+| iPhone 模拟器 | [模拟器 ZIP][sim] 仅供 Mac 上的 Xcode Simulator 使用。 |
+
+### 在电脑上试用
 
 **不用模型也能试。** 打开[桌面窗口](docs/desktop.zh-CN.md)，保留「只在本机」，先不选模型。点「启动并打开助理」，在浏览器输入「明天下午 3 点提醒我取快递」。核对时间并保存，再打开「待办」查看。
 
-想让模型回答，可以在电脑上安装并登录 Codex CLI、Claude Code，或准备一个 [Ollama 本地模型](docs/ollama.zh-CN.md)。停止当前服务，在桌面窗口点「选择模型」，勾选想用的模型，重新启动。云端调用可能产生费用。
+想让模型回答，在本机网页点 **连接 Agent**，选择[执行器或自定义 API](docs/providers.zh-CN.md)。要在手机上派单，请在启动手机访问前，在桌面窗口点 **选择模型** 并配置助手。调用云端模型可能收费。
 
 ## 让两个助手一起检查清单
 
@@ -211,15 +238,19 @@ contextdock doctor
 
 </details>
 
-**个人空间默认与代码项目分开。** 项目成员可以看到写入项目记录的内容。ContextDock 不会读取其他客户端的私人聊天。指派任务不会自动调用模型。远程执行器提供文字答复，不能接管 IDE。普通空间与默认命令行备份为明文。启用加密空间后，原有的明文文件仍会保留。请勿把密钥交给模型。
+**个人空间默认与代码项目分开。** 项目成员可以看到写入项目记录的内容。ContextDock 不会读取其他客户端的私人聊天。指派任务不会自动调用模型。远程执行器提供文字答复，不能接管 IDE。普通个人空间及其默认的 `contextdock backup` 备份为明文。启用加密空间后，原有的明文文件仍会保留。请勿把密钥交给模型。
 
 [个人助理指南](docs/personal.zh-CN.md) · [设计依据与已有项目接入](docs/personal-agent.zh-CN.md) · [更新记录](CHANGELOG.md) · [参与开发](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v2.2.0
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0-linux-x86_64.tar.gz
-[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0-Starter.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.2.0/ContextDock-2.2.0.zip
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v2.3.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-linux-x86_64.tar.gz
+[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-Starter.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0.zip
+[android]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-android-test.apk
+[ios]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-ios-unsigned.ipa
+[sim]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-ios-simulator.zip
+[wheel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/contextdock-2.3.0-py3-none-any.whl

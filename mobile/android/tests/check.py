@@ -130,7 +130,7 @@ def main(tmp):
     reviewer = Store(store.root, "review", home=store.path.parent, isolated=True)
     providers = {
         engine: Store(store.root, f"team-{engine}", home=store.path.parent, isolated=True)
-        for engine in ("dsh", "deepseek", "api")
+        for engine in ("dsh", "deepseek", "api", "codex", "claude")
     }
 
     class TestProxy(Proxy):

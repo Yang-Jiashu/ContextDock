@@ -20,30 +20,43 @@ permissions:
 
 jobs:
   simulator:
-    runs-on: macos-15
-    timeout-minutes: 20
+    runs-on: macos-15-intel
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Check Swift client against a loopback personal server
         run: |
           python -m pip install .
           PYTHON="$(command -v python)" sh mobile/ios/check.sh
-      - name: Build unsigned iPhone simulator app
+      - name: Build iPhone and universal Simulator apps without signing credentials
         working-directory: mobile/ios
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
         run: |
           command -v xcodegen || brew install xcodegen
           xcodegen generate
           xcodebuild -project ContextDock.xcodeproj -scheme ContextDock \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
-          ditto -c -k --keepParent build/Build/Products/Debug-iphonesimulator/ContextDock.app ContextDock-Simulator.zip
-      - uses: actions/upload-artifact@v4
+            -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            ONLY_ACTIVE_ARCH=NO ARCHS="arm64 x86_64" build
+          xcodebuild -project ContextDock.xcodeproj -scheme ContextDock \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            ONLY_ACTIVE_ARCH=NO ARCHS=arm64 build
+      - name: Check each platform, version and architecture before packaging
+        run: python mobile/ios/package.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ContextDock-iOS-Device
+          path: mobile/ios/build/ContextDock-*-ios-unsigned.ipa
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
         with:
           name: ContextDock-iOS-Simulator
-          path: mobile/ios/ContextDock-Simulator.zip
+          path: mobile/ios/build/ContextDock-Simulator.zip
           if-no-files-found: error

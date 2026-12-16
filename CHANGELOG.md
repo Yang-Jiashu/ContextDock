@@ -1,10 +1,14 @@
 # Changelog
 
-## Unreleased
+## 2.3.0
 
-- [Choose a harness or bring an API](docs/providers.md). Add official DeepSeek Harness, direct DeepSeek API and custom Chat Completions, Responses and Messages connections. Support named profiles and dedicated Codex and Claude Code gateways.
+**同一段对话，换个 Agent 接着做。** 在电脑上[选择执行器或接入自己的 API](docs/providers.zh-CN.md)，用配对手机切换助手，确认前核对模型和上下文。iPhone 用 Safari 添加到主屏幕即可开启任务通知。原生 IPA 需要自行签名，模拟器包仅供 Mac 上的 Xcode 使用。[升级与迁移](README.zh-CN.md#升级到-v230)
+
+**Upgrade from 2.2** · Finish running tasks and back up personal and shared data separately. Install 2.3.0 on both ends of a migration before creating new project backups. Restart clients, pair devices again and re-enable notifications. [Upgrade guide](README.md#upgrade-to-v230)
+
+- [Choose a harness or bring an API](docs/providers.md). Use the official DeepSeek Harness, the direct DeepSeek API or a custom Chat Completions, Responses or Messages endpoint. Reuse named profiles and configure separate gateways for Codex and Claude Code.
 - Start, test and switch assistants from the computer. Keep API keys out of profiles and phone controls. Bind confirmations to the selected model and worker across the web, Android and iOS.
-
+- Ship an [unsigned iPhone device build](mobile/ios/README.md) for developers who can provision and sign it, plus a separate simulator ZIP. Use the [Home Screen web app](README.md#use-your-phone) for completion alerts on iOS 16.4+.
 - Bind remote pages and notification links to one server session. A stale confirmation cannot claim a task in another project at the same address.
 - Require the displayed revision when deleting private memory from a phone. Check project suggestions again before inserting them. Respect read-only pairing in the native companion apps.
 - Move project-specific private data in its [own encrypted archive](docs/attached-backup.md). Upgrade the destination before writing a new project backup. Older project snapshots remain readable.

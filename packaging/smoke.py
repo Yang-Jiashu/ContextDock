@@ -19,6 +19,16 @@ def check(binary: Path) -> None:
     assert checksum.strip() == f"{digest}  {binary.name}"
 
     archive = CArchiveReader(str(binary))
+    modules = archive.open_embedded_archive("PYZ.pyz").toc
+    for module in (
+        "api_provider",
+        "claude_gateway",
+        "codex_gateway",
+        "deepseek_harness",
+        "engine_manager",
+        "providers",
+    ):
+        assert "contextdock." + module in modules, module
     for name in (
         "dashboard.html",
         "phone-client.js",
@@ -82,8 +92,11 @@ def check(binary: Path) -> None:
             )
 
         assert "--worker" in run("remote", "--help")
-        assert "codex" in run("worker", "--help")
-        assert "ollama" in run("worker", "--help")
+        worker_help = run("worker", "--help")
+        for engine in ("codex", "claude", "dsh", "deepseek", "api", "ollama", "stdio"):
+            assert engine in worker_help, engine
+        profiles = json.loads(run("provider", "list"))["profiles"]
+        assert {p["name"] for p in profiles} == {"api", "deepseek"}
         assert "desktop" in run("desktop", "--help")
         assert "--remote" in run("personal", "--help")
         licenses = run("--licenses")

@@ -1,8 +1,10 @@
 # Standalone desktop and CLI
 
-[Stable releases](https://github.com/Yang-Jiashu/ContextDock/releases/latest) · [Verify a download](../docs/signing.md) · [Desktop updates](../docs/updates.md)
+[Stable releases](https://github.com/Yang-Jiashu/ContextDock/releases/latest) · [Verify a download](https://github.com/Yang-Jiashu/ContextDock/blob/v2.3.0/docs/signing.md) · [Desktop updates](https://github.com/Yang-Jiashu/ContextDock/blob/v2.3.0/docs/updates.md)
 
-Opening a standalone binary without arguments starts the personal desktop window. Use `--help` for the CLI or `--lang zh desktop` for Chinese controls. Python installations can open the same window with `contextdock desktop` if Tk is available. The [desktop guide](../docs/desktop.md) covers local and phone access.
+Opening a standalone binary without arguments starts the personal desktop window. Use `--help` for the CLI or `--lang zh desktop` for Chinese controls. Python installations can open the same window with `contextdock desktop` if Tk is available. The [desktop guide](https://github.com/Yang-Jiashu/ContextDock/blob/v2.3.0/docs/desktop.md) covers local and phone access.
+
+For a local chat, start the service and choose **Connect an agent** in the browser. For a phone session, choose your assistants in the desktop window before starting. **Set API** configures a model for this session. See [API connections and named profiles](https://github.com/Yang-Jiashu/ContextDock/blob/v2.3.0/docs/providers.md) and [DeepSeek Harness setup](https://github.com/Yang-Jiashu/ContextDock/blob/v2.3.0/docs/deepseek-harness.md). Keep keys on the computer.
 
 ## Get a build from GitHub Actions
 
@@ -29,11 +31,11 @@ Artifacts may lose Unix executable permissions. On Linux or macOS run `chmod +x 
 
 ## Verify the publisher and build source
 
-Use the [verification guide](../docs/signing.md) to check the **extracted executable** before opening it. For official builds the CI workflow checks all four SHA-256 digests and requests GitHub build provenance. Verify the executable against the expected commit using `gh attestation verify`. When GitHub cannot issue a proof, the run summary says **No verified provenance**. A matching checksum alone only establishes consistency with the supplied digest.
+Use the [verification guide](https://github.com/Yang-Jiashu/ContextDock/blob/v2.3.0/docs/signing.md) to check the **extracted executable** before opening it. For official builds the CI workflow checks all four SHA-256 digests and requests GitHub build provenance. Verify the executable against the expected commit using `gh attestation verify`. When GitHub cannot issue a proof, the run summary says **No verified provenance**. A matching checksum alone only establishes consistency with the supplied digest.
 
-Windows Authenticode and Apple Developer ID signing with notarization require [publisher credentials](../docs/signing.md#maintainers). Builds with no credentials for a platform have no publisher signature for that platform. Check the signing step and the operating system's assessment for the specific download. Only redistribute tested files from a trusted source.
+Windows Authenticode and Apple Developer ID signing with notarization require [publisher credentials](https://github.com/Yang-Jiashu/ContextDock/blob/v2.3.0/docs/signing.md#maintainers). Builds with no credentials for a platform have no publisher signature for that platform. Check the signing step and the operating system's assessment for the specific download. Only redistribute tested files from a trusted source.
 
-For future stable releases, standalone desktop users can opt into [update checks and verified downloads](../docs/updates.md). Opening the new version requires confirmation.
+For future stable releases, standalone desktop users can opt into [update checks and verified downloads](https://github.com/Yang-Jiashu/ContextDock/blob/v2.3.0/docs/updates.md). Opening the new version requires confirmation.
 
 ## Build and check an executable
 
@@ -54,7 +56,7 @@ The smoke check verifies the checksum and bundled web assets, creates a temporar
 
 - Each CI run tests the installed wheel on Ubuntu 24.04 with Python 3.11, 3.12 and 3.13.
 - All four native runners also install the wheel on Python 3.13 and run the desktop controller, CLI, local API, goals, backup and restore, vault, import, search, scheduling, worker, pairing, notification, update and signing tests. Permission checks use the platform's capabilities. Some tests skip when symbolic links or optional tools are unavailable.
-- The Quickstart check runs each host's actual launcher in a temporary home, cancels before installation and tests local, remote, desktop and Ollama menu choices with a simulated command runner. It never requests an AI response. The Linux runner uploads the shared Quickstart ZIP.
+- The Quickstart check runs each host's actual launcher in a temporary home, cancels before installation and tests local, remote, desktop, Ollama, DeepSeek and custom API menu choices with a simulated command runner. It never requests an AI response. The Linux runner uploads the shared Quickstart ZIP.
 
 ## Personal launcher
 
@@ -66,4 +68,4 @@ python packaging/build_quickstart.py
 python packaging/check_launcher.py
 ```
 
-See the [Windows, macOS and Linux instructions](quickstart/README.md). Extract the entire launcher ZIP and keep the wheel in the same folder as the scripts.
+See the [Windows, macOS and Linux instructions](https://github.com/Yang-Jiashu/ContextDock/blob/v2.3.0/packaging/quickstart/README.md). Extract the entire launcher ZIP and keep the wheel in the same folder as the scripts.

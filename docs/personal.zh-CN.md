@@ -2,9 +2,9 @@
 
 [English](personal.md) · [返回首页](../README.zh-CN.md) · [用图谱追溯记忆](graph.zh-CN.md) · [编程项目远程管理](remote.zh-CN.md) · [选择执行器与自定义 API](providers.zh-CN.md)
 
-小渡（Dori）是 ContextDock 的个人助理。你的对话、目标、待办和已保存的记忆都保存在电脑上。只在电脑上管理待办和偏好时，不需要手机、Tailscale 或 AI 账号。需要模型回答时再接入 Codex、Claude 或本机 Ollama。
+小渡（Dori）是 ContextDock 的个人助理。你的对话、目标、待办和已保存的记忆都保存在电脑上。只在电脑上管理待办和偏好时，不需要手机、Tailscale 或 AI 账号。需要模型回答时再接入 Codex、Claude Code、DeepSeek Harness、本机 Ollama 或直接调用 API。
 
-**v2.2.0**　建议先在电脑试用，再为手机[连接自检](phone-check.zh-CN.md)。手机只读时可以看近期对话和接收完成通知。如需派发任务，请选择手机可操作。请通过桌面[设备管理](devices.zh-CN.md)撤销旧设备。
+**v2.3.0**　建议先在电脑试用，再为手机[连接自检](phone-check.zh-CN.md)。手机只读时可以看近期对话和接收完成通知。如需派发任务，请选择手机可操作。请通过桌面[设备管理](devices.zh-CN.md)撤销旧设备。
 
 要加密日常记录，在桌面勾选[加密空间](vault.zh-CN.md)。命令行首次运行 `contextdock personal --create-vault --open`，需要复制旧记录时同时加 `--import-existing`。原明文会保留。以后每次用 `personal --vault`，包括另开的只读服务。省略此参数将打开普通空间。
 
@@ -40,10 +40,10 @@ Windows、macOS 和 Linux 都可以用 Python 3.11 或以上版本运行。升�
 | 你使用的安装方式 | 在电脑上操作 |
 | --- | --- |
 | [uv](https://docs.astral.sh/uv/) | 在解压的源码目录执行 `uv tool install .`。从旧版升级用 `uv tool install --force .`。 |
-| Python 虚拟环境 | 在已激活的环境里执行 `python -m pip install --upgrade ./contextdock-2.2.0-py3-none-any.whl`。从源码安装则在源码目录用 `python -m pip install --upgrade .`。 |
+| Python 虚拟环境 | 在已激活的环境里执行 `python -m pip install --upgrade ./contextdock-2.3.0-py3-none-any.whl`。从源码安装则在源码目录用 `python -m pip install --upgrade .`。 |
 | 独立程序 | [按系统和处理器选择构建](../packaging/README.md)。升级时保留原路径，或更新已有 MCP 客户端的启动路径。 |
 
-用 `contextdock --version` 核对已安装的版本，上表以 v2.2.0 的 wheel 文件为例。可执行 `contextdock check-update`，按需向 GitHub 查询最新正式版。独立版可开启[自动下载与校验](updates.zh-CN.md)，确认后启动新版。Windows PowerShell 找不到命令时，若用 uv 安装，可执行 `uv tool update-shell` 后重开终端。独立程序可按实际路径启动，例如 `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" --lang zh personal --open`。
+用 `contextdock --version` 核对已安装的版本，上表以 v2.3.0 的 wheel 文件为例。可执行 `contextdock check-update`，按需向 GitHub 查询最新正式版。独立版可开启[自动下载与校验](updates.zh-CN.md)，确认后启动新版。Windows PowerShell 找不到命令时，若用 uv 安装，可执行 `uv tool update-shell` 后重开终端。独立程序可按实际路径启动，例如 `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" --lang zh personal --open`。
 
 ## 先试三句话
 
@@ -72,6 +72,16 @@ Windows、macOS 和 Linux 都可以用 Python 3.11 或以上版本运行。升�
 在网页的答复下点 **记住偏好**，编辑草稿后再保存。答复较长时，草稿只会带入开头最多 500 个字符。默认勾选 **关联原始对话**。只想保存编辑后的文字时，取消勾选即可。
 
 打开「记忆」，在已关联的条目上点 **查看原始记录**，可以核对当时的问题和答复。给新消息勾选这条记忆时，附上的是已保存的文字。出处链接不会自动附带整段原始问答。近期对话上下文中仍可能包含这段问答，发送前请检查完整预览。
+
+## 选择执行器或自定义 API
+
+在本机网页点 **连接 Agent**，给助手起个名字。用 **DeepSeek API** 可以直接发起请求。选 [DeepSeek Harness](deepseek-harness.zh-CN.md) 时需先安装 `dsh`。使用其他服务时选 **自定义 API**，核对 Chat Completions、Responses 或 Messages 协议，填写模型 ID、基础地址和密钥。
+
+<img src="showcase/providers-zh.png" alt="本机连接 Agent 窗口，选择 DeepSeek API 后检查服务地址和模型">
+
+**测试连接** 仅查询模型列表，不发送对话。有些服务不提供列表，此时请先向服务商核实模型和协议。点 **启动并选中**，在同一页面可再添加其他助手。需要手机操作时，先在电脑桌面窗口 **选择模型 → 配置 API**，再启动手机访问。手机可以选择已连接的助手，不能配置密钥。
+
+界面填写的密钥仅本次使用。下次要复用地址和模型，请看 [API 命名配置](providers.zh-CN.md)。只向信任的服务发送内容，使用前请核对费用。
 
 ## 让两个模型接力
 
@@ -127,7 +137,7 @@ contextdock --lang zh personal --worker codex --worker claude
 
 ### 原生手机端的范围
 
-Android 8 及以上测试 APK 使用临时签名，更换签名需先卸载。设置中可启用每 30 秒轮询的前台提醒，受省电和系统时限影响。iPhone 原生版提供 iOS 17 及以上的 SwiftUI 源码，需自行用 Mac 和 Xcode 构建签名，未接入原生推送。两个原生客户端目前只接受 Tailscale 的 HTTPS 主机地址，进程退出要重新配对。需要完整功能和锁屏提醒时推荐使用上面的网页版。网页与原生端需分别配对，默认共 3 个名额。两台手机都启用两种客户端时，启动命令加上 `--devices 4`。
+Android 8 及以上测试 APK 使用临时签名，更换签名需先卸载。设置中可启用每 30 秒轮询的前台提醒，受省电和系统时限影响。[iPhone 原生客户端](../mobile/ios/README.md)支持 iOS 17 及以上。真机安装需通过 Mac 和 Xcode 从源码构建并签名，或自行签名未签名的 IPA。模拟器 ZIP 仅用于 Mac 上的 iOS 模拟器。原生客户端未接入推送。两个原生客户端目前只接受 Tailscale 的 HTTPS 主机地址，进程退出要重新配对。需要完整功能和锁屏提醒时推荐使用上面的网页版。网页与原生端需分别配对，默认共 3 个名额。两台手机都启用两种客户端时，启动命令加上 `--devices 4`。
 
 ## 谁能看到记录
 

@@ -2,7 +2,7 @@
 
 [English](backup.md) · [桌面控制窗口](desktop.zh-CN.md) · [个人助理](personal.zh-CN.md)
 
-ContextDock **v2.2.0** 支持在 Windows、macOS 和 Linux 之间迁移普通个人空间和加密空间。v1.4.1 只支持明文备份和恢复。ContextDock 不会上传这些文件。请妥善保管，只恢复自己信任的文件。
+ContextDock **v2.3.0** 支持在 Windows、macOS 和 Linux 之间迁移普通个人空间和加密空间。v1.4.1 只支持明文备份和恢复。ContextDock 不会上传这些文件。请妥善保管，只恢复自己信任的文件。
 
 **升级到 2.2 前**，请停用旧客户端，用当前版本单独备份，保留这份副本以便回退。新版个人备份包含记忆的历史版本、关系和导入来源。项目记录和 DocThinker 源库需分别备份。请勿用 1.x 客户端打开升级后的空间，旧客户端无法识别新版的失效规则。
 项目笔记、任务和共享记忆请按[项目加密迁移](project-backup.zh-CN.md)单独处理。使用过 `contextdock --project DIR personal` 时，还需单独[备份项目里的私人助理](attached-backup.zh-CN.md)。

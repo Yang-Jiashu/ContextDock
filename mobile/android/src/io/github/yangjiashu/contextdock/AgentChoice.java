@@ -68,9 +68,12 @@ final class AgentChoice {
     }
 
     boolean current(JSONObject preview, JSONObject worker, String input, List<Long> ids, Instant runAt) {
-        if (engine.equals("api") || engine.equals("deepseek") || engine.equals("dsh")) {
-            if (preview.isNull("model") || preview.optString("model").isEmpty()
-                || preview.isNull("model_id") || preview.optString("model_id").isEmpty()) return false;
+        // Local CLI logins have no model binding. A gateway may first appear in a legacy preview.
+        boolean gateway = (engine.equals("codex") || engine.equals("claude"))
+            && (model != null || !preview.isNull("model") || !preview.isNull("model_id"));
+        if (gateway || engine.equals("api") || engine.equals("deepseek") || engine.equals("dsh")) {
+            if (!(preview.opt("model") instanceof String) || preview.optString("model").isEmpty()
+                || !(preview.opt("model_id") instanceof String) || preview.optString("model_id").isEmpty()) return false;
         }
         return worker != null && agent.equals(worker.optString("name")) && engine.equals(worker.optString("engine"))
             && Objects.equals(model, modelOf(worker))

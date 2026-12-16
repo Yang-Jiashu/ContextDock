@@ -6,7 +6,7 @@ Want a second opinion on a plan? Have Codex write the first draft and ask a Deep
 
 ## Connect from a chat
 
-From a checkout of the latest main branch, run `uv run contextdock --lang en personal --open`. Choose **Connect an agent**, enter a unique name and select a harness or API. Test the connection if desired, then choose **Start and select**. Repeat with different names to run two models from the same provider. Stop workers created in this tab from the same dialog. Disconnecting the local session or shutting down the service removes these connections.
+Start a local session from the desktop window or run `contextdock --lang en personal --open`. Choose **Connect an agent**, enter a unique name and select a harness or API. Test the connection if desired, then choose **Start and select**. Repeat with different names to run two models from the same provider. Stop workers created in this tab from the same dialog. Disconnecting the local session or shutting down the service removes these connections.
 
 [![Select a custom API in the local browser](showcase/providers-en.png)](deepseek-harness.md)
 
