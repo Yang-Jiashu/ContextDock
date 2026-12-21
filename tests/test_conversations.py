@@ -442,3 +442,18 @@ def test_chat_grounding_keeps_evidence_separate_from_answer_guidance(title, evid
     assert original == evidence + "\n"
     assert task == title and reminder in question
     assert evidence not in question and message.count(evidence) == 1
+
+
+def test_handoff_guidance_preserves_full_references_and_limits_recommendations():
+    # The reference belongs in the reviewed evidence, never in generated instructions.
+    prior = [{"text": "Status?", "agent": "review", "answer": "交付批次为东区-7102。"}]
+    for language, prompt, references, suggestions in [
+        ("zh", "请给出批次，并建议下一步。", "保留完整原文", "不能扩大限制"),
+        ("en", "Give the batch ID and suggest a check.", "complete identifiers", "restriction"),
+    ]:
+        title, handoff = chat._compose(prompt, [], prior, language)
+        job = {"task": {"title": title, "files": []}, "note": {"body": handoff}}
+        answer = _prompt(job, chat=True).decode()
+        assert handoff in answer and answer.count("东区-7102") == 1
+        hint = answer.splitlines()[-2]
+        assert references in hint and suggestions in hint

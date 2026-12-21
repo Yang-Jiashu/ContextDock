@@ -375,7 +375,10 @@ def _chat_prompt(request, chinese, instructions):
             "条件不符不能判通过。只根据资料作答，不能编造。用用户的语言，简洁作答，限900字。"
         )
     elif chinese:
-        question = "根据以上资料，用自己的话直接回答以下问题，不要复述输入。若标题省略，请以完整的当前请求为准。"
+        question = (
+            "请根据交接记录作答。判断是否允许时，按记录中的标准和实际结果，首句明确回答允许或不允许，"
+            "引用完整编号（如有）并对照具体条件说明理由。不要假设其他标准或例外。事实不足时指出缺什么。"
+        )
     else:
         instructions = _INSTRUCTIONS.rstrip()
         if context.startswith("Current request\n"):
@@ -405,6 +408,22 @@ def _chat_prompt(request, chinese, instructions):
             "如需评估，请明确写出必须做到的具体条件，逐项对照实际情况。只复述禁止事项不能说明原因。"
             if chinese
             else "When assessing compliance, state the specific prerequisites and compare them with the facts."
+        )
+    if "\n\n近期对话\n" in context or "\n\nRecent conversation\n" in context:
+        question += (
+            "复述标识时逐字保留完整原文，包括数字前面的中文、字母和连接符。不能只抄数字。"
+            if chinese
+            else "Copy complete identifiers from prior replies, including non-Latin prefixes and separators."
+        )
+    title = request["title"].lower()
+    if any(
+        term in title
+        for term in ("建议", "下一步", "如何", "怎么办", "next step", "suggest", "recommend")
+    ):
+        question += (
+            "建议要具体可行。把建议和原有规定分开，不能扩大限制的范围。"
+            if chinese
+            else "Keep suggested checks separate from stated requirements. Do not broaden a restriction."
         )
     return (instructions + "\n\n" + context + "\n\n" + question + "\n" + request["title"]).encode()
 
