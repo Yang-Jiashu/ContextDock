@@ -184,9 +184,15 @@ def _compose(text, memories, prior, lang, *, require_all=False, included=None):
 
         # Compute only from the present selection. The user sees and signs the
         # same calculation the worker receives, with no implicit memory reads.
-        calculation = hint(text, [record for _, record, _ in memories])
-        if calculation and len(body) + len(history) + 2 + len(calculation) <= _MAX_BODY:
-            body += "\n\n" + calculation
+        extra = hint(text, [record for _, record, _ in memories])
+        if not extra and len(memories) == 1:
+            from .references import citation
+
+            reference = citation(text, memories[0][1])
+            if reference:
+                extra = ("本轮引用原文" if zh else "Current reference") + "\n" + reference
+        if extra and len(body) + len(history) + 2 + len(extra) <= _MAX_BODY:
+            body += "\n\n" + extra
     body += history
     return clean(title, "title", 240), _checked(body, "handoff", _MAX_BODY)
 

@@ -441,13 +441,31 @@ def _chat_prompt(request, chinese, instructions):
         for term in ("建议", "下一步", "如何", "怎么办", "next step", "suggest", "recommend")
     )
     if suggest:
-        question += (
-            "把建议和原有规定分开，不能扩大限制。只建议有资料支持的操作，不假设未说明的设备功能。"
-            "用户只问下一步时，请用两句话写一个核实点和一个最先可做的动作，勿列整套流程。"
-            if chinese
-            else "Keep suggestions separate from requirements. Do not broaden a restriction or "
-            "assume undocumented capabilities. For a next step give one check and one first action."
-        )
+        if (
+            selected
+            and ("下一步" in title or "next step" in title)
+            and not history
+            and "精确核算：" not in context
+            and "Exact check: " not in context
+        ):
+            question = (
+                "依据选中记忆回答，限900字。除非用户另有要求，请分两行写。"
+                "第一行写一个核实点，直接引用需要核对的要求。第二行写现在能做的第一步。"
+                "不能扩大限制或建议使用记录不接受的做法。不要假定设备有资料未提到的功能。"
+                if chinese
+                else "Answer the current request from the selected evidence. Unless asked otherwise, "
+                "give one check and one immediate action on separate lines. "
+                "Never propose something ruled out by the evidence or broaden a restriction. "
+                "Do not assume undocumented capabilities."
+            )
+        else:
+            question += (
+                "把建议和原有规定分开，不能扩大限制。只建议有资料支持的操作，不假设未说明的设备功能。"
+                "用户只问下一步时，请用两句话写一个核实点和一个最先可做的动作，勿列整套流程。"
+                if chinese
+                else "Keep suggestions separate from requirements. Do not broaden a restriction or "
+                "assume undocumented capabilities. For a next step give one check and one first action."
+            )
     elif selected:
         # A short, single source can be cited intact. Avoid asking the model
         # to repeat long or unrelated material or make a judgment on lookups.
@@ -455,6 +473,9 @@ def _chat_prompt(request, chinese, instructions):
             2
         ]
         memory = memory.partition("\n\n近期对话\n" if chinese else "\n\nRecent conversation\n")[0]
+        memory, _, reference = memory.partition(
+            "\n\n本轮引用原文\n" if chinese else "\n\nCurrent reference\n"
+        )
         if memory and "\n" not in memory and len(memory) <= 160:
             question += (
                 "若要根据记录判断，请在理由中逐字引用“选中记忆”的一整条原文，含编号和全部要求。"
@@ -462,6 +483,12 @@ def _chat_prompt(request, chinese, instructions):
                 if chinese
                 else " For a decision based on the record, quote the complete selected entry "
                 "with its identifier and conditions as evidence. Never quote the question as evidence."
+            )
+        if reference:
+            question += (
+                "请在结论之后单独列出本轮引用原文。"
+                if chinese
+                else " Include the current reference verbatim after the verdict."
             )
     return (instructions + "\n\n" + context + "\n\n" + question + "\n" + request["title"]).encode()
 

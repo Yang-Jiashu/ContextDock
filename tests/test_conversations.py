@@ -553,3 +553,30 @@ def test_decision_citations_are_limited_to_one_short_record(
     assert quote not in message(prompt, [evidence * 40])
     advice = message(suggest, [evidence])
     assert quote not in advice and action in advice
+
+
+def test_current_reference_uses_only_reviewed_selection(phone, workers):
+    record = "订单号：东城-123。须先付款。"
+    mid = personal.remember(phone, body=record, request_id="order")["id"]
+    question = "可以发货吗？注明订单号。"
+    shown, payload = review(phone, memory_ids=[mid], text=question)
+    assert "本轮引用原文\n订单号：东城-123" in shown["body"]
+    assert "本轮引用原文" not in review(phone, memory_ids=[1, mid], text=question)[0]["body"]
+    dispatch = chat.send(phone, **payload)
+    job = finish(workers[0], dispatch, "请先付款。")
+    assert job["note"]["body"] == shown["body"]
+    assert shown["body"] in _prompt(job, chat=True).decode()
+    repeat, _ = review(phone, rid="later", thread_id=dispatch["thread_id"], text=question)
+    assert "本轮引用原文" not in repeat["body"] and "东城-123" not in repeat["body"]
+
+
+def test_reference_does_not_evict_complete_history():
+    prompt = "请注明订单号。"
+    selected = [(1, "订单号：东城-123。须先付款。", 1)]
+    prior = [{"text": "资料", "agent": "planner", "answer": "x"}]
+    _, short = chat._compose(prompt, selected, prior, "zh", require_all=True)
+    assert "本轮引用原文" in short
+    prior[0]["answer"] = "x" * (4000 - len(short) + 3)
+    _, body = chat._compose(prompt, selected, prior, "zh", require_all=True)
+    assert body.endswith(prior[0]["answer"])
+    assert "本轮引用原文" not in body
