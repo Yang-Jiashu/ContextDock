@@ -6,10 +6,12 @@ model without a local annotation.
 """
 
 import re
-import unicodedata
 from fractions import Fraction
 from math import ceil
 
+# Compatibility normalization can turn an exponent (8²) into another digit
+# (82). Only map full-width digits and punctuation used by this grammar.
+_WIDTH = str.maketrans("０１２３４５６７８９，；？！．／％＞＝：", "0123456789,;?!./%>=:")
 _NUMBER = r"[0-9]{1,9}"
 _RATIO = rf"(?:{_NUMBER}/{_NUMBER}|[0-9]{{1,3}}(?:\.[0-9]{{1,6}})?%)"
 _ZH_RATIO = rf"(?:{_RATIO}|[一二三四五六七八九十百]{{1,3}}分之[一二三四五六七八九十]{{1,3}})"
@@ -119,7 +121,9 @@ def _fraction(raw):
 def _collect(question, records, zh):
     facts, units, states, scopes = {}, set(), set(), set()
     asked = False
-    if "?" in records or re.search(r"[0-9]\s+[0-9]", records):
+    if "?" in records or re.search(
+        r"[0-9一二三四五六七八九十百]\s+[0-9一二三四五六七八九十百]", records
+    ):
         return
     if zh:
         questions, context, evidence = _ZH_QUERY, _ZH_CONTEXT, _ZH
@@ -167,8 +171,8 @@ def hint(question: str, selected: list[str]) -> str:
     if not selected or len(question) + sum(map(len, selected)) > 4000:
         return ""
     zh = bool(re.search(r"[\u4e00-\u9fff]", question))
-    question = unicodedata.normalize("NFKC", question).lower()
-    records = unicodedata.normalize("NFKC", "\n".join(selected)).lower()
+    question = question.translate(_WIDTH).lower()
+    records = "\n".join(selected).translate(_WIDTH).lower()
     facts = _collect(question, records, zh)
     if not facts:
         return ""

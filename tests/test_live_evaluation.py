@@ -48,7 +48,7 @@ def test_journal_comparison_accepts_only_normal_storage_normalization(saved, mat
             "http_status": 200,
             "request": {
                 "model": "local",
-                "messages": [{"role": "user", "content": '{"handoff":"abc"}'}],
+                "messages": [{"role": "user", "content": "ready\n\nabc\n\nanswer\nreview"}],
             },
         }
     )
@@ -56,8 +56,21 @@ def test_journal_comparison_accepts_only_normal_storage_normalization(saved, mat
     calls = []
 
     def compare():
-        evaluation.verify(store, None, "writer", "B", 1, "abc", ["abc"], [], calls, scope="project")
+        evaluation.verify(
+            store,
+            None,
+            "writer",
+            "B",
+            1,
+            "abc",
+            ["abc"],
+            [],
+            calls,
+            title="review",
+            scope="project",
+        )
 
+    exchange = evaluation.records[0]
     if matches:
         compare()
     else:
@@ -65,3 +78,8 @@ def test_journal_comparison_accepts_only_normal_storage_normalization(saved, mat
             compare()
     assert calls[0]["raw_answer"] == raw
     assert calls[0]["transport_ok"] is matches
+    if matches:
+        evaluation.records.extend([exchange, exchange])
+        with pytest.raises(AssertionError, match="exactly one generation"):
+            compare()
+        assert len(calls[-1]["exchanges"]) == 2 and not calls[-1]["transport_ok"]

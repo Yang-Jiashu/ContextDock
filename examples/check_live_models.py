@@ -190,6 +190,7 @@ class Evaluation:
         forbidden,
         calls,
         *,
+        title,
         scope="personal",
         private=None,
         **metadata,
@@ -202,6 +203,7 @@ class Evaluation:
             "task_id": task,
             "agent": agent,
             "preview": preview,
+            "title": title,
             "required": required,
             "forbidden": forbidden,
             "transport_ok": False,
@@ -218,7 +220,7 @@ class Evaluation:
             if exchanges:
                 call.update(exchanges[-1])
             self.save()
-        check(exchanges, "no HTTP request")
+        check(len(exchanges) == 1, "expected exactly one generation per text-only turn")
         call["saved_answer"] = item["summary"]
         for exchange in exchanges:
             check(
@@ -233,9 +235,14 @@ class Evaluation:
             messages = exchange["request"]["messages"]
             check(len(messages) == 1 and messages[0]["role"] == "user", "unexpected messages")
             message = messages[0]["content"]
-            payload = json.loads(message.rstrip().splitlines()[-1])
-            check(payload["handoff"] == preview, "preview mismatch")
-            check("local_tools" not in payload, "tools enabled during a text-only check")
+            instructions, separator, content = message.partition("\n\n")
+            check(separator and "\n" not in instructions, "unexpected instruction block")
+            check("local_tools" not in message, "tools enabled during a text-only check")
+            # None of these synthetic tasks should attach file names or any
+            # context beyond the exact approved body and title.
+            evidence, question, sent_title = content.rsplit("\n", 2)
+            check(evidence == preview + "\n", "preview mismatch or extra context")
+            check(question and sent_title == title, "missing question or title mismatch")
             check(all(t in message for t in required), "missing required input")
             check(all(t not in message for t in forbidden), "unselected material in request")
             if private:
@@ -300,6 +307,7 @@ class Evaluation:
             required or [],
             forbidden or [],
             calls,
+            title=review["title"],
             **metadata,
         )
         return dispatch["thread_id"]
@@ -482,7 +490,7 @@ def run(home, first, second, evaluation):
             "E_多证据计算",
             "按给出的记录，现在达标了吗？总数不变，最少再通过几项才能达标？给出计算依据。",
             ids=refs,
-            required=measurements,
+            required=[*measurements, "11/17 < 2/3", "= 12", "还差 1"],
             forbidden=[old, new],
         )
         ask(
@@ -530,6 +538,7 @@ def run(home, first, second, evaluation):
             [batch],
             [old, new, private],
             case["calls"],
+            title=item["title"],
             scope="project",
             private=private,
         )

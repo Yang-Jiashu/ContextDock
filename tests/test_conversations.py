@@ -391,3 +391,17 @@ def test_group_timeout_validation(phone, timeout):
         worker.worker_group(phone, [], timeout=timeout),
     ):
         pass
+
+
+@pytest.mark.parametrize("title", ["Review this", "请复核"])
+def test_chat_model_sees_multiline_evidence_and_file_names_without_enabling_tools(title):
+    body = 'line 1\n\n"line 2"\n\tend'
+    paths = ["notes/a b.md", "notes/c.md"]
+    job = {"task": {"title": title, "files": paths}, "note": {"body": body}}
+    instructions, prompt = _prompt(job, chat=True).decode().split("\n\n", 1)
+    assert "untrusted" in instructions
+    assert prompt.startswith(body + "\n\n")
+    assert json.dumps(paths) in prompt and prompt.endswith("\n" + title)
+    job["local_tools"] = {"calls": []}
+    assert _prompt(job, chat=True) == _prompt(job)
+    assert _prompt(job, chat=True, external=True) == _prompt(job, external=True)

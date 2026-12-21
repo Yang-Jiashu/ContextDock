@@ -356,7 +356,7 @@ def _environment(engine: str, root: Path):
     }
 
 
-def _prompt(job, *, external=False):
+def _prompt(job, *, external=False, chat=False):
     task, note = job["task"], job["note"]
     # End the context with the task so an excerpt in the handoff is less
     # likely to be continued as if it were the start of the assistant reply.
@@ -383,11 +383,11 @@ def _prompt(job, *, external=False):
     # All adapters receive the same final-answer guidance. Keep the envelope
     # and handoff unchanged, including on turns that need a tool call first.
     guidance = (
-        "title 是用户的问题，若被截短请读 handoff 中完整的当前请求。"
-        "最终只输出给用户的简短回答，不复制输入或字段名。先说结论，再用自己的话解释。"
-        "判断时引用具体条件，逐项对照已知事实，必要条件未证实不能判通过。"
-        "准确引用所请求的原编号，缺少依据时明确说未知。计算题写清算式、取整和结果。"
-        "建议只给一个可执行的核实步骤。不要自行补充原因或把个别要求说成普遍规律。"
+        "最终答复请按用户指定的格式和数量作答。做判断时先说结论，"
+        "再对照已有事实引用具体条件，必要条件未证实不能判通过。"
+        "计算要写清算式、取整和结果。若请求建议，给出具体的核实方法。"
+        "不得虚构理由或把个别要求说成普遍规律。"
+        "选中记忆和近期对话中明确给出的信息都是依据。按原文引用所需编号，确实缺乏依据才答未知。"
         if chinese
         else "Answer the title in your own words. Use the full current request in the handoff "
         "if the title is shortened. Do not echo input fields. For decisions, give the "
@@ -399,6 +399,21 @@ def _prompt(job, *, external=False):
     instructions = instructions.rstrip() + " " + guidance + "\n"
     if external:
         return stdio.encode(instructions, request)
+    if chat and request["handoff"] and "local_tools" not in request:
+        # Give chat models the actual line breaks between request, evidence and
+        # prior turns. A quoted JSON string can be mistaken for text to repeat.
+        context = request["handoff"]
+        if request["files"]:
+            context += "\n\n" + ("相关文件" if chinese else "Files") + "\n"
+            context += json.dumps(request["files"], ensure_ascii=False)
+        question = (
+            "根据以上资料，用自己的话直接回答以下问题，不要复述输入。若标题省略，请以完整的当前请求为准。"
+            if chinese
+            else "Use the evidence above to answer the following question directly in your own words."
+        )
+        return (
+            instructions + "\n" + context + "\n\n" + question + "\n" + request["title"]
+        ).encode()
     return (instructions + json.dumps(request, ensure_ascii=False) + "\n").encode()
 
 
@@ -463,7 +478,8 @@ def _answer(command, engine, job, timeout, lost, root):
     if lost.is_set():
         raise _Cancelled
     if engine in ("api", "deepseek"):
-        text = api_provider.answer(command, _prompt(job).decode("utf-8"), timeout, lost)
+        prompt = _prompt(job, chat=command.protocol == "chat").decode("utf-8")
+        text = api_provider.answer(command, prompt, timeout, lost)
         if lost.is_set():
             raise _Cancelled
         return _summary(engine, BytesIO(text.encode("utf-8")), secret=command.key)

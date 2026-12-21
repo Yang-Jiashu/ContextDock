@@ -116,3 +116,32 @@ def test_explicit_count_and_total_in_one_statement():
         ["8 out of 13 tests have passed.", "The pass rate must be at least two-thirds."],
     )
     assert "ceil(13 × 2/3) = 9" in result and "1 more needed" in result
+
+
+@pytest.mark.parametrize(
+    "count", ["8²", "8₂", "8②", "8𝟚", "8٢", "8 2", "８　２", "８\t２", "8\u00a02", "8\u200b2"]
+)
+def test_numbers_cannot_change_value_during_normalization(count):
+    assert hint("是否达标？", [f"共100项。已通过{count}项。通过率至少80%。"]) == ""
+
+
+def test_only_supported_full_width_forms_are_folded():
+    result = hint("是否达标？", ["共１００项，已通过８２项；通过率＞＝８０．５％。"])
+    assert "82/100 > 161/200" in result and "已达标" in result
+    assert "还差 1" in hint("是否达标？", ["共１２项，已通过７项；通过率至少２／３。"])
+    assert not hint("是否达标？", ["共１００项，已通过８２项；通过率至少８⁰％。"])
+    assert not hint("是否达标？", ["共１００项，已通过８２项；通过率至少百分之八 十。"])
+    assert not hint("是否达标？", ["共１０⁰项，已通过８２项；通过率至少８０％。"])
+
+
+@pytest.mark.parametrize(
+    "records",
+    [
+        "共１００项。约通过８２项。通过率至少８０％。",
+        "共１００项。已通过８２项。至少８０％的人必须通过。",
+        "共１００项。已通过８２项。预计通过率至少８０％。",
+        "共１００项。已通过８２项。通过率至少８０％（暂定）。",
+    ],
+)
+def test_units_and_qualifiers_cannot_be_ignored(records):
+    assert hint("是否达标？", [records]) == ""
