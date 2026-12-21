@@ -54,6 +54,7 @@ jobs:
             python -m pytest -q
           fi
           python examples/attention_demo.py
+          python examples/check_attention_history.py
           python examples/check_remote_cli.py
       - uses: actions/upload-artifact@v6
         if: matrix.python == '3.12' && always()
