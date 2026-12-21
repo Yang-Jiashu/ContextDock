@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 
 from . import (
     assistant,
+    attention,
     backup_crypto,
     conversations,
     goals,
@@ -54,6 +55,7 @@ _DATA = {
         conversations._RUN_SCHEMA,
         "CREATE INDEX step_tasks ON personal_step_runs(item_id,task_id)",
     ),
+    "personal_watches": (attention._SCHEMA, attention._INDEX),
 }
 _CORE = {"notes", "tasks", "dispatches", "sqlite_sequence"}
 _LEASES = {"worker_leases", "worker_ollama", "personal_tool_grants", "task_claims"}
@@ -137,6 +139,9 @@ def _validate_private(db, tables):
         raise ValueError("Missing conversations for memory dependencies.")
     if "personal_memory_versions" in tables:
         memory_lifecycle.validate_versions(db)
+    if "personal_watches" in tables:
+        attention.validate(db)
+        _validate_watch_links(db, tables)
     if "personal_memory_uses" in tables and (
         not {"personal_memories", "conversation_turns"} <= tables
         or db.execute(
@@ -154,6 +159,52 @@ def _validate_private(db, tables):
         ).fetchone()
     ):
         raise ValueError("Invalid memory source in personal database.")
+
+
+def _validate_watch_links(db, tables):
+    # A deleted step leaves a tombstone. Preserve links to it and to archived
+    # goals, but never let a future goal acquire a missing step's identity.
+    if db.execute(
+        "SELECT 1 FROM personal_watches WHERE item_id IS NOT NULL LIMIT 1"
+    ).fetchone() and (
+        "personal_goal_steps" not in tables
+        or db.execute(
+            "SELECT 1 FROM personal_watches w LEFT JOIN personal_goal_steps s "
+            "ON w.goal_id=s.goal_id AND w.item_id=s.item_id "
+            "WHERE w.item_id IS NOT NULL AND s.item_id IS NULL LIMIT 1"
+        ).fetchone()
+    ):
+        raise ValueError("Invalid goal step in personal watch.")
+    # Forgotten memories disappear completely. Their previous IDs must still
+    # fall within the restored high-water mark to prevent accidental rebinding.
+    high = db.execute("SELECT max(memory_id) FROM personal_watches").fetchone()[0]
+    if high is None:
+        return
+    marks = db.execute("SELECT seq FROM sqlite_sequence WHERE name='personal_memories'").fetchall()
+    if (
+        "personal_memories" not in tables
+        or len(marks) != 1
+        or type(marks[0][0]) is not int
+        or marks[0][0] < high
+    ):
+        raise ValueError("Invalid memory ID in personal watch.")
+    revision = (
+        "coalesce((SELECT max(revision) FROM personal_memory_versions v WHERE v.memory_id=m.id),1)"
+        if "personal_memory_versions" in tables
+        else "1"
+    )
+    if db.execute(
+        "SELECT 1 FROM personal_watches w JOIN personal_memories m ON m.id=w.memory_id "
+        f"WHERE w.memory_revision>{revision} LIMIT 1"
+    ).fetchone():
+        raise ValueError("Invalid memory revision in personal watch.")
+
+
+def _watch_counts(db, tables):
+    if "personal_watches" not in tables:
+        return {}
+    count = db.execute("SELECT count(*) FROM personal_watches WHERE state!='deleted'").fetchone()
+    return {"watches": count[0]}
 
 
 def _copy_rows(db, tables, target, restoring):
@@ -201,6 +252,7 @@ def _copy_rows(db, tables, target, restoring):
             out.execute(f"PRAGMA application_id={_APPLICATION}")
             out.execute(f"PRAGMA user_version={_FORMAT}")
         return {
+            **_watch_counts(out, tables),
             "notes": out.execute("SELECT count(*) FROM notes").fetchone()[0],
             "tasks": out.execute("SELECT count(*) FROM tasks").fetchone()[0],
             "todos": out.execute(

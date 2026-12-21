@@ -5,7 +5,15 @@ from datetime import datetime
 from .errors import MemoryVersionConflict, describe_error
 from .store import TaskVersionConflict
 
-_TIMES = {"created_at", "updated_at", "valid_until", "due_at", "completed_at", "sent_at"}
+_TIMES = {
+    "created_at",
+    "updated_at",
+    "valid_until",
+    "due_at",
+    "completed_at",
+    "sent_at",
+    "check_at",
+}
 
 
 def local_times(item):
@@ -27,6 +35,8 @@ def local_times(item):
 
 
 def failure(error, zh):
+    from .attention import WatchVersionConflict
+
     details = {"message": describe_error(error, zh)}
     if isinstance(error, TaskVersionConflict):
         details.update(
@@ -39,6 +49,12 @@ def failure(error, zh):
         details.update(
             code="memory_changed",
             memory_id=error.memory_id,
+            current_revision=error.current_revision,
+        )
+    elif isinstance(error, WatchVersionConflict):
+        details.update(
+            code="watch_changed",
+            watch_id=error.watch_id,
             current_revision=error.current_revision,
         )
     else:

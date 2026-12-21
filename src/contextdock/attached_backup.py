@@ -11,7 +11,8 @@ from . import backup, backup_crypto, project_backup, project_identity
 from .store import Store, project_paths
 
 _MAGIC = b"CDATENC\x01"
-_FORMAT = "contextdock.attached.backup.v1"
+_V1 = "contextdock.attached.backup.v1"
+_V2 = "contextdock.attached.backup.v2"
 _INVALID = "Invalid or incomplete attached assistant backup."
 _MISMATCH = "Restore the matching project backup first. Keep the project unchanged until both restores finish."
 # Only the private subset of the local personal schema. The shared journal
@@ -21,6 +22,9 @@ _TABLES = {
     for table, ddl in backup._DATA.items()
     if table.startswith("personal_") or table == "conversation_turns"
 }
+# Archives are a strict sequence of sections, including absent tables.
+# Keep the v2.3.0 layout readable and writable until a watch is first saved.
+_LEGACY_TABLES = {name: ddl for name, ddl in _TABLES.items() if name != "personal_watches"}
 
 
 def _file(store, path, passphrase, restoring):
@@ -69,7 +73,7 @@ def _check(db, tables):
         or db.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok"
     ):
         raise ValueError(_INVALID)
-    return {
+    counts = {
         key: db.execute(f"SELECT count(*) FROM {table} {condition}").fetchone()[0]
         if table in tables
         else 0
@@ -80,6 +84,7 @@ def _check(db, tables):
             ("turns", "conversation_turns", ""),
         )
     }
+    return {**counts, **backup._watch_counts(db, tables)}
 
 
 def _layout(db, table):
@@ -124,8 +129,10 @@ def _dump(store, stream):
         high = db.execute(
             "SELECT seq FROM sqlite_sequence WHERE name='personal_memories'"
         ).fetchone()
-        project_backup._write(stream, [_FORMAT, digest, high[0] if high else 0])
-        for table, definitions in _TABLES.items():
+        version = _V2 if "personal_watches" in tables else _V1
+        layout = _TABLES if version == _V2 else _LEGACY_TABLES
+        project_backup._write(stream, [version, digest, high[0] if high else 0])
+        for table, definitions in layout.items():
             if table not in tables:
                 project_backup._write(stream, [table, None])
                 continue
@@ -196,7 +203,7 @@ def _load(db, stream):
     if (
         not isinstance(header, list)
         or len(header) != 3
-        or header[0] != _FORMAT
+        or header[0] not in (_V1, _V2)
         or not isinstance(header[1], str)
         or not re.fullmatch("[0-9a-f]{64}", header[1])
         or type(header[2]) is not int
@@ -204,12 +211,13 @@ def _load(db, stream):
     ):
         raise ValueError(_INVALID)
     _require_destination(db, header[1])
-    for table, definitions in _TABLES.items():
+    layout = _TABLES if header[0] == _V2 else _LEGACY_TABLES
+    for table, definitions in layout.items():
         section = project_backup._read(stream)
         if not isinstance(section, list) or len(section) != 2 or section[0] != table:
             raise ValueError(_INVALID)
         count = section[1]
-        if count is None:
+        if count is None and table != "personal_watches":
             continue
         if type(count) is not int or not 0 <= count < 2**63:
             raise ValueError(_INVALID)

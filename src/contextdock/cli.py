@@ -7,7 +7,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
-from . import __version__, context_cli, docthinker_bridge
+from . import __version__, attention_cli, context_cli, docthinker_bridge
 from .setup_clients import CLIENTS
 from .store import KINDS, Store
 
@@ -39,10 +39,10 @@ def parser() -> argparse.ArgumentParser:
     )
     root.add_argument("--home", type=Path, help="Override the local ContextDock data directory")
     root.add_argument(
-        "--local-time", action="store_true", help="Add local time fields beside UTC in project JSON"
+        "--local-time", action="store_true", help="Add local time fields beside UTC in JSON"
     )
     root.add_argument(
-        "--envelope", action="store_true", help="Wrap project JSON as {ok, result} or {ok, error}"
+        "--envelope", action="store_true", help="Wrap supported JSON as {ok, result} or {ok, error}"
     )
     commands = root.add_subparsers(dest="command", required=True)
     project = commands.add_parser("project", help="Move, recover or back up a project journal")
@@ -81,6 +81,7 @@ def parser() -> argparse.ArgumentParser:
         )
     context_cli.register(commands)
     docthinker_bridge.register(commands)
+    attention_cli.register(commands)
     setup = commands.add_parser("init", help="Configure selected MCP clients in this project")
     setup.add_argument("clients", nargs="+", choices=CLIENTS)
     setup.add_argument("--instructions", action="store_true", help="Append agent handoff rules")
@@ -488,6 +489,8 @@ def run(args) -> dict | None:
         return recover(root, home.expanduser().resolve(), args.link_from, confirm=args.confirm)
     if args.command == "docthinker":
         return docthinker_bridge.run(args)
+    if args.command == "attention":
+        return attention_cli.run(args)
     if args.command == "phone-check":
         from .phone_setup import inspect
 
@@ -847,6 +850,7 @@ def main(argv=None) -> int:
             "doctor",
             "project",
             "provider",
+            "attention",
             "export",
             "import",
             "info",
