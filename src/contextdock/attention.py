@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 
 from . import goals, memory_lifecycle, personal, reminders
 
-VERSION = "0.1.0.dev1"
+VERSION = "0.5.0.dev2"
 _TABLE = "personal_watches"
 # References survive edits and deletion so a missing source can be distinguished
 # from a watch created without that source. IDs are never reused by these tables.
@@ -246,10 +246,11 @@ def list_watches(store):
 
 
 def dismissed(db):
+    """Skip prompts already acted on, including currently watched or closed items."""
     if not personal._exists(db, _TABLE):
         return set(), set()
     rows = db.execute(
-        "SELECT item_id,memory_id,memory_revision FROM personal_watches WHERE state='dismissed'"
+        f"SELECT item_id,memory_id,memory_revision FROM personal_watches WHERE {_LIVE}"
     ).fetchall()
     return (
         {i for i, _, _ in rows if i is not None},

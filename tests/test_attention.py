@@ -200,3 +200,18 @@ def test_edit_needs_explicit_revision(phone, revision):
     with pytest.raises(ValueError):
         attention.act(phone, watch_id=1, expected_revision=revision, action="delete")
     assert len(attention.list_watches(phone)) == 1
+
+
+@pytest.mark.parametrize("feedback", [None, "pause", "resolve", "dismiss"])
+def test_no_suggestion_recycling_until_user_deletes_watch(phone, feedback):
+    from contextdock import attention_links
+
+    step = plan(phone)
+    personal.remember(phone, body="实测手机时需要锁屏", request_id="first")
+    assert attention_links.suggest(phone)[0]["step"] == step
+    save(phone, step=step)
+    if feedback:
+        attention.act(phone, watch_id=1, expected_revision=1, action=feedback)
+    assert not attention_links.suggest(phone)
+    attention.act(phone, watch_id=1, expected_revision=2 if feedback else 1, action="delete")
+    assert attention_links.suggest(phone)

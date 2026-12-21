@@ -10,7 +10,14 @@ from .store import Store
 
 _ASK = {"agent", "text", "thread_id", "memory_ids", "lang"}
 _RELAY = {"text", "agent", "reviewer", "lang"}
+_WATCH = {"intent", "expectation", "check_at", "step", "memory"}
+_REF = {"watch_id", "expected_revision"}
 _FIELDS = {
+    "watch_create": _WATCH | {"request_id"},
+    "watch_edit": _WATCH | _REF,
+    "watch_act": _REF | {"action", "until"},
+    "watch_detail": {"watch_id"},
+    "watch_suggest": {"query"},
     "relay_preview": _RELAY,
     "relay": _RELAY | {"digest", "request_id"},
     "relay_cancel": {"relay_id"},
@@ -102,6 +109,11 @@ def snapshot(store, phone, *, plans=None, relays=None, tasks_only=False):
         "relays": [] if tasks_only else relays or [],
         "memories": [] if tasks_only else personal.memories(store),
     }
+    if not tasks_only:
+        from . import attention
+
+        state["watches"] = attention.list_watches(store)
+        state["attention_version"] = attention.VERSION
     # The task revision alone excludes memories, reminders and worker expiry.
     body = json.dumps(state, ensure_ascii=False, separators=(",", ":")).encode()
     return body, '"' + hashlib.sha256(body).hexdigest() + '"'
@@ -124,6 +136,17 @@ def mutate(store, path, data, device, *, planner=None):
         raise ValueError("Refresh and confirm the current memory revision before deleting")
     if set(data) != expected:
         raise ValueError("Unexpected or missing fields")
+    if key.startswith("watch_"):
+        from . import attention, attention_links
+
+        if key == "watch_suggest":
+            return {"suggestions": attention_links.suggest(store, **data)}
+        return {
+            "watch_create": attention.create,
+            "watch_edit": attention.edit,
+            "watch_act": attention.act,
+            "watch_detail": attention.detail,
+        }[key](store, **data)
     if key == "memory_suggest":
         from .memory_rank import suggest
 

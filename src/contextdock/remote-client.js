@@ -101,6 +101,10 @@ async function startRemote() {
         location.assign("/#todo="+Number(event.data.todo)+"&scope="+serviceScope);
         return;
       }
+      if (Number.isSafeInteger(event.data.watch) && event.data.watch>0 && $("personal-link")) {
+        location.assign("/#watch="+event.data.watch+"&scope="+serviceScope);
+        return;
+      }
       requestedScope=event.data.scope;
       requestedTask=event.data.task;
       if (phone.connected) showResult();
