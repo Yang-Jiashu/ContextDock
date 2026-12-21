@@ -388,6 +388,24 @@ def _chat_prompt(request, chinese, instructions):
             "For a judgment, state the verdict, reference if available and specific basis. "
             "Honor explicit permission where conditions hold. Do not approve without evidence."
         )
+    # These optional reminders only affect presentation. Never promote text
+    # from an attachment into an instruction or infer a verdict from a keyword.
+    if "\n\n精确核算：" in context or "\n\nExact check: " in context:
+        question += (
+            "请引用精确核算里的分数比较，分别写明达标需要的总数和还差的数量，不要转换成小数。"
+            if chinese
+            else "Verify and cite the exact calculation and gap. Keep fractions exact."
+        )
+    if any(
+        term in context for term in ("必须", "务必", "必需", "应当", "前提是", "必要条件是")
+    ) or any(
+        term in context.lower() for term in ("must ", "required to ", "only if ", "mandatory ")
+    ):
+        question += (
+            "如需评估，请明确写出必须做到的具体条件，逐项对照实际情况。只复述禁止事项不能说明原因。"
+            if chinese
+            else "When assessing compliance, state the specific prerequisites and compare them with the facts."
+        )
     return (instructions + "\n\n" + context + "\n\n" + question + "\n" + request["title"]).encode()
 
 

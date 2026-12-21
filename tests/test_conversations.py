@@ -423,3 +423,22 @@ def test_chat_separates_retrieval_from_a_fresh_decision(language, question, mark
     assert "untrusted" in instructions
     assert rest.startswith(handoff + "\n\n") and rest.endswith("\n" + title)
     assert rest.count("Review ID #750") == 1
+
+
+@pytest.mark.parametrize(
+    ("title", "evidence", "reminder"),
+    [
+        ("检查资料", "出行前必须办理保险。", "写出必须做到的具体条件"),
+        ("Check my trip", "Travelers must show their tickets.", "specific prerequisites"),
+        ("能否开工？", "产能是总量的八成。\n\n精确核算：4/5 = 4/5", "分数比较"),
+        ("Can we start?", "Delivered 75%.\n\nExact check: 3/4", "Keep fractions exact"),
+    ],
+)
+def test_chat_grounding_keeps_evidence_separate_from_answer_guidance(title, evidence, reminder):
+    job = {"task": {"title": title, "files": []}, "note": {"body": evidence}}
+    message = _prompt(job, chat=True).decode()
+    _, data = message.split("\n\n", 1)
+    original, question, task = data.rsplit("\n", 2)
+    assert original == evidence + "\n"
+    assert task == title and reminder in question
+    assert evidence not in question and message.count(evidence) == 1
