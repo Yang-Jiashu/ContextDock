@@ -521,7 +521,7 @@ def test_chat_project_decision_preserves_identifiers_without_inventing_sources()
     assert message.count("西塘-1457") == 1
     assert "完整标识" in message and "禁止补写来源" in message
     assert "明确结论" in message and "对照标准" in message
-    assert "实际数值、标准数值" in message
+    assert "实际数值、标准数值" in message and "仅按所给标准" in message
 
 
 @pytest.mark.parametrize(
