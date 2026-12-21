@@ -436,15 +436,33 @@ def _chat_prompt(request, chinese, instructions):
             else "Copy complete identifiers from prior replies, including non-Latin prefixes and separators."
         )
     title = request["title"].lower()
-    if any(
+    suggest = any(
         term in title
         for term in ("建议", "下一步", "如何", "怎么办", "next step", "suggest", "recommend")
-    ):
+    )
+    if suggest:
         question += (
-            "只按用户要求给出具体核实点和可行的下一步。把建议和原有规定分开，不能扩大限制或增设通过条件。"
+            "把建议和原有规定分开，不能扩大限制。只建议有资料支持的操作，不假设未说明的设备功能。"
+            "用户只问下一步时，请用两句话写一个核实点和一个最先可做的动作，勿列整套流程。"
             if chinese
-            else "Keep suggested checks separate from stated requirements. Do not broaden a restriction."
+            else "Keep suggestions separate from requirements. Do not broaden a restriction or "
+            "assume undocumented capabilities. For a next step give one check and one first action."
         )
+    elif selected:
+        # A short, single source can be cited intact. Avoid asking the model
+        # to repeat long or unrelated material or make a judgment on lookups.
+        memory = context.partition("\n\n选中记忆\n- " if chinese else "\n\nSelected memories\n- ")[
+            2
+        ]
+        memory = memory.partition("\n\n近期对话\n" if chinese else "\n\nRecent conversation\n")[0]
+        if memory and "\n" not in memory and len(memory) <= 160:
+            question += (
+                "若要根据记录判断，请在理由中逐字引用“选中记忆”的一整条原文，含编号和全部要求。"
+                "不要把问题中的话当作记录引用。"
+                if chinese
+                else " For a decision based on the record, quote the complete selected entry "
+                "with its identifier and conditions as evidence. Never quote the question as evidence."
+            )
     return (instructions + "\n\n" + context + "\n\n" + question + "\n" + request["title"]).encode()
 
 

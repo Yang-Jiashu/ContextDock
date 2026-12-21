@@ -521,3 +521,35 @@ def test_chat_project_decision_preserves_identifiers_without_inventing_sources()
     assert message.count("西塘-1457") == 1
     assert "完整标识" in message and "禁止补写来源" in message
     assert "明确结论" in message and "对照标准" in message
+
+
+@pytest.mark.parametrize(
+    ("lang", "prompt", "evidence", "quote", "suggest", "action"),
+    [
+        ("zh", "能报销吗？", "票据必须保留。", "一整条原文", "建议下一步", "一个核实点"),
+        (
+            "en",
+            "Is this covered?",
+            "Keep the receipt.",
+            "complete selected entry",
+            "Suggest a next step",
+            "one check",
+        ),
+    ],
+)
+def test_decision_citations_are_limited_to_one_short_record(
+    lang, prompt, evidence, quote, suggest, action
+):
+    def message(question, entries):
+        title, body = chat._compose(
+            question, [(i, entry, 1) for i, entry in enumerate(entries)], [], lang
+        )
+        job = {"task": {"title": title, "files": []}, "note": {"body": body}}
+        return _prompt(job, chat=True).decode()
+
+    current = message(prompt, [evidence])
+    assert quote in current and current.count(evidence) == 1
+    assert quote not in message(prompt, [evidence] * 2)
+    assert quote not in message(prompt, [evidence * 40])
+    advice = message(suggest, [evidence])
+    assert quote not in advice and action in advice
