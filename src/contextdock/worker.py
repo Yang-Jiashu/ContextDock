@@ -377,7 +377,7 @@ def _chat_prompt(request, chinese, instructions):
     elif chinese:
         question = (
             "请用两句话回答交接问题。若询问是否允许，先给出明确结论，再用原文的事实对照标准说明理由。"
-            "只有交接记录中实际出现的数字和标识可用，禁止补写来源、文档编号或例外。资料不足请指出。"
+            "在理由中逐字写出用户索要的完整标识（如批号、单号）。禁止补写来源、文档编号或例外。资料不足请指出。"
         )
     else:
         instructions = _INSTRUCTIONS.rstrip()
@@ -421,29 +421,14 @@ def _chat_prompt(request, chinese, instructions):
     history = "\n\n近期对话\n" in context or "\n\nRecent conversation\n" in context
     selected = "\n\n选中记忆\n" in context or "\n\nSelected memories\n" in context
     if history and selected:
-        selected_text = context.partition("\n\n选中记忆\n")[2].partition("\n\n近期对话\n")[0]
-        if (
-            chinese
-            and "必须" in selected_text
-            and "精确核算：" not in context
-            and any(
-                word in request["title"]
-                for word in ("是否", "能否", "能通过", "判断", "符合", "允许", "可以吗", "合格")
-            )
-        ):
-            question = (
-                "当前选中记忆优先于旧答复。若需判断，请按此格式回答，限900字："
-                "【结论】。【完整编号】要求【逐字引用以“必须”开头的整句】，实际【对照具体事实】。"
-                "只填原文有依据的内容，不要使用方括号。"
-            )
-        else:
-            question += (
-                "本轮选中的记忆优先于旧答复。评估时请逐字引用其中说明必须如何做的完整条款，"
-                "无论结论如何，均须原样引用相关记录的完整标识（如有），不能把记录编号当成审批结果。"
-                if chinese
-                else "Prefer current selections over past replies. Quote the full prerequisite "
-                "and its complete reference regardless of the verdict. An identifier is not an approval."
-            )
+        # Keep the evidence hierarchy with the source descriptions. This must
+        # not replace the user's answer instructions or suppress the rationale.
+        instructions += (
+            "本轮选中记忆优先于旧答复。需要编号时，请逐字引用当前记录的完整编号，编号与判断结果无关。"
+            if chinese
+            else " Prefer current selections over past replies. Quote requested record "
+            "identifiers verbatim and in full, regardless of the verdict."
+        )
     elif history:
         question += (
             "复述标识时逐字保留完整原文，包括数字前面的中文、字母和连接符。不能只抄数字。"

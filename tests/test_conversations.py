@@ -494,7 +494,9 @@ def test_fresh_selected_records_override_stale_decision_instructions():
         },
     }
     text = _prompt(job, chat=True).decode()
-    assert "优先于旧答复" in text and "逐字引用" in text
+    instructions, _, rest = text.partition("\n\n")
+    assert "优先于旧答复" in instructions and "逐字引用" in instructions
+    assert "记录编号" in rest and "具体条件" in rest
     assert text.count(job["note"]["body"]) == 1
 
 
@@ -508,3 +510,14 @@ def test_history_alone_does_not_impose_prerequisites():
     text = _prompt(job, chat=True).decode()
     assert "以“必须”开头" not in text
     assert "已批准" in text and text.count("必须签字吗") == 1
+
+
+def test_chat_project_decision_preserves_identifiers_without_inventing_sources():
+    job = {
+        "task": {"title": "判断能否发货，给出订单号。", "files": []},
+        "note": {"body": "订单号西塘-1457。尾款未付清，须结清后再发货。"},
+    }
+    message = _prompt(job, chat=True).decode()
+    assert message.count("西塘-1457") == 1
+    assert "完整标识" in message and "禁止补写来源" in message
+    assert "明确结论" in message and "对照标准" in message
