@@ -405,3 +405,21 @@ def test_chat_model_sees_multiline_evidence_and_file_names_without_enabling_tool
     job["local_tools"] = {"calls": []}
     assert _prompt(job, chat=True) == _prompt(job)
     assert _prompt(job, chat=True, external=True) == _prompt(job, external=True)
+
+
+@pytest.mark.parametrize(
+    ("language", "question", "marker"),
+    [
+        ("zh", "根据上一轮答复，编号是什么？", "近期对话"),
+        ("en", "Which reference was in the reply?", "Recent conversation"),
+    ],
+)
+def test_chat_separates_retrieval_from_a_fresh_decision(language, question, marker):
+    prior = [{"text": "?", "agent": "planner", "answer": "Review ID #750"}]
+    title, handoff = chat._compose(question, [], prior, language)
+    job = {"task": {"title": title, "files": []}, "note": {"body": handoff}}
+    instructions, rest = _prompt(job, chat=True).decode().split("\n\n", 1)
+    assert marker in instructions
+    assert "untrusted" in instructions
+    assert rest.startswith(handoff + "\n\n") and rest.endswith("\n" + title)
+    assert rest.count("Review ID #750") == 1
