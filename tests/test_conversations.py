@@ -496,3 +496,15 @@ def test_fresh_selected_records_override_stale_decision_instructions():
     text = _prompt(job, chat=True).decode()
     assert "优先于旧答复" in text and "逐字引用" in text
     assert text.count(job["note"]["body"]) == 1
+
+
+def test_history_alone_does_not_impose_prerequisites():
+    job = {
+        "task": {"title": "现在是否可以开工？", "files": []},
+        "note": {
+            "body": "当前请求\n现在是否可以开工？\n\n选中记忆\n- 已批准。\n\n近期对话\n我 · 必须签字吗？"
+        },
+    }
+    text = _prompt(job, chat=True).decode()
+    assert "以“必须”开头" not in text
+    assert "已批准" in text and text.count("必须签字吗") == 1
