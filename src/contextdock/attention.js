@@ -8,7 +8,7 @@ const Attention=(()=>{
   // Align Today with the single alert selected by the push service.
   const dueFirst=(a,b)=>Number(b.alert)-Number(a.alert)||
     a.check_at.localeCompare(b.check_at)||a.id-b.id;
-  const sourceKey=()=>JSON.stringify([state.memories,state.goals,state.todos]);
+  const sourceKey=()=>JSON.stringify([state.memories,state.goals,state.todos,state.watch_links,state.runs]);
   const title=w=>tr(...({
     waiting:["关注中","Watching"], due:["待核实","Check now"], review:["有回复","Review reply"],
     changed:["依据有变","Source changed"], unavailable:["资料不全","Source missing"],
@@ -23,7 +23,7 @@ const Attention=(()=>{
     step_unavailable:["找不到关联步骤。先暂停提醒，等你重新选择步骤。","The step is unavailable. Alerts are quiet until you choose another step."],
     step_done:["目标步骤已完成，这里不再提醒。","The linked step is complete. No reminder needed."],
     reply_ready:["助理已有回复，等你确认是否达到预期。","An agent replied. Check whether the result meets your expectations."],
-    reply_stale:["上次回复用的资料已变化，需要重新核对。","A source used in the last reply changed. Review it again."],
+    reply_stale:["上次答复的依据变了，请重新核对。","A source used in the last reply changed. Review it again."],
     paused:["按你的选择，暂不提醒。","You paused these reminders."],
     resolved:["你已确认处理完毕。","You marked this as handled."],
     dismissed:["你选择了不再关注。","You decided to stop watching."]
@@ -139,7 +139,7 @@ const Attention=(()=>{
     fill();
   }
 
-  function evidence(items){
+  function evidence(items,watch=null){
     const group=el("details","watch-evidence");
     group.append(el("summary","",tr("判断依据","Evidence")+" · "+items.length));
     if(!items.length)group.append(el("small","",tr("没有可引用的关联记录。","No linked records available.")));
@@ -156,15 +156,32 @@ const Attention=(()=>{
       card.append(el("small","",labels.join(" · ")));
       if(e.docthinker_id)card.append(el("small","","DocThinker · "+e.docthinker_scope+" · "+e.docthinker_id+" · v"+e.docthinker_version));
       if(e.source_task_id)card.append(el("small","",tr("来源 · 对话 #","Source · Chat #")+e.source_task_id));
-      if(e.title)card.append(el("strong","",e.title));
+      if(e.title&&e.title!==watch?.intent)card.append(el("strong","",e.title));
       card.append(el("p","",e.text));
       if(e.answer)card.append(el("p","watch-answer",e.answer));
-      if(e.terms?.length)card.append(el("small","",tr("共同提到","In common")+" · "+e.terms.join(" · ")));
+      if(e.reason==="terms"&&e.terms?.length)card.append(el("small","",tr("共同提到","In common")+" · "+e.terms.join(" · ")));
       if(e.type==="goal"&&state.goals.some(g=>g.id===e.goal_id)){
         card.append(button("text",tr("查看目标","Open goal"),()=>{closeSheet();focusGoal(e.goal_id);},"next"));
       }
       if(e.type==="turn"&&state.threads.some(x=>x.id===e.thread_id)){
         card.append(button("text",tr("查看对话","Open chat"),()=>{closeSheet();show("chat",e.thread_id);},"chat"));
+      }
+      if(watch&&!finished(watch)){
+        // Bring only explicit selections into the existing reviewed handoff.
+        // A new head needs a fresh binding before it can become an attachment.
+        if(e.type==="memory"&&["linked","related","supports"].includes(e.reason)){
+          const box=el("input");box.type="checkbox";box.id="watch-include-memory-"+e.id;
+          box.dataset.memory=String(e.id);box.dataset.revision=String(e.revision);
+          const label=el("label","watch-include");
+          label.append(box,el("span","",tr("起草时附上这条记忆","Attach this memory to the draft")));
+          card.append(label);
+        }
+        if(e.type==="goal"&&e.reason==="linked"&&!e.done){
+          const box=el("input");box.type="checkbox";box.id="watch-include-step";
+          const label=el("label","watch-include");
+          label.append(box,el("span","",tr("让答复回到这一步","Link the reply to this step")));
+          card.append(label);
+        }
       }
       group.append(card);
     }
@@ -288,7 +305,7 @@ const Attention=(()=>{
     data.dataset.alert=String(w.alert);
     data.append(el("small","",title(w)+" · "+when(w.check_at,true)),
       el("strong","",w.intent),el("p","",w.expectation),el("div","",reason(w)));
-    const facts=evidence(w.evidence);
+    const facts=evidence(w.evidence,w);
     facts.id="watch-evidence";
     const actions=el("div","watch-tools");
     dlg.root.append(data,facts,actions);
@@ -320,13 +337,26 @@ const Attention=(()=>{
         try{
           const current=await mutate("watch_detail",{watch_id:id});
           if(!dlg.live())return;
-          if(!draft.isConnected||current.revision!==w.revision){changed();return;}
+          if(!draft.isConnected)return;
+          if(current.revision!==w.revision||current.reason!==w.reason||
+             JSON.stringify(current.evidence)!==JSON.stringify(w.evidence)){changed();return;}
+          const memoryIds=[];
+          for(const box of facts.querySelectorAll("input[data-memory]:checked")){
+            const source=state.memories.find(m=>m.id===Number(box.dataset.memory));
+            if(!source||(source.revision||1)!==Number(box.dataset.revision)){changed();return;}
+            memoryIds.push(source.id);
+          }
+          const step=$("watch-include-step")?.checked?w.step:null;
           const prompt=tr("结合下列目标和预期结果，帮我找出一件值得核实的事，建议下一步。不要代我操作。","Suggest one thing to verify and one next step. Do not take any action for me.");
-          replaceDraft([prompt,w.intent,w.expectation].join("\n\n"));
+          if(replaceDraft([prompt,w.intent,w.expectation].join("\n\n"),step)&&memoryIds.length){
+            for(const memoryId of memoryIds)selected.add(memoryId);
+            $("choices").hidden=false;
+            setupComposer();
+          }
         }catch(e){dlg.error(e);}finally{draft.disabled=false;}
       },"chat");
       draft.id="watch-draft";
-      dlg.root.append(draft,el("small","watch-note",tr("只把关注内容和预期放入新草稿，确认后才发送。","Only your intent and expectation go into a new draft. Review before sending.")));
+      dlg.root.append(draft,el("small","watch-note",tr("默认只起草目标和预期。可在「判断依据」中勾选记忆或关联步骤，预览后再发送。","Draft the goal and expectation. Optionally select memories or a step in Evidence. Preview before sending.")));
     }
     dlg.action("watch-back",tr("全部关注","All watches"),list,"light");
     if(!finished(w))dlg.action("watch-resolve",tr("已处理","Mark handled"),()=>act("resolve"));

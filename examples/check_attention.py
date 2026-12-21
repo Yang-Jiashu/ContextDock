@@ -48,6 +48,40 @@ def observer(browser, app, watch_id, errors):
         page.close()
 
 
+def review_sources(page, app, step, memory_id):
+    """Send only approved evidence to the local review endpoint, then cancel."""
+    attention.create(
+        app,
+        intent=INTENT,
+        expectation=EXPECTED,
+        step=step,
+        memory={"id": memory_id, "revision": 2},
+        check_at="2001-01-15T01:30:00Z",
+        request_id="review-attachments",
+    )
+    page.evaluate("refresh()")
+    find = page.locator
+    find("#watch-cue").click()
+    find("#watch-evidence summary").click()
+    memory = find(f"#watch-include-memory-{memory_id}")
+    link = find("#watch-include-step")
+    for source in memory, link:
+        expect(source).to_be_visible()
+        expect(source).not_to_be_checked()
+        source.check()
+    fits(page)
+    find("#watch-draft").click()
+    expect(find("#linked-step")).to_contain_text(STEP)
+    with page.expect_request("**/api/personal/preview") as preview:
+        find("#send").click()
+    data = preview.value.post_data_json
+    assert data["step"] == step and data["memory_ids"] == [memory_id]
+    expect(find("#preview-body")).to_contain_text(REVISED)
+    expect(find("#preview-body")).not_to_contain_text(MEMORY)
+    expect(find("#review-info")).to_contain_text("linked to this step")
+    find("#cancel").click()
+
+
 def exercise(browser, server, app, shots):
     errors, sends = [], []
 
@@ -177,7 +211,11 @@ def exercise(browser, server, app, shots):
     expect(tap("#chat")).to_be_visible()
     text = tap("#composer").input_value()
     assert INTENT in text and EXPECTED in text and REVISED not in text
-    tap("#send").tap()
+    expect(tap("#linked-step")).to_be_hidden()
+    with phone.expect_request("**/api/personal/preview") as preview:
+        tap("#send").tap()
+    data = preview.value.post_data_json
+    assert not data["memory_ids"] and "step" not in data
     expect(tap("#preview-body")).to_contain_text(INTENT)
     expect(tap("#preview-body")).not_to_contain_text(REVISED)
     tap("#cancel").tap()
@@ -214,10 +252,35 @@ def exercise(browser, server, app, shots):
     tap("#watch-delete").tap()
     expect(tap("#watch-new")).to_be_visible()
     assert not attention.list_watches(app)
+    review_sources(pc, app, watch["step"], memory["id"])
     assert not sends and not app.read()["notes"]
     phone.close()
     pc.close()
     assert not errors, errors
+
+
+def demo(browser, home):
+    from attention_demo import REPLY, REVISED, prepare
+
+    prepare(home)
+    app = assistant.workspace(None, home)
+    with (
+        make_remote_server(app, local=True, personal=True, edit=True, lang="zh") as server,
+        running(server),
+    ):
+        page = browser.new_page(locale="zh-CN", viewport={"width": 393, "height": 852})
+        page.goto(f"{server.origin}/#pair={server.codes[0]}")
+        find = page.locator
+        expect(find("#watch-cue")).to_contain_text("依据有变")
+        expect(find("#latest")).to_contain_text("仅供回看")
+        expect(find("#latest")).not_to_contain_text(REPLY)
+        find("#watch-cue").click()
+        find("#watch-evidence summary").click()
+        expect(find("#watch-evidence")).to_contain_text(REVISED)
+        expect(find("#watch-evidence")).not_to_contain_text(REPLY)
+        fits(page)
+        page.close()
+    app.close()
 
 
 def main():
@@ -247,6 +310,7 @@ def main():
                 proxy.backend_port = server.server_port
                 with running(server), running(proxy):
                     exercise(browser, server, app, args.shots)
+                demo(browser, root / "watch-demo")
     print("Passed cross-device attention, evidence, private draft and resolution on", args.browser)
 
 

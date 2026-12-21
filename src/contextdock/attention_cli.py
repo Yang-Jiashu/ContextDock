@@ -2,6 +2,8 @@
 
 
 def register(commands):
+    from . import __attention_version__
+
     command = commands.add_parser(
         "attention",
         help="Track expectations in the private personal assistant",
@@ -18,12 +20,27 @@ def register(commands):
     command.add_argument(
         "--vault", action="store_true", help="Unlock the existing personal vault in a terminal"
     )
+    command.add_argument(
+        "--version", action="version", version=f"ContextDock Attention {__attention_version__}"
+    )
     actions = command.add_subparsers(dest="operation", required=True)
     actions.add_parser("list", help="List watches and current alert states")
     suggest = actions.add_parser("suggest", help="Find possible connections locally without saving")
     suggest.add_argument(
         "query", nargs="?", default="", help="Optional focus (up to 500 characters)"
     )
+    intake = actions.add_parser(
+        "intake",
+        help="Review an exported WorkplaceThinker case or LongHorizonOS status",
+        description="Preview proposed watches and private evidence notes. Re-run with one "
+        "item's --confirm digest to save that watch and note together. No file monitoring.",
+        allow_abbrev=False,
+    )
+    intake.add_argument("source", choices=["workplace", "horizon"])
+    intake.add_argument("file", help="Local JSON export, up to 2 MiB")
+    intake.add_argument("--at", required=True, help="Check time with UTC offset")
+    intake.add_argument("--id", help="Show only a specific source ID")
+    intake.add_argument("--confirm", metavar="DIGEST", help="Approve exactly one previewed item")
     create = actions.add_parser("create", help="Save a new watch", allow_abbrev=False)
     create.add_argument("intent", help="Your goal (up to 160 characters)")
     create.add_argument("--request-id", help="Stable key for safe retries, generated if omitted")
@@ -103,6 +120,17 @@ def run(args):
     from . import attention
 
     with closing(_workspace(args)) as store:
+        if args.operation == "intake":
+            from .attention_intake import intake
+
+            return intake(
+                store,
+                source=args.source,
+                path=args.file,
+                check_at=args.at,
+                source_id=args.id,
+                confirm=args.confirm,
+            )
         if args.operation == "list":
             return {"watches": attention.list_watches(store)}
         if args.operation == "show":

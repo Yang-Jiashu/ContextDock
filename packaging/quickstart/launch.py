@@ -7,7 +7,7 @@ import sys
 import venv
 from pathlib import Path
 
-VERSION = "2.3.0"
+VERSION = "2.4.0"
 ROOT = Path(__file__).resolve().parent
 WHEEL = ROOT / f"contextdock-{VERSION}-py3-none-any.whl"
 ENV = Path.home() / ".contextdock" / "tools" / VERSION
@@ -88,9 +88,17 @@ def main():
     install()
     mode = choose(
         "1 本机 / Local    2 手机可操作 / Full access    3 桌面窗口 / Desktop\n"
-        "4 离线交接演示 / Handoff demo    5 手机只读 / View on phone",
-        {"1", "2", "3", "4", "5"},
+        "4 离线交接演示 / Handoff demo    5 手机只读 / View on phone\n"
+        "8 持续关注体验 / Interactive watch demo",
+        {"1", "2", "3", "4", "5", "8"},
     )
+    if mode == "8":
+        demo = ROOT / "attention_demo.py"
+        if not demo.is_file() or demo.is_symlink():
+            raise ValueError("请完整解压启动包。Missing bundled demo: attention_demo.py")
+        print("临时演示空间，按 Ctrl+C 停止。Temporary demo workspace. Ctrl+C to stop.", flush=True)
+        subprocess.run([str(PYTHON), "-I", "-X", "utf8", str(demo), "--serve"], cwd=ENV, check=True)
+        return
     if mode == "4":
         run("contextdock", "--lang", "zh", "demo", "--regression")
         if sys.stdin.isatty():

@@ -37,17 +37,23 @@ def check_menus(entry: Path) -> None:
         (["3"], ["desktop"]),
         (["4", ""], ["demo", "--regression"]),
         (["5"], ["personal", "--remote", "--read-only"]),
+        (["8"], [str(entry.resolve().with_name("attention_demo.py")), "--serve"]),
     ):
         with (
             patch.dict(os.environ),
             patch.object(launcher, "install"),
-            patch.object(launcher, "run") as run,
+            patch.object(launcher.subprocess, "run") as run,
             patch("builtins.input", side_effect=replies),
             redirect_stdout(StringIO()),
         ):
             os.environ.pop("CONTEXTDOCK_OLLAMA_MODEL", None)
             launcher.main()
-            run.assert_called_once_with("contextdock", "--lang", "zh", *expected)
+            prefix = [] if replies[0] == "8" else ["-m", "contextdock", "--lang", "zh"]
+            run.assert_called_once_with(
+                [str(launcher.PYTHON), "-I", "-X", "utf8", *prefix, *expected],
+                cwd=launcher.ENV,
+                check=True,
+            )
             if "ollama" in expected:
                 assert os.environ["CONTEXTDOCK_OLLAMA_MODEL"] == "local:8b"
 
@@ -57,7 +63,15 @@ def check_quickstart() -> None:
     version = project["version"]
     package = f"ContextDock-{version}-Quickstart"
     wheel = f"contextdock-{version}-py3-none-any.whl"
-    assets = {"README.md", "LICENSE", "NOTICE", "launch.py", wheel, *SCRIPTS.values()}
+    assets = {
+        "README.md",
+        "LICENSE",
+        "NOTICE",
+        "launch.py",
+        "attention_demo.py",
+        wheel,
+        *SCRIPTS.values(),
+    }
     with tempfile.TemporaryDirectory(prefix="ContextDock check ") as tmp:
         work = Path(tmp)
         with zipfile.ZipFile(ROOT / "dist" / f"{package}.zip") as archive:
@@ -70,6 +84,8 @@ def check_quickstart() -> None:
                 archive.extract(info, work)
         folder = work / package
         assert (folder / wheel).read_bytes() == (ROOT / "dist" / wheel).read_bytes()
+        demo = folder / "attention_demo.py"
+        assert demo.read_bytes() == (ROOT / "examples/attention_demo.py").read_bytes()
         home = work / "temporary home"
         home.mkdir()
         env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), PIP_NO_INDEX="1")
@@ -87,7 +103,18 @@ def check_quickstart() -> None:
         assert b"First installation" in result.stdout
         assert not (home / ".contextdock").exists()
         check_menus(folder / "launch.py")
-        print(f"Verified {script.name}, bundled wheel and menu routing")
+        # Exercise the bundled example against the installed wheel without opening a browser.
+        result = subprocess.run(
+            [sys.executable, "-I", "-X", "utf8", str(demo)],
+            cwd=work,
+            env=env,
+            stdout=subprocess.PIPE,
+            timeout=30,
+            check=True,
+        )
+        assert b"reply_stale" in result.stdout and b"step_done" in result.stdout
+        assert not (home / ".contextdock").exists()
+        print(f"Verified {script.name}, bundled wheel, watch demo and menu routing")
 
 
 def check_binary(binary: Path) -> None:

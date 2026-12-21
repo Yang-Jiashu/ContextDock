@@ -14,7 +14,7 @@ from threading import Thread
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from contextdock import assistant, memory_lifecycle, planner, remote
+from contextdock import assistant, attention, memory_lifecycle, planner, remote
 from contextdock.store import Store
 from contextdock.worker import _lease
 
@@ -31,7 +31,11 @@ def relay(server, packet):
         )
         result = conn.getresponse()
         if result.status == 409:
-            assert packet["path"] in {"/api/personal/cancel", "/api/personal/forget"}
+            assert packet["path"] in {
+                "/api/personal/cancel",
+                "/api/personal/forget",
+                "/api/personal/watch_act",
+            }
         else:
             assert result.status in (200, 304), (packet["path"], result.status)
         return {
@@ -44,8 +48,27 @@ def relay(server, packet):
         conn.close()
 
 
+def watches(store):
+    def seed(title, day):
+        return attention.create(
+            store,
+            intent=title,
+            expectation="收到确认",
+            check_at=f"2001-01-{day:02}T10:00:00Z",
+            request_id=title,
+        )
+
+    seed("核实餐厅", 3)
+    oldest = seed("核实预订", 2)
+    other = seed("核实接送", 2)
+    paused = seed("已暂停", 1)
+    attention.act(store, watch_id=paused["id"], expected_revision=1, action="pause")
+    return oldest, other
+
+
 def run(root):
     private = assistant.workspace(None, root)
+    oldest, other = watches(private)
     reviewer, writer = (
         Store(private.root, name, home=private.path.parent, isolated=True)
         for name in ("reviewer", "writer")
@@ -76,9 +99,34 @@ def run(root):
         thread.start()
         try:
             print(server.codes[0], file=swift.stdin, flush=True)
-            sent = scheduled = deletions = 0
+            sent = scheduled = deletions = watch_actions = 0
             for line in swift.stdout:
                 packet = json.loads(line)
+                if packet["path"] == "/api/personal/watch_act":
+                    watch_actions += 1
+                    request = json.loads(base64.b64decode(packet["body"]))
+                    if watch_actions == 1:
+                        assert request["watch_id"] == oldest["id"] and request["action"] == "snooze"
+                        delay = datetime.fromisoformat(request["until"]).timestamp() - time.time()
+                        assert 3570 < delay <= 3601
+                    else:
+                        assert request == {
+                            "watch_id": other["id"],
+                            "action": "resolve",
+                            "until": None,
+                            "expected_revision": watch_actions - 1,
+                        }
+                        if watch_actions == 2:
+                            attention.edit(
+                                private,
+                                watch_id=other["id"],
+                                expected_revision=1,
+                                intent=other["intent"],
+                                expectation="收到接送地址",
+                                check_at=other["check_at"],
+                                memory=None,
+                                step=None,
+                            )
                 if packet["path"] == "/api/personal/forget":
                     deletions += 1
                     request = json.loads(base64.b64decode(packet["body"]))
@@ -127,6 +175,7 @@ def run(root):
                         agent.change_task(job["task"]["id"], "finish", f"answer-{agent.agent}")
                 print(json.dumps(result), file=swift.stdin, flush=True)
             assert swift.wait(timeout=5) == 0 and sent == 6 and scheduled == 3 and deletions == 2
+            assert watch_actions == 3
         finally:
             swift.stdin.close()
             server.shutdown()

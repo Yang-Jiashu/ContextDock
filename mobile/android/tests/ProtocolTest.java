@@ -206,6 +206,38 @@ public final class ProtocolTest {
         }
     }
 
+    private static void watches(Client phone, JSONObject initial) throws Exception {
+        JSONObject legacy = new JSONObject(initial.toString());
+        legacy.remove("watches");
+        check(Watch.first(legacy)==null);
+        legacy.put("watches",new JSONArray().put(new JSONObject().put("alert",true)));
+        check(Watch.first(legacy)==null);
+
+        Watch first = Watch.first(initial);
+        check(first!=null && first.intent.equals("合同回签"));
+        JSONObject source = first.detail(phone).getJSONArray("evidence").getJSONObject(0);
+        check(source.getString("reason").equals("linked") && source.getString("text").equals("合同以纸质原件为准"));
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        JSONObject later = first.action(true,now);
+        check(later.length()==4 && later.getLong("expected_revision")==first.revision);
+        check(Instant.parse(later.getString("until")).equals(now.plusSeconds(3600)));
+        check(!phone.post("watch_act",later).getBoolean("alert"));
+        try { first.detail(phone); throw new AssertionError(); }
+        catch (Client.Error error) { check(error.code==409); }
+        try { phone.post("watch_act",first.action(false,now)); throw new AssertionError(); }
+        catch (Client.Error error) { check(error.code==409); }
+        for (String title : new String[]{"发票确认","稍后"}) {
+            Watch next = Watch.first(phone.get());
+            check(next!=null && next.intent.equals(title));
+            JSONObject resolve = next.action(false,now);
+            check(resolve.has("until") && resolve.isNull("until"));
+            check(phone.post("watch_act",resolve).getString("status").equals("resolved"));
+        }
+        JSONObject quiet = phone.get();
+        check(Watch.first(quiet)==null && quiet.getJSONArray("threads").length()==0);
+        phone.post("forget",Client.forgetRequest(quiet.getJSONArray("memories").getJSONObject(0)));
+    }
+
     public static void main(String[] args) throws Exception {
         calendars();
         choices();
@@ -258,9 +290,11 @@ public final class ProtocolTest {
         check(initial.getJSONArray("todos").length()==0);
         check(initial==phone.get()); // Unchanged response, ETag reused.
         initial.getJSONObject("phone").put("edit",false);
+        check(Watch.first(initial)==null);
         try { phone.post("redirect",new JSONObject()); throw new AssertionError(); }
         catch(Client.Error error) {check(error.code==403);}
         initial.getJSONObject("phone").put("edit",true);
+        watches(phone,initial);
         phone.post("add",new JSONObject().put("title","测试").put("due_at",JSONObject.NULL).put("request_id","a"));
         long id = phone.get().getJSONArray("todos").getJSONObject(0).getLong("id");
         phone.post("set_done",new JSONObject().put("item_id",id).put("done",true));

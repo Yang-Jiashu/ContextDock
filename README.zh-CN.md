@@ -13,6 +13,20 @@
 
 [![小渡的记忆工作区，使用示例数据](docs/brand/memory-v2.zh-CN.webp)](docs/memory.zh-CN.md)
 
+## 持续关注 1.0 · 在你做决定前，核对一次
+
+你正准备拍产品演示。昨天 Agent 说模拟推送的录屏可以用，今天你把验收标准改成了真机锁屏、手机流量。**开拍前，小渡会提醒你旧答复的依据变了。** 展开卡片，可以看到目标步骤、DocThinker 的新决定和你之前记录的拍摄偏好。勾选实拍完成，提醒就会撤下。
+
+<p align="center">
+  <img src="docs/brand/attention-today.zh-CN.png" width="36%" alt="手机网页今天页显示一条依据有变的提醒">
+  &nbsp;
+  <img src="docs/brand/attention-evidence.zh-CN.png" width="36%" alt="展开判断依据，按需勾选要附给 Agent 的记忆">
+</p>
+
+**源码预览 · ContextDock 2.4.0**。上图来自本地演示，使用虚构数据和预设回复。用 [uv](https://docs.astral.sh/uv/) 在仓库根目录运行 `uv run python examples/attention_demo.py --serve`，或在新版快速启动包选 **8**。无需模型密钥，退出后清理演示数据。上方稳定版 v2.3.0 尚未包含此功能。
+
+[了解如何在命令行创建关注、核对来源，以及接入 WorkplaceThinker 和 LongHorizonOS 的导出](docs/attention.zh-CN.md)
+
 ## 试一次从开发到测试的交接
 
 [安装后](#下载)，在一个空的测试目录执行下面四行。`backend` 和 `qa` 是两个本地身份。示例会实际写入项目记录，无需模型密钥。独立版请把 `contextdock` 换成解压后的可执行文件路径。

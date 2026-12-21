@@ -81,3 +81,5 @@
   .watch-tools { gap:0 13px }
   #sheet-controls:has([id^=watch-]) button { padding-inline:8px; min-width:0 }
 }
+.watch-include { display:flex; align-items:center; gap:9px; min-height:44px; font-size:14px; cursor:pointer; color:var(--action) }
+.watch-include input[type=checkbox] { width:18px; height:18px; flex:none; margin:0; accent-color:var(--action) }

@@ -5,9 +5,9 @@ import json
 import math
 from datetime import datetime, timedelta
 
-from . import goals, memory_lifecycle, personal, reminders
+from . import __attention_version__, goals, memory_lifecycle, personal, reminders
 
-VERSION = "0.5.0.dev2"
+VERSION = __attention_version__
 _TABLE = "personal_watches"
 # References survive edits and deletion so a missing source can be distinguished
 # from a watch created without that source. IDs are never reused by these tables.
@@ -235,17 +235,41 @@ def _one(db, row):
     return next(_entries(db, [row], reminders.now_utc()))
 
 
+def _list(db):
+    if not personal._exists(db, _TABLE):
+        return []
+    rows = db.execute(f"SELECT * FROM personal_watches WHERE {_LIVE} ORDER BY id DESC").fetchall()
+    return list(_entries(db, rows, reminders.now_utc()))
+
+
 def list_watches(store):
     with personal._private(store) as db:
-        if not personal._exists(db, _TABLE):
-            return []
-        rows = db.execute(
-            f"SELECT * FROM personal_watches WHERE {_LIVE} ORDER BY id DESC"
-        ).fetchall()
-        return list(_entries(db, rows, reminders.now_utc()))
+        return _list(db)
 
 
-def dismissed(db):
+def snapshot(store):
+    """Invalidate an open detail panel when another client edits its memory graph."""
+    with personal._private(store) as db:
+        watches = _list(db)
+        if not any(w["memory"] for w in watches) or not personal._exists(
+            db, "personal_memory_links"
+        ):
+            return watches, None
+        edges = db.execute(
+            """WITH pins AS (SELECT memory_id FROM personal_watches
+               WHERE state!='deleted' AND memory_id IS NOT NULL)
+               SELECT source,target,kind,source_revision,target_revision FROM personal_memory_links
+               WHERE source IN pins OR target IN pins ORDER BY rowid DESC"""
+        )
+        digest = hashlib.sha256()
+        found = False
+        for edge in edges:
+            digest.update(json.dumps(tuple(edge)).encode())
+            found = True
+        return watches, digest.hexdigest() if found else None
+
+
+def handled_references(db):
     """Skip prompts already acted on, including currently watched or closed items."""
     if not personal._exists(db, _TABLE):
         return set(), set()
@@ -260,26 +284,31 @@ def dismissed(db):
 
 def create(store, *, intent, expectation, check_at, request_id, step=None, memory=None):
     values = _values(intent, expectation, check_at, step, memory)
+    with personal._private(store, write=True) as db:
+        return _create(db, request_id, values)
+
+
+def _create(db, request_id, values):
+    """Insert in the caller's transaction, including a reviewed source note if any."""
     key = hashlib.sha256(personal._checked(request_id, "request_id", 128).encode()).digest()
     fingerprint = hashlib.sha256(json.dumps(values, separators=(",", ":")).encode()).digest()
-    with personal._private(store, write=True) as db:
-        db.execute(_SCHEMA)
-        db.execute(_INDEX)
-        old = db.execute("SELECT * FROM personal_watches WHERE request_hash=?", (key,)).fetchone()
-        if old:
-            if old["fingerprint"] != fingerprint:
-                raise ValueError("request_id already used for a different or deleted watch")
-            return _one(db, old)
-        _check_links(db, values)
-        now = reminders.now_utc()
-        watch_id = db.execute(
-            """INSERT INTO personal_watches
-            (request_hash,fingerprint,revision,state,intent,expectation,check_at,
-             goal_id,item_id,memory_id,memory_revision,created_at,updated_at)
-            VALUES (?,?,1,'active',?,?,?,?,?,?,?,?,?)""",
-            (key, fingerprint, *values, now, now),
-        ).lastrowid
-        return _one(db, _find(db, watch_id))
+    db.execute(_SCHEMA)
+    db.execute(_INDEX)
+    old = db.execute("SELECT * FROM personal_watches WHERE request_hash=?", (key,)).fetchone()
+    if old:
+        if old["fingerprint"] != fingerprint:
+            raise ValueError("request_id already used for a different or deleted watch")
+        return _one(db, old)
+    _check_links(db, values)
+    now = reminders.now_utc()
+    watch_id = db.execute(
+        """INSERT INTO personal_watches
+        (request_hash,fingerprint,revision,state,intent,expectation,check_at,
+         goal_id,item_id,memory_id,memory_revision,created_at,updated_at)
+        VALUES (?,?,1,'active',?,?,?,?,?,?,?,?,?)""",
+        (key, fingerprint, *values, now, now),
+    ).lastrowid
+    return _one(db, _find(db, watch_id))
 
 
 def _current(db, watch_id, expected_revision):

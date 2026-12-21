@@ -11,6 +11,7 @@ struct Today: View {
     @Binding var area: Area
     @Binding var chatPath: [ChatRoute]
     @State private var panel: PersonalPanel?
+    @State private var reviewing: WatchCue?
     @State private var draft = ""
     @State private var schedule = false
     @State private var due = Date.now.addingTimeInterval(3600)
@@ -49,10 +50,34 @@ struct Today: View {
         .listRowBackground(Color.dockCard)
     }
 
+    private func watchRow(_ cue: WatchCue) -> some View {
+        Button { reviewing = cue } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Label("持续关注", systemImage: "eye")
+                        .font(.footnote.bold()).foregroundStyle(Color.dockSage)
+                    Text(verbatim: cue.intent).font(.headline).lineLimit(2)
+                    Text(verbatim: cue.reason == "missing" ? "等你核对 · " + cue.expectation : cue.explanation)
+                        .font(.subheadline).foregroundStyle(Color.dockSecondary).lineLimit(2)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.bold())
+                    .foregroundStyle(Color.dockSecondary).accessibilityHidden(true)
+            }
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("查看预期结果，标为已处理或一小时后再核对")
+    }
+
     var body: some View {
         NavigationStack {
             List {
-                Section { summary }
+                Section {
+                    summary
+                    if let cue = state.watchCue { watchRow(cue) }
+                }
+                .dockRows()
                 Section {
                     if let recent = state.threads.first(where: { $0.activity == .interrupted }) ?? state.threads.first {
                         Button {
@@ -145,6 +170,7 @@ struct Today: View {
                     area = .chats
                 }
             }
+            .sheet(item: $reviewing) { WatchReview(cue: $0) }
             .scrollDismissesKeyboard(.interactively)
             .refreshable { await dock.refresh() }
         }
@@ -158,6 +184,72 @@ struct Today: View {
                 }
             }
             .dockRows()
+        }
+    }
+}
+
+private struct WatchReview: View {
+    @EnvironmentObject private var dock: Companion
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
+    let cue: WatchCue
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Notice()
+                if let state = dock.state, state.watchCue == cue {
+                    Section {
+                        Text(verbatim: cue.intent).font(.title3.bold())
+                        Text(verbatim: cue.explanation).foregroundStyle(Color.dockSage)
+                        if let date = dockDate(cue.checkAt) {
+                            LabeledContent("核对时间", value: date.formatted(date: .abbreviated, time: .shortened))
+                        }
+                    }
+                    .dockRows()
+                    Section("你在等的结果") { Text(verbatim: cue.expectation) }
+                        .dockRows()
+                    if cue.reason == "reply_ready", let task = cue.taskId,
+                       let turn = state.threads.lazy.flatMap(\.turns).first(where: { $0.taskId == task }),
+                       let answer = turn.answer {
+                        DisclosureGroup("助手答复 · \(turn.agent)") { Text(verbatim: answer) }.dockRows()
+                    }
+                    Section {
+                        Button("已处理") { respond(.resolve) }
+                            .buttonStyle(DockAction())
+                            .accessibilityHint("结束这条关注，保留目标步骤的完成状态")
+                        Button("一小时后再核对", systemImage: "clock") { respond(.snooze) }
+                            .frame(minHeight: 44)
+                            .accessibilityHint("推迟电脑和其他配对设备的核对时间")
+                    } footer: {
+                        Text("只更新这条关注，不会发送任务。要查看判断依据或管理全部关注，请打开网页版“今天”中的“持续关注”。")
+                    }
+                    .disabled(dock.busy || dock.offline)
+                    .dockRows()
+                } else {
+                    ContentUnavailableView("关注状态已变化", systemImage: "arrow.clockwise",
+                        description: Text("请关闭后返回“今天”，查看最新结果。"))
+                }
+            }
+            .dockPage("持续关注")
+            .refreshable { await dock.refresh() }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }.keyboardShortcut(.cancelAction).tint(.white)
+                }
+            }
+        }
+        .overlay {
+            if phase != .active { Color.dockCanvas.ignoresSafeArea() }
+        }
+    }
+
+    private func respond(_ action: WatchCue.Action) {
+        Task {
+            await dock.perform { client in
+                try await client.respond(to: cue, action: action)
+                dismiss()
+            }
         }
     }
 }

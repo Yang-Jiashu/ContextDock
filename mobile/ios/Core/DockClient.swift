@@ -5,12 +5,14 @@ import FoundationNetworking
 
 enum DockError: LocalizedError {
     case address, pairing, expired, throttled, unavailable, conflict, failed, malformed, time, schedule, cancel
+    case watchChanged
 
     var errorDescription: String? {
         switch self {
         case .time: return "请选择七天内、会话到期前的未来时间，然后重新预览。"
         case .schedule: return "预约未生效。请核对会话期限、执行器和预约数量，重新预览后再试。"
         case .cancel: return "未能取消，请刷新并确认是否已发送。"
+        case .watchChanged: return "未能更新这条关注，请返回“今天”刷新后再核对。"
         case .address: return "请核对电脑显示的私网 HTTPS 地址，不能带路径、参数或登录信息。"
         case .pairing: return "请检查 10 位配对码。过期或已用过的码需要重新生成。"
         case .expired: return "会话已结束，请重新配对。"
@@ -112,6 +114,16 @@ struct Snapshot: Decodable {
     let plans: [Plan]? // Older servers omit this key.
     var scheduled: [Plan] { plans ?? [] }
     let memories: [Memory]
+    private let watches: [WatchCue]?
+
+    // Match Today on the web and the push service. check_at is canonical UTC
+    // with millisecond precision. The server decides what merits an alert.
+    var watchCue: WatchCue? {
+        guard phone.edit, phone.readOnly != true else { return nil }
+        return watches?.lazy.filter(\.needsReview).min {
+            ($0.checkAt, $0.id) < ($1.checkAt, $1.id)
+        }
+    }
 
     // An observer receives an empty, redacted list even if reminders still exist.
     var reminderItems: [ToDo]? { phone.edit ? todos : nil }
@@ -136,7 +148,7 @@ struct Snapshot: Decodable {
         }
     }
 
-    struct Access: Decodable { let edit: Bool; let expiresAt: String }
+    struct Access: Decodable { let edit: Bool; let expiresAt: String; let readOnly: Bool? }
     struct Worker: Decodable, Identifiable, Hashable {
         let name, engine: String
         let model: String? // Older desktop versions supply this only in previews.
@@ -160,6 +172,26 @@ struct Snapshot: Decodable {
         let id: Int
         let body: String
         let revision: Int? // Legacy, unedited notes omit revision 1.
+    }
+}
+
+struct WatchCue: Decodable, Identifiable, Equatable {
+    enum Action: String { case snooze, resolve }
+    let id, revision: Int
+    let intent, expectation, checkAt, reason, status: String
+    let taskId: Int?
+    let alert: Bool
+
+    var needsReview: Bool {
+        alert && ["due", "review", "changed"].contains(status) && id > 0 && revision > 0
+    }
+    var explanation: String {
+        switch reason {
+        case "memory_changed": return "关联记忆有了新版本，原来的判断还适用吗？"
+        case "reply_stale": return "上次答复使用的资料已变化，请重新核对。"
+        case "reply_ready": return "助手已有答复，结果符合你的预期吗？"
+        default: return "还没看到完成确认，你等的结果有了吗？"
+        }
     }
 }
 
@@ -342,6 +374,7 @@ final class DockClient {
     private var cookie: String?
     private var tag: String?
     private var expiresAt: Date?
+    private var currentWatch: WatchCue?
     private let session: URLSession
     private let decoder = JSONDecoder()
     #if CONTRACT_TEST
@@ -402,7 +435,9 @@ final class DockClient {
         case 304 where route == "personal" && tag != nil: return result
         case 401, 410:
             cookie = nil
+            currentWatch = nil
             throw route == "pair" ? DockError.pairing : DockError.expired
+        case 409 where route == "personal/watch_act": throw DockError.watchChanged
         case 409 where route == "personal/cancel": throw DockError.cancel
         case 409 where route == "personal/schedule": throw DockError.schedule
         case 409: throw DockError.conflict
@@ -425,8 +460,26 @@ final class DockClient {
         if reply.code == 304 { return nil }
         let data = try decoder.decode(Snapshot.self, from: reply.data)
         expiresAt = data.plans == nil ? nil : dockDate(data.phone.expiresAt)
+        currentWatch = data.watchCue
         tag = reply.etag
         return data
+    }
+
+    func respond(to watch: WatchCue, action: WatchCue.Action) async throws {
+        // A poll may have changed the selected cue while its sheet was open.
+        guard watch == currentWatch else { throw DockError.watchChanged }
+        let nextHour = Date(timeIntervalSince1970: floor(Date.now.timeIntervalSince1970) + 3600)
+        let until = action == .snooze ? nextHour : nil
+        let stamp = until.map { ISO8601DateFormatter().string(from: $0) }
+        let reply = try await call("personal/watch_act", [
+            "watch_id": watch.id, "expected_revision": watch.revision,
+            "action": action.rawValue, "until": stamp as Any? ?? NSNull()
+        ])
+        let updated = try decoder.decode(WatchCue.self, from: reply.data)
+        guard updated.id == watch.id, updated.revision > watch.revision, !updated.alert,
+              action == .resolve ? updated.status == "resolved" : dockDate(updated.checkAt) == until
+        else { throw DockError.malformed }
+        currentWatch = nil
     }
 
     func add(_ title: String, date: Date?, id: UUID) async throws {
@@ -503,7 +556,7 @@ final class DockClient {
     }
 
     func disconnect() async throws {
-        defer { cookie = nil; tag = nil; session.invalidateAndCancel() }
+        defer { cookie = nil; tag = nil; currentWatch = nil; session.invalidateAndCancel() }
         _ = try await call("disconnect", [:])
     }
 }

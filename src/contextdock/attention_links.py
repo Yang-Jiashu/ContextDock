@@ -1,6 +1,6 @@
 """Local, on-demand leads. Shared words never count as proof or authorize an action."""
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 
 from . import memory_lifecycle, memory_links, memory_rank, personal
 
@@ -49,14 +49,20 @@ def _steps(db, step):
     if not personal._exists(db, "personal_goal_steps"):
         return []
     rows = db.execute(
-        "SELECT s.item_id AS id,g.id AS goal_id,g.title,p.title AS text,p.created_at AS at,p.done "
+        "SELECT s.item_id AS id,g.id AS goal_id,g.title,p.title AS text,p.created_at AS at,p.done,"
+        "EXISTS (SELECT 1 FROM personal_goal_steps x JOIN personal_todos t ON t.id=x.item_id "
+        "WHERE x.goal_id=s.goal_id AND x.item_id!=s.item_id AND t.done=0 AND t.title IS NOT NULL) "
+        "AS other_steps "
         "FROM personal_goal_steps s JOIN personal_goals g ON g.id=s.goal_id "
         "JOIN personal_todos p ON p.id=s.item_id WHERE g.archived=0 AND p.title IS NOT NULL "
         "AND ((p.done=0 AND s.item_id IN (SELECT item_id FROM personal_goal_steps "
         "ORDER BY item_id DESC LIMIT ?)) OR (g.id=? AND s.item_id=?)) ORDER BY s.item_id DESC",
         (_WINDOW, step and step["goal_id"], step and step["item_id"]),
     )
-    return [dict(row, type="goal", done=bool(row["done"])) for row in rows]
+    return [
+        dict(row, type="goal", done=bool(row["done"]), other_steps=bool(row["other_steps"]))
+        for row in rows
+    ]
 
 
 def _turns(db, task_id=None):
@@ -87,7 +93,16 @@ def _words(text):
 
 def _signal(row):
     # A model's answer may match a search, but is not evidence of the user's interests.
-    return _words(row.get("title", "") + " " + row["text"])
+    if row["type"] == "memory" and row["text"].startswith(
+        (
+            "WorkplaceThinker · Snapshot / 快照 · ",
+            "LongHorizonOS · Snapshot / 快照 · ",
+            "DocThinker · Inference / 推断\n",
+        )
+    ):
+        # Imported case labels and model hypotheses are not self-reported interests.
+        return {}
+    return _words(row.get("title", "")) | _words(row["text"])
 
 
 def _hit(row, terms, reason="terms"):
@@ -125,6 +140,8 @@ def evidence(db, *, intent, expectation, step, memory):
             source, target, relation = edges[ident]
             related.append(dict(_hit(row, terms, relation), source=source, target=target))
         elif terms and (len(terms) >= 2 or len(query) == 1):
+            if row.get("other_steps") and not query.keys() & _words(row["text"]).keys():
+                continue
             candidates.append(_hit(row, terms))
     candidates.sort(key=lambda hit: (len(hit["terms"]), hit["at"]), reverse=True)
     return (selected + related[:2] + candidates)[:_MAX_EVIDENCE]
@@ -155,24 +172,34 @@ def _origins(db, rows):
             tuple(tasks),
         )
     )
-    # A follow-up question may echo an earlier turn's selected memory or step,
-    # even when the current turn has not explicitly selected that source.
+    # Check every prior turn of these threads against our bounded anchor IDs.
+    # A linked input must not become independent when it ages out of the window.
     lineage = defaultdict(set)
-    for thread in threads.values():
+    selected = tuple(set(threads.values()))
+    slots = ",".join("?" * len(selected))
+    for thread in selected:
         lineage[thread].add(("thread", thread))
-    if personal._exists(db, "personal_memory_uses"):
-        for task, memory in db.execute(
-            f"SELECT task_id,memory_id FROM personal_memory_uses WHERE task_id IN ({slots})",
-            tuple(tasks),
+    memories = tuple(r["id"] for r in rows if r["type"] == "memory")
+    if memories and personal._exists(db, "personal_memory_uses"):
+        ids = ",".join("?" * len(memories))
+        for thread, memory in db.execute(
+            "SELECT DISTINCT c.thread_id,u.memory_id FROM personal_memory_uses u "
+            "JOIN conversation_turns c ON c.task_id=u.task_id "
+            f"WHERE c.thread_id IN ({slots}) AND u.memory_id IN ({ids})",
+            selected + memories,
         ):
-            lineage[threads[task]].add(("memory", memory))
-    if personal._exists(db, "personal_step_runs"):
-        for task, goal in db.execute(
-            "SELECT r.task_id,s.goal_id FROM personal_step_runs r "
-            f"JOIN personal_goal_steps s ON r.item_id=s.item_id WHERE r.task_id IN ({slots})",
-            tuple(tasks),
+            lineage[thread].add(("memory", memory))
+    goals = tuple({r["goal_id"] for r in rows if r["type"] == "goal"})
+    if goals and personal._exists(db, "personal_step_runs"):
+        ids = ",".join("?" * len(goals))
+        for thread, goal in db.execute(
+            "SELECT DISTINCT c.thread_id,s.goal_id FROM personal_step_runs r "
+            "JOIN personal_goal_steps s ON r.item_id=s.item_id "
+            "JOIN conversation_turns c ON c.task_id=r.task_id "
+            f"WHERE c.thread_id IN ({slots}) AND s.goal_id IN ({ids})",
+            selected + goals,
         ):
-            lineage[threads[task]].add(("goal", goal))
+            lineage[thread].add(("goal", goal))
     for row, keys in zip(rows, origins):
         if row["type"] == "turn" or "source_task_id" in row:
             keys.update(lineage[threads[row.get("source_task_id", row["id"])]])
@@ -180,41 +207,67 @@ def _origins(db, rows):
 
 
 def _matches(rows, signals, origins, wanted):
-    postings = defaultdict(list)
-    for i, words in enumerate(signals):
-        for term in words:
-            postings[term].append(i)
-    pairs = []
-    for i, row in enumerate(rows):
-        if row["type"] == "turn":
-            continue
-        overlaps = Counter(j for term in signals[i] for j in postings[term] if j > i)
-        for j, count in overlaps.items():
-            if count < 2 or signals[i].keys() == signals[j].keys() or origins[i] & origins[j]:
+    # Each term gets one bit. Dense repetitions stay cheap and we never build a
+    # quadratic list of candidate pairs. Only retain the best pair at each step.
+    vocabulary = {}
+
+    def bits(words):
+        return sum(1 << vocabulary.setdefault(w, len(vocabulary)) for w in words)
+
+    masks = [bits(words) for words in signals]
+    # A goal title alone does not identify a specific step among several.
+    required = [bits(_words(r["text"])) if r.get("other_steps") else -1 for r in rows]
+    focus = bits(wanted) if wanted else -1
+    chosen, topics = set(), set()
+    for _ in range(_MAX_PROPOSALS):
+        best = None
+        eligible = [k for k in range(len(rows)) if chosen.isdisjoint(origins[k])]
+        for i in eligible:
+            kind = rows[i]["type"]
+            if kind == "turn":
                 continue
-            if wanted and not wanted.keys() & signals[i].keys() & signals[j].keys():
-                continue
-            # Prefer a link across channels, then a goal and memory that can both be pinned.
-            priority = (
-                row["type"] != rows[j]["type"],
-                row["type"] == "goal",
-                rows[j]["type"] == "memory",
-                count,
-            )
-            pairs.append((priority, i, j))
-    pairs.sort(key=lambda pair: pair[0], reverse=True)
-    return pairs
+            for j in eligible:
+                if j <= i or masks[i] == masks[j]:
+                    continue
+                overlap = masks[i] & masks[j]
+                if not overlap & focus or overlap in topics or overlap.bit_count() < 2:
+                    continue
+                if not overlap & required[i] or not overlap & required[j]:
+                    continue
+                if not origins[i].isdisjoint(origins[j]):
+                    continue
+                # Prefer different channels, then a step and memory that can both be pinned.
+                peer = rows[j]["type"]
+                rank = (kind != peer, kind == "goal", peer == "memory", overlap.bit_count())
+                if best is None or rank > best[0]:
+                    best = (rank, i, j, overlap)
+        if best is None:
+            return
+        _, i, j, topic = best
+        topics.add(topic)
+        chosen.update(origins[i], origins[j])
+        indices = [i, j]
+        # Add distinct observations without suggesting the same topic again.
+        for k in eligible:
+            if topic & masks[k] == topic and topic & required[k] and chosen.isdisjoint(origins[k]):
+                if any(masks[k] == masks[other] for other in indices):
+                    continue
+                indices.append(k)
+                chosen.update(origins[k])
+                if len(indices) == _MAX_EVIDENCE:
+                    break
+        yield indices
 
 
 def suggest(store, *, query=""):
     """Find recurring topics anchored to an open goal step or an active memory."""
-    from .attention import dismissed
+    from .attention import handled_references
 
     wanted = _words(personal._checked(query, "query", 500)) if query != "" else {}
     with personal._private(store) as db:
         if query and not wanted:
             return []
-        dismissed_steps, dismissed_memories = dismissed(db)
+        dismissed_steps, dismissed_memories = handled_references(db)
         steps = [s for s in _steps(db, None) if s["id"] not in dismissed_steps]
         memories = [
             m for m in _memories(db, None) if (m["id"], m["revision"]) not in dismissed_memories
@@ -224,25 +277,13 @@ def suggest(store, *, query=""):
         rows = steps + memories + _turns(db)
         origins = _origins(db, rows)
     signals = [_signal(row) for row in rows]
-    chosen, proposals = set(), []
-    for _, i, j in _matches(rows, signals, origins, wanted):
-        if chosen & (origins[i] | origins[j]):
-            continue
+    proposals = []
+    for indices in _matches(rows, signals, origins, wanted):
+        i, j = indices[:2]
         primary, peer = rows[i], rows[j]
         is_step = primary["type"] == "goal"
         memory = next((r for r in (primary, peer) if r["type"] == "memory"), None)
         common = signals[i].keys() & signals[j].keys()
-        # Combine related mentions instead of producing one proposal per pair.
-        chosen.update(origins[i], origins[j])
-        indices = [i, j]
-        for k, words in enumerate(signals):
-            if common <= words.keys() and chosen.isdisjoint(origins[k]):
-                if any(words.keys() == signals[other].keys() for other in indices):
-                    continue
-                indices.append(k)
-                chosen.update(origins[k])
-                if len(indices) == _MAX_EVIDENCE:
-                    break
         hits = [
             _hit(rows[k], (v for key, v in signals[k].items() if key in common)) for k in indices
         ]
@@ -258,6 +299,4 @@ def suggest(store, *, query=""):
                 "evidence": hits,
             }
         )
-        if len(proposals) == _MAX_PROPOSALS:
-            break
     return proposals

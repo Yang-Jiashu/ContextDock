@@ -74,3 +74,39 @@ def test_observer_has_no_access_and_cannot_detect_watch_edits(tmp_path):
         assert client.get(API, headers={"If-None-Match": before.headers["etag"]}).status_code == 304
         for verb in ["detail", "act", "create", "edit", "suggest"]:
             assert client.post(API + "/watch_" + verb, json={"watch_id": 1}).status_code == 403
+
+
+def test_only_editable_client_notices_graph_link_removal(tmp_path):
+    from contextdock import memory_links, personal
+
+    store = assistant.workspace(None, tmp_path)
+    a = personal.remember(store, body="Record a demo", request_id="a")
+    b = personal.remember(store, body="Use cellular data", request_id="b")
+    watch = attention.create(
+        store,
+        intent="Shoot",
+        expectation="Film",
+        memory={"id": a["id"], "revision": 1},
+        request_id="w",
+        check_at="2000-02-01T10:00Z",
+    )
+    edge = {
+        "source": a["id"],
+        "target": b["id"],
+        "kind": "related",
+        "source_revision": 1,
+        "target_revision": 1,
+    }
+    memory_links.link(store, **edge)
+    with session(store, local=False, edit=False) as (srv, client):
+        pair(srv, client)
+        observer = client.get(API)
+        assert "watch_links" not in observer.json()
+        before = assistant.snapshot(store, "test")[1]
+        assert len(attention.detail(store, watch_id=watch["id"])["evidence"]) == 2
+        memory_links.unlink(store, **edge)
+        assert len(attention.detail(store, watch_id=watch["id"])["evidence"]) == 1
+        assert before != assistant.snapshot(store, "test")[1]
+        assert (
+            client.get(API, headers={"If-None-Match": observer.headers["etag"]}).status_code == 304
+        )

@@ -1,5 +1,7 @@
 # ContextDock for Android · 原生伴侣测试版
 
+> [持续关注 1.0](../../docs/attention.zh-CN.md) 需要电脑和手机都使用 2.4.0 预览版。下方 2.3.0 稳定版下载不含此功能。
+
 Android 8.0 及以上。界面为简体中文，使用 Android 平台控件和 HTTPS API。电脑保管工作空间、模型凭证和任务记录。手机可以使用移动数据，无需和电脑连接同一 Wi-Fi。
 
 ## 安装 v2.3.0
@@ -34,6 +36,12 @@ Android 8.0 及以上。界面为简体中文，使用 Android 平台控件和 H
 - **可以继续**　已有答复，可追问或切换助手接着做。
 
 对话中的任务编号可以用来核对系统完成通知。应用会跟随 Android 的浅色或深色模式。
+
+## 持续关注
+
+在网页版「持续关注」里设定你在等什么、何时核对，按需关联目标步骤或记忆。到点后，「今天」只显示最早需要核对的一件事。点「查看依据」可核对预期和关联记录，再选「已处理」或「一小时后再核对」。已处理只结束这条关注，关联待办仍由你勾选。两种操作都不会调用模型。
+
+创建、编辑和查看全部依据请使用网页版。只读配对、旧版电脑服务或没有待核对事项时，卡片自动隐藏。此卡片只在应用内显示，不添加 Android 锁屏通知。
 
 ## 在手机上切换不同的 Agent
 
@@ -115,4 +123,4 @@ echo "3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796  $JSON_JA
 python mobile/android/tests/check.py
 ```
 
-The fixture runs the desktop server on loopback with a temporary workspace, certificate and JVM-only hosts file. It checks address and cookie validation, redirect refusal, pairing, conditional reads, to-dos, memories, same-thread handoffs between simulated workers (Codex, stdio, DeepSeek Harness, DeepSeek API, a custom API and Codex and Claude Code gateways), changed or missing model bindings, stale preview rejection, preview confirmation, scheduled dispatch, cancellation, goal-linked tasks, search, reminder deduplication, calendar parsing, daylight saving transitions and session revocation. No account or real model is used. Device rendering, system share and calendar pickers, cellular routing and notification delivery require separate on-device testing.
+The fixture runs the desktop server on loopback with a temporary workspace, certificate and JVM-only hosts file. It checks address and cookie validation, redirect refusal, pairing, conditional reads, to-dos, memories, same-thread handoffs between simulated workers (Codex, stdio, DeepSeek Harness, DeepSeek API, a custom API and Codex and Claude Code gateways), changed or missing model bindings, stale preview rejection, preview confirmation, scheduled dispatch, cancellation, goal-linked tasks, search, reminder deduplication, calendar parsing, daylight saving transitions and session revocation. Watch checks cover the oldest due item, linked evidence, read-only visibility, snoozing, resolution and stale revisions. No account or real model is used. Device rendering, system share and calendar pickers, cellular routing and notification delivery require separate on-device testing.

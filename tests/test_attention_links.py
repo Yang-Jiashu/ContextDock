@@ -153,6 +153,46 @@ def test_distinct_ideas_have_a_hard_limit_and_deterministic_order(phone):
     assert attention_links.suggest(phone, query="office")[0]["intent"] == "office"
 
 
+@pytest.mark.parametrize("link", ["memory", "step"])
+def test_linked_turn_outside_discovery_window_still_blocks_followup_echo(
+    phone, ask, monkeypatch, link
+):
+    if link == "memory":
+        personal.remember(phone, body="Cellular push test old policy", request_id="m")
+        task = ask("Does cellular push work?", memories=[1])
+    else:
+        step = _plan(phone, "Cellular push", "Test coverage")
+        task = ask("Does cellular push work?", step=step)
+    ask("Finally receive cellular push?", thread=task)
+    monkeypatch.setattr(attention_links, "_WINDOW", 1)
+    assert not attention_links.suggest(phone)
+
+
+def test_many_independent_mentions_make_one_bounded_proposal(phone):
+    for label in "abcdefghijklmnop":
+        personal.remember(phone, body=f"Agent timeline channel{label}", request_id=label)
+    (suggestion,) = attention_links.suggest(phone)
+    assert len(suggestion["evidence"]) == 6
+    assert suggestion["intent"] == "agent · timeline"
+
+
+def test_goal_title_alone_cannot_select_between_multiple_open_steps(phone, monkeypatch):
+    goals.create(
+        phone,
+        title="拍摄手机通知演示",
+        steps=[{"title": "在户外实测", "due_at": None}, {"title": "去租三脚架", "due_at": None}],
+        request_id="g",
+    )
+    personal.remember(phone, body="希望出门后收到手机通知", request_id="m1")
+    assert not attention_links.suggest(phone)
+    with monkeypatch.context() as scoped:
+        scoped.setattr(attention_links, "_WINDOW", 1)
+        assert not attention_links.suggest(phone)
+    personal.remember(phone, body="户外收到手机通知", request_id="m2")
+    (proposal,) = attention_links.suggest(phone)
+    assert proposal["step"] == {"goal_id": 1, "item_id": 1}
+
+
 def test_attached_workspace_ignores_project_material_even_with_shared_terms(tmp_path):
     project = tmp_path / "scope"
     project.mkdir()

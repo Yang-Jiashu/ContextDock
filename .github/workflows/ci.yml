@@ -186,6 +186,7 @@ jobs:
           tests/test_assistant.py tests/test_personal.py tests/test_personal_observer.py
           tests/test_attention.py tests/test_attention_api.py tests/test_attention_links.py
           tests/test_attention_cli.py tests/test_attention_push.py tests/test_attention_backup.py
+          tests/test_attention_intake.py tests/test_attention_workplace.py tests/test_attention_horizon.py
           tests/test_store.py tests/test_project_identity.py tests/test_brief_memory.py
           tests/test_task_versions.py tests/test_v21_interfaces.py tests/test_transfer_memory.py
           tests/test_project_backup.py tests/test_attached_backup.py

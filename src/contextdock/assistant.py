@@ -112,7 +112,7 @@ def snapshot(store, phone, *, plans=None, relays=None, tasks_only=False):
     if not tasks_only:
         from . import attention
 
-        state["watches"] = attention.list_watches(store)
+        state["watches"], state["watch_links"] = attention.snapshot(store)
         state["attention_version"] = attention.VERSION
     # The task revision alone excludes memories, reminders and worker expiry.
     body = json.dumps(state, ensure_ascii=False, separators=(",", ":")).encode()

@@ -27,7 +27,7 @@ from contextdock import (
 )
 from contextdock.store import Store
 
-GOAL = "拍下离开电脑后，手机收到任务完成通知的那一刻"
+GOAL = "拍摄手机锁屏通知演示"
 STEP = "录一段 iPhone 锁屏收到任务通知的实拍视频"
 ORIGINAL = "第一版手机通知演示允许用浏览器模拟推送。"
 REVISED = "手机通知演示改用 iPhone 真机。关掉 Wi-Fi，用流量锁屏接收任务完成通知。"
