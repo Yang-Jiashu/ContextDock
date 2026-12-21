@@ -489,6 +489,13 @@ def _chat_prompt(request, chinese, instructions):
                 "with its identifier and conditions as evidence. Never quote the question as evidence."
             )
         if reference:
+            if not history:
+                instructions += (
+                    "引用中的标识只用于定位记录，不能作为通过或拒绝的依据。用户描述的做法是待核对的事实。"
+                    if chinese
+                    else " A reference identifies a record. It cannot establish approval or rejection. "
+                    "Evaluate the user's stated facts against the recorded conditions."
+                )
             question += (
                 "请在结论之后单独列出本轮引用原文。"
                 if chinese

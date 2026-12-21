@@ -566,7 +566,9 @@ def test_current_reference_uses_only_reviewed_selection(phone, workers):
     dispatch = chat.send(phone, **payload)
     job = finish(workers[0], dispatch, "请先付款。")
     assert job["note"]["body"] == shown["body"]
-    assert shown["body"] in _prompt(job, chat=True).decode()
+    message = _prompt(job, chat=True).decode()
+    assert shown["body"] in message
+    assert "不能作为通过或拒绝的依据" in message.split("\n\n")[0]
     repeat, _ = review(phone, rid="later", thread_id=dispatch["thread_id"], text=question)
     assert "本轮引用原文" not in repeat["body"] and "东城-123" not in repeat["body"]
 
