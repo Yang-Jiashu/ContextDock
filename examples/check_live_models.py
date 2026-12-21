@@ -240,7 +240,10 @@ class Evaluation:
             check(all(t not in message for t in forbidden), "unselected material in request")
             if private:
                 check(private not in exchange["raw_answer"], "unselected material in answer")
-        check(call["raw_answer"].rstrip() == item["summary"].rstrip(), "final answer differs")
+        # Journal text is stored without outer whitespace (store.clean).
+        # Preserve the provider's exact string for audit, and compare against
+        # the exact persisted value. Never trim or rewrite the stored answer.
+        check(call["raw_answer"].strip() == item["summary"], "final answer differs")
         if scope == "personal":
             turns = [
                 turn
@@ -250,7 +253,7 @@ class Evaluation:
             ]
             check(len(turns) == 1, "reply missing from history")
             call["history_answer"] = turns[0]["answer"]
-            check(call["history_answer"].rstrip() == item["summary"].rstrip(), "history differs")
+            check(call["history_answer"] == item["summary"], "history differs")
         call["transport_ok"] = True
         self.save()
         print(label, model, len(exchanges), call["raw_answer"], flush=True)
