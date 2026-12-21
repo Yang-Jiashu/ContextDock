@@ -377,7 +377,8 @@ def _chat_prompt(request, chinese, instructions):
     elif chinese:
         question = (
             "请用两句话回答交接问题。若询问是否允许，先给出明确结论，再用原文的事实对照标准说明理由。"
-            "在理由中逐字写出用户索要的完整标识（如批号、单号）。禁止补写来源、文档编号或例外。资料不足请指出。"
+            "理由须列出记录中的实际数值、标准数值和用户索要的完整标识（如批号、单号）。"
+            "只列已有的值，不能只写超标或达标。禁止补写来源、文档编号或例外。资料不足请指出。"
         )
     else:
         instructions = _INSTRUCTIONS.rstrip()
@@ -389,7 +390,8 @@ def _chat_prompt(request, chinese, instructions):
         question = (
             "Extract requested values verbatim without re-evaluating the decision. "
             "For a judgment, state the verdict, reference if available and specific basis. "
-            "Honor explicit permission where conditions hold. Do not approve without evidence."
+            "Honor explicit permission where conditions hold. Do not approve without evidence. "
+            "Cite both actual and required values when given. Do not invent sources."
         )
     # These optional reminders only affect presentation. Never promote text
     # from an attachment into an instruction or infer a verdict from a keyword.
@@ -450,11 +452,13 @@ def _chat_prompt(request, chinese, instructions):
         ):
             question = (
                 "依据选中记忆回答，限900字。除非用户另有要求，请分两行写。"
-                "第一行写一个核实点，直接引用需要核对的要求。第二行写现在能做的第一步。"
+                "第一行写一个核实点。第二行以“先”开头，把其中一项前提变成一个能立即动手检查的动作，"
+                "说清看什么来确认它已满足。不要把完成整个目标当作第一步。"
                 "不能扩大限制或建议使用记录不接受的做法。不要假定设备有资料未提到的功能。"
                 if chinese
                 else "Answer the current request from the selected evidence. Unless asked otherwise, "
                 "give one check and one immediate action on separate lines. "
+                "Check a prerequisite before attempting the goal. Name what to observe. "
                 "Never propose something ruled out by the evidence or broaden a restriction. "
                 "Do not assume undocumented capabilities."
             )

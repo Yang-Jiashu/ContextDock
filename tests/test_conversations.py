@@ -521,6 +521,7 @@ def test_chat_project_decision_preserves_identifiers_without_inventing_sources()
     assert message.count("西塘-1457") == 1
     assert "完整标识" in message and "禁止补写来源" in message
     assert "明确结论" in message and "对照标准" in message
+    assert "实际数值、标准数值" in message
 
 
 @pytest.mark.parametrize(
@@ -580,3 +581,23 @@ def test_reference_does_not_evict_complete_history():
     _, body = chat._compose(prompt, selected, prior, "zh", require_all=True)
     assert body.endswith(prior[0]["answer"])
     assert "本轮引用原文" not in body
+
+
+@pytest.mark.parametrize(
+    ("lang", "prompt", "evidence", "guidance"),
+    [
+        ("zh", "请建议下一步。", "入住需要携带证件。", "不要把完成整个目标当作第一步"),
+        (
+            "en",
+            "Suggest a next step.",
+            "Travelers must show identification.",
+            "Name what to observe",
+        ),
+    ],
+)
+def test_next_step_asks_for_an_observable_precondition(lang, prompt, evidence, guidance):
+    title, body = chat._compose(prompt, [(21, evidence, 2)], [], lang)
+    job = {"task": {"title": title, "files": []}, "note": {"body": body}}
+    message = _prompt(job, chat=True).decode()
+    assert guidance in message and body in message
+    assert message.count(evidence) == 1
