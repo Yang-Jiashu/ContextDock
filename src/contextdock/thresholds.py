@@ -163,27 +163,27 @@ def _collect(question, records, zh):
     if not asked or len(units) != 1 or len(states) != 1 or len(scopes) > 1:
         return
     if {"count", "total", "ratio"} <= facts.keys():
-        return facts
+        return dict(facts, unit=units.pop(), state=states.pop())
 
 
-def hint(question: str, selected: list[str]) -> str:
-    """Use only the original question and this turn's explicitly selected memories."""
+def _calculation(question, selected):
+    """Return the preview and structured gap together, from one set of inputs."""
     if not selected or len(question) + sum(map(len, selected)) > 4000:
-        return ""
+        return
     zh = bool(re.search(r"[\u4e00-\u9fff]", question))
     question = question.translate(_WIDTH).lower()
     records = "\n".join(selected).translate(_WIDTH).lower()
     facts = _collect(question, records, zh)
     if not facts:
-        return ""
+        return
     total, count = int(facts["total"]), int(facts["count"])
     try:
         ratio = _fraction(facts["ratio"])
     except (ValueError, ZeroDivisionError):
-        return ""
+        return
     strict = "strict" in facts
     if not 0 <= count <= total or not total or not 0 < ratio <= 1 or (strict and ratio == 1):
-        return ""
+        return
     target = int(total * ratio) + 1 if strict else ceil(total * ratio)
     gap = max(0, target - count)
     left, right = count * ratio.denominator, total * ratio.numerator
@@ -192,11 +192,73 @@ def hint(question: str, selected: list[str]) -> str:
     formula = f"floor({total} × {ratio}) + 1" if strict else f"ceil({total} × {ratio})"
     if zh:
         verdict = "未达标" if gap else "已达标"
-        return (
+        note = (
             f"精确核算：{compare}，{verdict}。总数不变，最低需要 {formula} = {target}，还差 {gap}。"
         )
-    verdict = "not met" if gap else "met"
-    return (
-        f"Exact check: {compare}, threshold {verdict}. With a fixed total, "
-        f"minimum = {formula} = {target}, {gap} more needed."
-    )
+    else:
+        verdict = "not met" if gap else "met"
+        note = (
+            f"Exact check: {compare}, threshold {verdict}. With a fixed total, "
+            f"minimum = {formula} = {target}, {gap} more needed."
+        )
+    return note, gap, facts["unit"], facts["state"]
+
+
+def hint(question: str, selected: list[str]) -> str:
+    """Use only the original question and this turn's explicitly selected memories."""
+    calculation = _calculation(question, selected)
+    return calculation[0] if calculation else ""
+
+
+def verified_gap(handoff):
+    # Check the entire preview against a fresh calculation. A heading, an old
+    # answer or an isolated "exact check" line cannot establish the gap.
+    for request, selection, history in (
+        ("当前请求", "选中记忆", "近期对话"),
+        ("Current request", "Selected memories", "Recent conversation"),
+    ):
+        if not handoff.startswith(request + "\n"):
+            continue
+        current = handoff[len(request) + 1 :].partition(f"\n\n{history}\n")[0]
+        question, _, tail = current.partition(f"\n\n{selection}\n- ")
+        rows, _, note = tail.rpartition("\n\n")
+        if not rows or not note or "\n" in rows.replace("\n- ", ""):
+            return
+        calculation = _calculation(question, rows.split("\n- "))
+        if calculation and calculation[0] == note:
+            return calculation[1:]
+
+
+_VALUE = r"[0-9]{1,9}(?:\.[0-9]{1,24}|/[1-9][0-9]{0,8})?"
+
+
+def conflicting_gap(handoff: str, answer: str) -> bool:
+    """Flag only explicit final counts in the selected unit, never a raw decimal
+    calculation, quoted example, total, or a claim from conversation history.
+    This intentionally leaves other wording and ambiguous claims unclassified.
+    """
+    if len(handoff) > 4000 or len(answer) > 4000:
+        return False
+    check = verified_gap(handoff)
+    if not check:
+        return False
+    expected, unit, state = check
+    text = answer.translate(_WIDTH).lower()
+    if re.search(
+        r"""["'“”‘’「」『』`]|(?:^|\n)\s*>|如果|假设|比如|并非|错误|\b(?:if|wrong)\b""", text
+    ):
+        return False
+    if unit.isascii():
+        pattern = rf"({_VALUE}) more {unit} (?:are )?needed"
+    else:
+        pattern = (
+            rf"(?:所以|因此|故)?(?:最少|至少)?还(?:差|需要?(?:再)?{state})"
+            rf"(?:的?{unit}数(?:是|为|=))?\s*(?:{_VALUE}\s*[-−]\s*{_VALUE}\s*=\s*)?"
+            rf"({_VALUE})\s*{unit}(?:才(?:能)?达标)?"
+        )
+    # Only the last clause is eligible. A later rounding step can legitimately
+    # follow a non-integral intermediate result. Keep trailing question marks
+    # on the claim so fullmatch rejects questions, but allow earlier headings.
+    claim = re.split(r"[,;。!:\n]|\.(?![0-9])", text.rstrip("。.! \n"))[-1].strip()
+    match = re.fullmatch(pattern, claim)
+    return bool(match and Fraction(match[1]) != expected)

@@ -101,7 +101,7 @@ Save three separate memories in a test space. Select just those three in a new c
 
 Ask `Do we meet the target? How many more checks must pass? Show the math.` In the preview, **Exact check** shows that 11 out of 17 falls short of two thirds. You need at least 12 passes, so one more check must pass.
 
-Dori calculates this locally from your question and the memories you select for this turn. The calculation appears only for supported wording with a clear, fixed total, a count and a threshold, when space permits. If you send the message, the agent receives the calculation too. Compare its reply with the preview before relying on it.
+Dori calculates this locally from your question and the memories you select for this turn. The calculation appears only for supported wording with a clear, fixed total, a count and a threshold, when space permits. If you send the message, the agent receives the calculation too. Compare its reply with the preview before relying on it. For supported English and Chinese wording, a final statement of the remaining count that contradicts the calculation stops the task from being marked complete. The check covers only explicit counts in the final clause. Dori never rewrites the answer or automatically requests a replacement.
 
 ## Desktop controls and web actions
 

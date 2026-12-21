@@ -457,3 +457,42 @@ def test_handoff_guidance_preserves_full_references_and_limits_recommendations()
         assert handoff in answer and answer.count("东区-7102") == 1
         hint = answer.splitlines()[-2]
         assert references in hint and suggestions in hint
+
+
+def test_incompatible_count_never_finishes_the_task(phone, workers, monkeypatch):
+    facts = [
+        "本轮验收总共17项。",
+        "已通过11项，其余未通过。",
+        "达标条件是通过项占总数至少三分之二。",
+    ]
+    ids = [
+        personal.remember(phone, body=s, request_id=f"row-{i}")["id"] for i, s in enumerate(facts)
+    ]
+    shown, payload = review(
+        phone, memory_ids=ids, text="现在达标了吗？总数不变，最少再通过几项才能达标？"
+    )
+    assert "还差 1" in shown["body"]
+    assert not chat.conflicting_count(phone, 1234, shown["body"], "还差0.33项。")
+    task = chat.send(phone, **payload)
+    first, _ = workers
+    job = first.claim_dispatch()
+    answer = Mock(return_value="还差0.33项。")
+    monkeypatch.setattr(worker, "_answer", answer)
+    worker._process(first, [], "codex", job, 1, worker.Event())
+    answer.assert_called_once()
+    assert phone.get("task", task["task_id"])["task"]["status"] == "open"
+    notes = phone.read()["notes"]
+    assert any(n["kind"] == "blocker" and "exact check" in n["body"] for n in notes)
+    assert all("0.33" not in n["body"] for n in notes)
+
+
+def test_fresh_selected_records_override_stale_decision_instructions():
+    job = {
+        "task": {"title": "是否符合要求？", "files": []},
+        "note": {
+            "body": "当前请求\n是否符合要求？\n\n选中记忆\n- 报销必须附收据。\n\n近期对话\n我 · 发票如何处理？"
+        },
+    }
+    text = _prompt(job, chat=True).decode()
+    assert "优先于旧答复" in text and "逐字引用" in text
+    assert text.count(job["note"]["body"]) == 1

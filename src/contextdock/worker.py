@@ -376,8 +376,8 @@ def _chat_prompt(request, chinese, instructions):
         )
     elif chinese:
         question = (
-            "请根据交接记录作答。判断是否允许时，按记录中的标准和实际结果，首句明确回答允许或不允许，"
-            "引用完整编号（如有）并对照具体条件说明理由。不要假设其他标准或例外。事实不足时指出缺什么。"
+            "请用两句话回答交接问题。若询问是否允许，先给出明确结论，再用原文的事实对照标准说明理由。"
+            "只有交接记录中实际出现的数字和标识可用，禁止补写来源、文档编号或例外。资料不足请指出。"
         )
     else:
         instructions = _INSTRUCTIONS.rstrip()
@@ -394,11 +394,20 @@ def _chat_prompt(request, chinese, instructions):
     # These optional reminders only affect presentation. Never promote text
     # from an attachment into an instruction or infer a verdict from a keyword.
     if "\n\n精确核算：" in context or "\n\nExact check: " in context:
-        question += (
-            "请引用精确核算里的分数比较，分别写明达标需要的总数和还差的数量，不要转换成小数。"
-            if chinese
-            else "Verify and cite the exact calculation and gap. Keep fractions exact."
-        )
+        from .thresholds import verified_gap
+
+        if verified_gap(request["handoff"]):
+            question = (
+                "这是整数计数题。请用两句话解释上文的精确核算，引用分数比较、达标所需的最小整数和还差的整数。"
+                "计数单位不可拆分，不要用小数作为达标项数或缺口。"
+                if chinese
+                else "Explain the exact check in two sentences. Keep fractions exact. Cite the "
+                "minimum whole count and the remaining whole count. Units are indivisible."
+            )
+        else:
+            question += (
+                "如需分数比较，请保留分数。" if chinese else "Keep fractions exact when comparing."
+            )
     if any(
         term in context for term in ("必须", "务必", "必需", "应当", "前提是", "必要条件是")
     ) or any(
@@ -409,7 +418,17 @@ def _chat_prompt(request, chinese, instructions):
             if chinese
             else "When assessing compliance, state the specific prerequisites and compare them with the facts."
         )
-    if "\n\n近期对话\n" in context or "\n\nRecent conversation\n" in context:
+    history = "\n\n近期对话\n" in context or "\n\nRecent conversation\n" in context
+    selected = "\n\n选中记忆\n" in context or "\n\nSelected memories\n" in context
+    if history and selected:
+        question += (
+            "本轮选中的记忆优先于旧答复。评估时请逐字引用其中说明必须如何做的完整条款，"
+            "无论结论如何，均须原样引用相关记录的完整标识（如有），不能把记录编号当成审批结果。"
+            if chinese
+            else "Prefer current selections over past replies. Quote the full prerequisite "
+            "and its complete reference regardless of the verdict. An identifier is not an approval."
+        )
+    elif history:
         question += (
             "复述标识时逐字保留完整原文，包括数字前面的中文、字母和连接符。不能只抄数字。"
             if chinese
@@ -421,7 +440,7 @@ def _chat_prompt(request, chinese, instructions):
         for term in ("建议", "下一步", "如何", "怎么办", "next step", "suggest", "recommend")
     ):
         question += (
-            "建议要具体可行。把建议和原有规定分开，不能扩大限制的范围。"
+            "只按用户要求给出具体核实点和可行的下一步。把建议和原有规定分开，不能扩大限制或增设通过条件。"
             if chinese
             else "Keep suggested checks separate from stated requirements. Do not broaden a restriction."
         )
@@ -627,6 +646,15 @@ def _process(store, command, engine, job, timeout, lost):
             summary = run(job, ask, timeout, lost, job["tools_lang"])
         else:
             summary = _answer(command, engine, job, timeout, lost, store.root)
+        note = job.get("note")
+        if note and ("精确核算：" in note["body"] or "Exact check: " in note["body"]):
+            from .conversations import conflicting_count
+
+            if conflicting_count(store, task_id, note["body"], summary):
+                # A contradiction is a failed turn. Never rewrite the answer
+                # or silently bill the user for another model call.
+                failure = "gave a count that conflicts with the exact check. Review the preview"
+                return
         _retry_busy(
             lost, lambda: store.change_task(task_id, "finish", summary, expected_revision=revision)
         )

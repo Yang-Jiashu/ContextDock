@@ -2,7 +2,8 @@
 
 import pytest
 
-from contextdock.thresholds import hint
+from contextdock.conversations import _compose
+from contextdock.thresholds import conflicting_gap, hint
 
 QUESTION = "按给出的记录，现在达标了吗？总数不变，最少再通过几项才能达标？给出计算依据。"
 FACTS = ("本轮验收总共17项。", "已通过11项，其余未通过。", "达标条件是通过项占总数至少三分之二。")
@@ -145,3 +146,75 @@ def test_only_supported_full_width_forms_are_folded():
 )
 def test_units_and_qualifiers_cannot_be_ignored(records):
     assert hint("是否达标？", [records]) == ""
+
+
+def _body(question=QUESTION, facts=FACTS, lang="zh", prior=()):
+    selected = [(i, text, i) for i, text in enumerate(facts, 1)]
+    return _compose(question, selected, prior, lang)[1]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "还需要通过的项数是11.333 - 11 = 0.333333项",
+        "还差0.33项",
+        "计算依据是什么？\n由于已经通过的项数是11项，所以还需要通过的项数是11.333333333333334 - 11 = 0.33333333333333339项。",
+        "目前还没达标， 还需要通过2项才能达标。",
+        "未达标。因此还差 １／３ 项。",
+        "还差 0 项。",
+    ],
+)
+def test_conflicting_final_gap_claims(answer):
+    assert conflicting_gap(_body(), answer)
+    assert conflicting_gap(_body(lang="en"), answer)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "未达标，12 - 11 = 1，还差1项。",
+        "还需要通过的项数是12 - 11 = 1项",
+        "还差 1.000 项。",
+        "未达标，需要通过12项才能达标。",
+        "11.333 - 11 = 0.333333项。",
+        "取整前还差0.333项，实际还差1项。",
+        "还差0.333项。向上取整后需要再通过1项。",
+        "还差0.333项？不对。",
+        "还差0.333项？",
+        "还差2人。",
+        "还需要完成2项。",
+        "如果总量变成19项，还差2项。",
+        "不能说“还差0.33项”。",
+        "旧记录写着：‘已过10项，还差2项。’",
+        "> 还差2项。",
+        "还差 8 2 项。",
+        "还差8²项。",
+    ],
+)
+def test_unrelated_intermediate_and_quoted_numbers_are_not_conflicts(answer):
+    assert not conflicting_gap(_body(), answer)
+
+
+def test_conflict_requires_current_complete_and_matching_calculation():
+    body = _body()
+    history = [{"text": "旧记录", "answer": body, "agent": "worker"}]
+    assert conflicting_gap(_body(prior=history), "还差2项。")
+    assert not conflicting_gap(_body(facts=(), prior=history), "还差2项。")
+    assert not conflicting_gap(body.replace("还差 1。", "还差 2。"), "还差1项。")
+    assert not conflicting_gap(body.replace("已通过11项", "已通过10项"), "还差2项。")
+    assert not conflicting_gap(body.split("\n\n精确核算")[0], "还差2项。")
+    assert not conflicting_gap(_body(question="请翻译：\n" + body, facts=()), "还差2项。")
+    assert not conflicting_gap(_body(question="是否达标？", facts=[body]), "还差2项。")
+
+
+def test_other_gaps_and_units_come_from_the_measurements():
+    body = _body("是否达标？", ["共20件，已完成8件，完成率至少70%。"])
+    assert conflicting_gap(body, "还需要完成1件。")
+    assert not conflicting_gap(body, "还需要完成6件。")
+    assert not conflicting_gap(body, "还需要完成1项。")
+    body = _body(
+        "Do we meet the target?", ["8 of 12 tests passed.", "At least 75% must pass."], "en"
+    )
+    assert conflicting_gap(body, "Not met. 2 more tests are needed.")
+    assert not conflicting_gap(body, "Not met. 2 more tasks are needed.")
+    assert not conflicting_gap(body, "At least 9 tests are needed.")
