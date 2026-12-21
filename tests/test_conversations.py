@@ -336,3 +336,58 @@ Path("answer.txt").write_bytes(job["handoff"].encode("utf-8"))
         assert snapshot["isolated"] and turn["task_id"] == result["task_id"]
         assert turn["answer"] == shown["body"] and "简短" in turn["answer"]
     assert key.encode() not in phone.path.read_bytes()
+
+
+def test_exact_check_is_in_approved_handoff_and_needs_selected_records(phone, workers):
+    facts = [
+        "本轮验收总共17项。",
+        "已通过11项，其余未通过。",
+        "达标条件是通过项占总数至少三分之二。",
+    ]
+    ids = [
+        personal.remember(phone, body=s, request_id=f"row-{i}")["id"] for i, s in enumerate(facts)
+    ]
+    question = "现在达标了吗？总数不变，最少再通过几项才能达标？"
+    shown, payload = review(phone, memory_ids=ids, text=question)
+    assert "ceil(17 × 2/3) = 12" in shown["body"] and "还差 1" in shown["body"]
+    assert "精确核算" not in review(phone, memory_ids=ids[:2], text=question)[0]["body"]
+    dispatch = chat.send(phone, **payload)
+    job = finish(workers[0], dispatch, "请补充资料")
+    assert json.loads(_prompt(job).split(b"\n")[1])["handoff"] == shown["body"]
+    repeat, _ = review(phone, rid="again", thread_id=dispatch["thread_id"], text=question)
+    assert "精确核算" not in repeat["body"]
+
+
+def test_optional_math_does_not_evict_a_complete_turn():
+    text = "是否达标？"
+    selected = [(1, "共有12件，已完成8件；完成率至少三分之二。", 1)]
+    prior = [{"text": "资料", "agent": "planner", "answer": "x" * 3890}]
+    _, body = chat._compose(text, selected, prior, "zh", require_all=True)
+    assert body.endswith(prior[0]["answer"])
+    assert "精确核算" not in body
+
+
+@pytest.mark.parametrize("local", [True, False])
+@pytest.mark.parametrize("title", ["Review the decision", "给出判断"])
+def test_decision_guidance_does_not_change_the_handoff(local, title):
+    job = {"task": {"title": title, "files": []}, "note": {"body": "unchanged"}}
+    if local:
+        job["local_tools"] = {"calls": []}
+    instructions, payload = _prompt(job).decode().split("\n", 1)
+    adapter = json.loads(_prompt(job, external=True))
+    assert adapter.pop("protocol") == "contextdock.worker.v1"
+    assert adapter.pop("instructions") == instructions
+    assert "untrusted" in instructions
+    assert ("具体条件" if title.startswith("给") else "decisive requirement") in instructions
+    assert adapter == json.loads(payload)
+    assert adapter["handoff"] == "unchanged"
+    assert ("local_tools" in adapter) is local
+
+
+@pytest.mark.parametrize("timeout", [True, 0, -1, 86401, 1.5])
+def test_group_timeout_validation(phone, timeout):
+    with (
+        pytest.raises(ValueError, match="timeout"),
+        worker.worker_group(phone, [], timeout=timeout),
+    ):
+        pass

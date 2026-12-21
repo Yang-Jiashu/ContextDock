@@ -1,5 +1,5 @@
 <p align="center">
-  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v2.3.0</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
+  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v2.4.0</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
 </p>
 
 <h1 align="center"><img src="src/contextdock/icon-192.png" width="36" alt=""> ContextDock</h1>
@@ -9,7 +9,7 @@
 
 小渡把个人长期记忆留在你的电脑上。你可以让不同的 Agent 通过 MCP、CLI 或 JSON Lines 接手同一个项目。配置好私网后，电脑保持在线，你能在手机上核对交接内容、派发任务、接收完成提醒。
 
-[下载 v2.3.0][release] · [手机配对](docs/phone-check.zh-CN.md) · [长期记忆](docs/memory.zh-CN.md) · [连接 DocThinker](docs/docthinker.zh-CN.md) · [24 个 MCP 工具](docs/projects.zh-CN.md#24-个-mcp-工具)
+[下载 v2.4.0][release] · [手机配对](docs/phone-check.zh-CN.md) · [长期记忆](docs/memory.zh-CN.md) · [连接 DocThinker](docs/docthinker.zh-CN.md) · [24 个 MCP 工具](docs/projects.zh-CN.md#24-个-mcp-工具)
 
 [![小渡的记忆工作区，使用示例数据](docs/brand/memory-v2.zh-CN.webp)](docs/memory.zh-CN.md)
 
@@ -23,7 +23,9 @@
   <img src="docs/brand/attention-evidence.zh-CN.png" width="36%" alt="展开判断依据，按需勾选要附给 Agent 的记忆">
 </p>
 
-**源码预览 · ContextDock 2.4.0**。上图来自本地演示，使用虚构数据和预设回复。用 [uv](https://docs.astral.sh/uv/) 在仓库根目录运行 `uv run python examples/attention_demo.py --serve`，或在新版快速启动包选 **8**。无需模型密钥，退出后清理演示数据。上方稳定版 v2.3.0 尚未包含此功能。
+**在 v2.4.0 试一次。** 解压[中文图文启动包][starter]，在 `Computer` 目录启动，主菜单选 **8 持续关注体验**。也可以用 [uv](https://docs.astral.sh/uv/) 在源码根目录运行 `uv run python examples/attention_demo.py --serve`。上图来自这个本地演示，使用虚构记录和预设回复，无需模型密钥，正常退出后清理临时空间。
+
+想跟进自己的事，在个人助理网页打开「今天 → 持续关注 → 新建关注」。设置核对时间，关联一个目标步骤，再选一条记着验收标准的记忆。以后标准变了，先核对依据，再决定要不要交给另一位 Agent 复核。
 
 [了解如何在命令行创建关注、核对来源，以及接入 WorkplaceThinker 和 LongHorizonOS 的导出](docs/attention.zh-CN.md)
 
@@ -56,7 +58,9 @@ contextdock --agent qa --lang zh brief
 
 内置助手处理已授权的文字任务，模型服务可能计费。要让编辑器里的 Agent 操作项目，请通过 [MCP](docs/projects.zh-CN.md) 共享任务和记忆。[交接与网关指南](docs/agent-runtime.zh-CN.md)
 
-### 升级到 v2.3.0
+**怎么核实模型的判断？** 试试[在发送前核对是否达标](docs/personal.zh-CN.md#发送前核对是否达标)，把预览里的算式和模型答复对一遍。也可以按[真实模型验收指南](docs/live-eval.zh-CN.md)接入两个本地模型，分别检查资料是否传到和答复是否正确。
+
+### 升级到 v2.4.0
 
 先等任务结束，停止服务和执行器，用原版本分别[备份个人空间](docs/backup.zh-CN.md)和[项目日志](docs/project-backup.zh-CN.md)。替换程序，重启客户端，手机重新配对并开启通知。使用自定义 API 时，在电脑上重新选择或配置连接。
 
@@ -76,13 +80,13 @@ contextdock --agent qa --lang zh brief
 
 ### 换电脑后，接着上次的决定做
 
-在两台电脑上安装 v2.3.0，暂停所有写入。v2.2.0 无法读取新版项目备份。把命令中的路径换成实际项目目录。在旧电脑的项目目录外备份项目笔记、任务和每一版决策。
+在两台电脑上安装 v2.4.0，暂停所有写入。v2.2.0 无法读取新版项目备份。把命令中的路径换成实际项目目录。在旧电脑的项目目录外备份项目笔记、任务和每一版决策。
 
 ```sh
 contextdock --project ./old-checkout project backup ./work.cdenc
 ```
 
-**如果你在项目内使用个人助理**，保持写入暂停，再运行 `contextdock --project ./old-checkout backup --attached ./private.cdenc`。这个[单独加密的文件](docs/attached-backup.zh-CN.md)保存私人记忆、待办和目标，请自己保管。
+**如果你在项目内使用个人助理**，保持写入暂停，再运行 `contextdock --project ./old-checkout backup --attached ./private.cdenc`。这个[单独加密的文件](docs/attached-backup.zh-CN.md)保存私人记忆、待办、目标和持续关注，请自己保管。
 
 将备份和项目文件分别传到新电脑。先预览，再恢复共享记录。
 
@@ -174,7 +178,7 @@ contextdock --agent qa context snapshot
 
 ### 手机端
 
-先在电脑启动手机访问，保持电脑在线。日常使用和任务完成通知推荐[手机网页版](#手机远程管理)。
+先在电脑启动手机访问，保持电脑在线。要接收任务完成和持续关注的推送，请用[手机网页版](#手机远程管理)。选择「手机可操作」后，也可以在 iPhone 和 Android 原生应用前台查看最早到期的一条关注，推迟一小时或标为已处理。
 
 | 设备 | 使用方式 |
 | --- | --- |
@@ -256,15 +260,15 @@ contextdock doctor
 
 [个人助理指南](docs/personal.zh-CN.md) · [设计依据与已有项目接入](docs/personal-agent.zh-CN.md) · [更新记录](CHANGELOG.md) · [参与开发](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v2.3.0
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-linux-x86_64.tar.gz
-[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-Starter.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0.zip
-[android]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-android-test.apk
-[ios]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-ios-unsigned.ipa
-[sim]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/ContextDock-2.3.0-ios-simulator.zip
-[wheel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.3.0/contextdock-2.3.0-py3-none-any.whl
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v2.4.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.4.0/ContextDock-2.4.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.4.0/ContextDock-2.4.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.4.0/ContextDock-2.4.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.4.0/ContextDock-2.4.0-linux-x86_64.tar.gz
+[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.4.0/ContextDock-2.4.0-Starter.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.4.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.4.0/ContextDock-2.4.0.zip
+[android]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.4.0/ContextDock-2.4.0-android-test.apk
+[ios]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.4.0/ContextDock-2.4.0-ios-unsigned.ipa
+[sim]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.4.0/ContextDock-2.4.0-ios-simulator.zip
+[wheel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.4.0/contextdock-2.4.0-py3-none-any.whl

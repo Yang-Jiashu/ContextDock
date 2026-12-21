@@ -178,7 +178,16 @@ def _compose(text, memories, prior, lang, *, require_all=False, included=None):
             included.append(turn["task_id"])
         history = candidate
     if history:
-        body += heading + history
+        history = heading + history
+    if memories:
+        from .thresholds import hint
+
+        # Compute only from the present selection. The user sees and signs the
+        # same calculation the worker receives, with no implicit memory reads.
+        calculation = hint(text, [record for _, record, _ in memories])
+        if calculation and len(body) + len(history) + 2 + len(calculation) <= _MAX_BODY:
+            body += "\n\n" + calculation
+    body += history
     return clean(title, "title", 240), _checked(body, "handoff", _MAX_BODY)
 
 

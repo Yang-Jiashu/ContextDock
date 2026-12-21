@@ -8,8 +8,6 @@ import tomllib
 import zipfile
 from pathlib import Path
 
-import markdown  # Markdown==3.10.2
-
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
 PREFIX = f"ContextDock-{VERSION}"
@@ -102,6 +100,7 @@ NOTES = f"""ContextDock {VERSION}  |  私人助理  |  Apache-2.0
 　　打开 Computer 文件夹，Windows 双击 Start-Windows.cmd，macOS 双击 Start-macOS.command，
 　　Linux 或 Ubuntu 在此目录执行 ./Start-Linux.sh。脚本未签名，核对下载来源再运行。
 　　首次选择 1，联网下载依赖。安装完成后选 3 桌面窗口（需 Tk），或选 1 本机浏览器。
+　　主菜单选 8 可在临时空间体验持续关注。演示使用虚构记录和预设回复，按 Ctrl+C 退出。
 　　若出现模型菜单，选 0。桌面窗口中可不勾选模型。先建一个“出行准备”目标。勾选步骤由你确认，进度保存在电脑。
 　　需要 AI 时在本机网页点“连接 Agent”，或在桌面控制窗口点“选择模型”。
 　　可以使用 Codex、Claude Code、DeepSeek Harness、本机 Ollama，也可直连 DeepSeek 或自定义 API。
@@ -134,6 +133,7 @@ English
 Extract the full folder. See Computer/README.md for Windows, macOS and Linux launchers.
 Python 3.11+, pip, venv and an internet connection are required for first setup. Choose mode 1
 for a local browser or 3 for the desktop window. Leave models off for local tasks.
+Choose 8 for a watch demo with sample records and scripted replies. Press Ctrl+C to exit.
 Choose Connect an agent in the local browser or Choose models on the desktop to add assistants.
 Configure API keys on the computer before enabling phone access. Never enter keys in menus or chats.
 Choose View on phone for progress and alerts. Full access lets paired devices read and edit the entire space.
@@ -153,6 +153,8 @@ INSTALL = """
 | Linux | 执行 `./Start-Linux.sh` |
 
 首次试用，**模式选 1 本机，模型选 0 无模型**。在浏览器中输入“明天下午3点提醒我取快递”，检查时间并保存。若 macOS 或 Linux 丢失启动权限，可在解压目录运行 `python3 -I -X utf8 launch.py`。
+
+主菜单选 **8 持续关注体验**，在「今天」查看原答复为什么过时，到「目标」勾选实拍步骤，再回「今天」看提醒是否消失。演示使用临时空间、虚构记录和预设回复。按 Ctrl+C 退出并清理临时空间。
 
 如要出门用手机，先看下方的手机配对说明。推荐选 **3 桌面窗口 → 手机只读** 接收进度和完成通知，或选 **手机可操作** 派发任务。命令行启动包选 **2 手机** 会授予完整读写权限，请保持电脑唤醒和服务运行。
 
@@ -190,6 +192,8 @@ def image(path: Path) -> str:
 
 
 def article(guide: bool) -> str:
+    import markdown  # Markdown==3.10.2, only needed when rendering the offline manuals
+
     source = "personal" if guide else "personal-agent"
     raw = (DOCS / f"{source}.zh-CN.md").read_text(encoding="utf-8")
     if guide:
@@ -273,6 +277,7 @@ def build(folder: Path) -> Path:
         "Start-Windows.cmd",
         "Start-macOS.command",
         "launch.py",
+        "attention_demo.py",
     }
     with zipfile.ZipFile(folder / f"{kit}.zip") as archive:
         if sorted(archive.namelist()) != sorted(f"{kit}/{name}" for name in expected):

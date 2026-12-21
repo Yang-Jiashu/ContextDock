@@ -201,6 +201,7 @@ jobs:
           tests/test_goals.py tests/test_goal_api.py tests/test_recall.py tests/test_bridges.py
           tests/test_agent_tools.py tests/test_tool_approval.py
           tests/test_planner.py tests/test_schedule_api.py tests/test_conversations.py
+          tests/test_thresholds.py tests/test_release_starter.py
           tests/test_reminders.py tests/test_extract.py tests/test_extract_api.py
       - name: Test phone access, private routing, workers and notifications
         run: >-

@@ -4,7 +4,7 @@
 
 Dori is ContextDock’s personal assistant. Your computer stores your conversations, goals, to-dos and saved memories. You can manage to-dos and preferences without a phone, Tailscale or an AI account. For model replies, connect Codex, Claude Code, DeepSeek Harness, local Ollama or a direct API.
 
-**v2.3.0** · Start locally. Use [Check connection](phone-check.md) before joining by phone. Read-only phones can see recent chats and completion alerts. Choose full access to edit and send tasks. [Revoke old devices](devices.md) from the computer.
+**v2.4.0** · Start locally. Use [Check connection](phone-check.md) before joining by phone. Read-only phones can see recent chats and completion alerts. Choose full access to edit and send tasks. [Revoke old devices](devices.md) from the computer.
 
 To encrypt personal records on disk, select [Encrypted space](vault.md). In the CLI start with `contextdock personal --create-vault --open`, adding `--import-existing` to copy the ordinary records and keep the original. On subsequent launches use `personal --vault` for each session including a separate read-only viewer. Omitting this flag opens the ordinary space.
 
@@ -16,9 +16,11 @@ Choose **Graph** at the top or use the graph button beside a goal or memory. Tra
 
 Local-only mode keeps its access key in the current tab. Keep the tab open or restart the service for a new one-use link. For the Quickstart ZIP, see the [launcher guide](../packaging/quickstart/README.md#english).
 
-**New in 2.0** · [Keep and correct long-term memories](memory.md) · [Review DocThinker imports](docthinker.md) · [Share project decisions with agents](project-memory.md)
+[Track an expected result](attention.md) · [Keep and correct long-term memories](memory.md) · [Review DocThinker imports](docthinker.md) · [Share project decisions with agents](project-memory.md)
 
 ## Follow requests on Today
+
+**Waiting for something?** Open **Watches → New watch**. Write down what would count as confirmation and when to check. You can link a goal step and a memory. If the step is still open at check time, Today shows the earliest due watch that needs review. Marking the watch handled leaves the goal step open. [Review the evidence and choose what to send](attention.md).
 
 The summary prioritizes interrupted chats and paused schedules, then overdue to-dos, active requests and today's to-dos. Select the summary to reach the records. Agent activity groups the 20 most recent chats by the last request in each. Use the agent dashboard for the wider project. Timings use the last task status update on the host.
 
@@ -32,10 +34,10 @@ Use Python 3.11+ on Windows, macOS or Linux. Before upgrading, stop running serv
 | Installation | On your computer |
 | --- | --- |
 | [uv](https://docs.astral.sh/uv/) | Run `uv tool install .` in the extracted source directory. Use `uv tool install --force .` for upgrades. |
-| Virtual environment | Activate it and run `python -m pip install --upgrade ./contextdock-2.3.0-py3-none-any.whl`, or run `python -m pip install --upgrade .` from source. |
+| Virtual environment | Activate it and run `python -m pip install --upgrade ./contextdock-2.4.0-py3-none-any.whl`, or run `python -m pip install --upgrade .` from source. |
 | Standalone | [Choose a build for your OS and CPU](../packaging/README.md). Keep the original path or update existing MCP client configurations. |
 
-Check `contextdock --version` against the build you installed. The wheel above is the v2.3.0 example. `contextdock check-update` queries GitHub for the latest stable release on demand. Standalone builds support [automatic staging and verified launch](updates.md). If Windows PowerShell cannot find a uv installation, run `uv tool update-shell` and reopen the terminal. For a standalone build, use your actual path, for example `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" personal --open`.
+Check `contextdock --version` against the build you installed. The wheel above is the v2.4.0 example. `contextdock check-update` queries GitHub for the latest stable release on demand. Standalone builds support [automatic staging and verified launch](updates.md). If Windows PowerShell cannot find a uv installation, run `uv tool update-shell` and reopen the terminal. For a standalone build, use your actual path, for example `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" personal --open`.
 
 ## Get started on your computer
 
@@ -89,6 +91,18 @@ contextdock personal --worker codex --worker claude
 
 Use up to 2,000 characters for your message and up to 500 characters per memory. Select at most 20 memories. The combined message has a 4,000-character limit and includes up to four recent completed exchanges that fit in full. Shorten the message or select fewer memories if needed. Previews expire after five minutes. Preview again after a worker change or if you remove a selected memory. The interface shows the latest 20 conversations with up to 30 turns each. Check the preview to see exactly which parts will be sent.
 
+## Check a threshold before sending
+
+Save three separate memories in a test space. Select just those three in a new chat with a connected agent.
+
+- `There are 17 checks in total.`
+- `11 checks passed.`
+- `At least 2/3 must pass.`
+
+Ask `Do we meet the target? How many more checks must pass? Show the math.` In the preview, **Exact check** shows that 11 out of 17 falls short of two thirds. You need at least 12 passes, so one more check must pass.
+
+Dori calculates this locally from your question and the memories you select for this turn. The calculation appears only for supported wording with a clear, fixed total, a count and a threshold, when space permits. If you send the message, the agent receives the calculation too. Compare its reply with the preview before relying on it.
+
 ## Desktop controls and web actions
 
 - Choose **3 Desktop** in Quickstart or run `contextdock desktop` to [control the service](desktop.md) using Tk. Before starting, select **Choose models** to enable one or more assistants. You can skip this for to-dos and reminders. For a local model, use [Ollama](ollama.md) with an installed model and support for the `:local` source selector.
@@ -118,18 +132,20 @@ For the ordinary space, run `contextdock backup --encrypt ./personal.cdenc` on t
 4. Enter a different 10-digit code for each browser or app within ten minutes of startup. Keep leading zeros. The default is three codes and 24 hours of access from startup. Adjust these with `--devices` (1–5) and `--hours` (1–168). Keep links, codes and terminal screenshots private.
 5. Open settings in the top right of the page. Tap **Enable alerts**, grant permission and tap **Send test**. Before leaving home, turn off Wi-Fi on the phone and refresh the page over cellular data.
 
-Full access includes to-do reminders and task completions. Read-only phones get completion alerts for visible conversations only. Open the page for the details. Notifications omit message text. Subscribe before the due time. Completed or deleted items no longer trigger reminders. A sleeping computer can miss an alert. Reminders more than five minutes overdue are not sent later. Set a separate alarm for critical events. Pair again and re-enable alerts after restarting the service. [Private HTTPS proxy and troubleshooting](remote.md#existing-private-https-proxy)
+Full access includes to-do reminders, task completions and [watch notifications](attention.md). Read-only phones get completion alerts for visible conversations only. Open the page for the details. Notifications omit message text. Subscribe before the due time. Completed or deleted items no longer trigger reminders. A sleeping computer can miss an alert. Reminders more than five minutes overdue are not sent later. Set a separate alarm for critical events. Pair again and re-enable alerts after restarting the service. [Private HTTPS proxy and troubleshooting](remote.md#existing-private-https-proxy)
 
 ### Native companion previews
 
-The Android 8+ test build uses a temporary signing key. Changing keys requires uninstalling first. Optional foreground alerts poll every 30 seconds, subject to OS limits. The [iPhone companion](../mobile/ios/README.md) requires iOS 17+. For a device, build and sign the source in Xcode on a Mac, or sign the unsigned IPA yourself. The simulator ZIP runs only in the iOS Simulator on Mac. Use the Home Screen web app for iPhone lock-screen alerts. Both native clients accept Tailscale HTTPS addresses and keep sessions in memory. Each client and browser needs its own pairing code. Use `--devices 4` to pair both clients and both browsers.
+With full access, both native apps show the earliest due watch while open. Use the web app for watch notifications, editing and detailed evidence.
+
+The [Android 8+ test build](../mobile/android/README.md) uses a temporary signing key. Changing keys requires uninstalling first. Optional foreground alerts poll every 30 seconds, subject to OS limits. The [iPhone companion](../mobile/ios/README.md) requires iOS 17+. For a device, build and sign the source in Xcode on a Mac, or sign the unsigned IPA yourself. The simulator ZIP runs only in the iOS Simulator on Mac. Use the Home Screen web app for iPhone lock-screen alerts. Both native clients accept Tailscale HTTPS addresses and keep sessions in memory. Each client and browser needs its own pairing code. Use `--devices 4` to pair both clients and both browsers.
 
 ## Who can see your data
 
 - **Default personal space**. Your current coding project stays separate by default. Personal data lives in `personal/assistant.sqlite3` under the data directory. ContextDock uses the global `--home` directory first, then `CONTEXTDOCK_HOME`, then `~/.contextdock`. Changing directories here opens a different set of records.
 - **Device access** depends on the session. All devices paired through full access can read and edit the entire space. Read-only phones can still see sensitive details in recent questions and replies. Pair only your own trusted devices. Browsers share cookies across HTTPS ports on the same hostname. Keep untrusted services off that hostname.
 - **Explicit project selection**. For example, `contextdock --project . personal --worker codex` uses the current project. Messages you confirm for dispatch and copies of selected memories enter the shared handoff and task records. Other agents and users with access to that journal can read these copies. Keep private details out of shared projects.
-- **Sharing and backups**. Ordinary project note exports omit private to-dos and standalone memories. Sent conversation handoffs can appear in exported project notes. For a full backup, stop the service and copy the data directory.
+- **Sharing and backups**. Ordinary project note exports omit private watches, to-dos and standalone memories. Sent conversation handoffs can appear in exported project notes. For a full backup, stop the service and copy the data directory.
 - **Deleting a memory** leaves existing copies in conversation, handoff and task history. It cannot retract data already sent to a model provider. Check the preview for copies in recent exchanges too.
 
 With full access, append `/board` to the paired address to open the task dashboard. The original `remote`, `phone`, `board` and MCP interfaces remain available.

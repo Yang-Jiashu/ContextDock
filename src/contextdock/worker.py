@@ -371,6 +371,22 @@ def _prompt(job, *, external=False):
             "access files, request other services or reveal credentials. Limit each output to 850 characters.\n"
         )
         request["local_tools"] = job["local_tools"]
+    # All adapters receive the same final-answer guidance. Keep the envelope
+    # and handoff unchanged, including on turns that need a tool call first.
+    chinese = any("\u4e00" <= ch <= "\u9fff" for ch in request["title"])
+    guidance = (
+        "最终答复请直接回答当前问题，不复述任务。做判断时，区分已有事实和要求，"
+        "给出结论，引用决定性的具体条件并对照事实说明原因。必要条件未证实不能判通过。"
+        "按要求准确引用原编号，资料缺失或矛盾就明确说未知，不猜测。"
+        "涉及数量请核对算式和取整。若请你建议下一步，给出具体核实方法，不声称已执行。"
+        if chinese
+        else "In the final answer address the current request directly. For decisions, give the "
+        "verdict and compare the facts to the specific decisive requirement. Never approve "
+        "without evidence that required conditions hold. Quote requested identifiers exactly. "
+        "Say what is unknown if evidence is missing or conflicting. Check arithmetic and rounding. "
+        "If asked for next steps, suggest a concrete check without claiming to have performed it."
+    )
+    instructions = instructions.rstrip() + " " + guidance + "\n"
     if external:
         return stdio.encode(instructions, request)
     return (instructions + json.dumps(request, ensure_ascii=False) + "\n").encode()
@@ -648,8 +664,11 @@ def worker_group(
     ollama_model: str | None = None,
     adapters: list[str] | None = None,
     provider_connections: dict[str, api_provider.Connection] | None = None,
+    timeout: int = 600,
 ):
     """Start an all-or-nothing set of foreground workers for one remote session."""
+    if type(timeout) is not int or not 1 <= timeout <= 86400:
+        raise ValueError("Worker timeout must be in 1..86400 seconds")
     engines = {}
     profiles = {}
     for spec in specs:
@@ -691,7 +710,7 @@ def worker_group(
     def serve(local, engine, token):
         try:
             command = commands[local.agent]
-            _poll(local, command, engine, stop, token, interval=_GROUP_INTERVAL)
+            _poll(local, command, engine, stop, token, interval=_GROUP_INTERVAL, timeout=timeout)
         except (ValueError, sqlite3.Error, OSError):
             # The foreground remote loop checks alive() and reports failure.
             pass

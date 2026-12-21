@@ -2,13 +2,13 @@
 
 [English](attention.md) · [个人助理](personal.zh-CN.md) · [手机连接](phone-check.zh-CN.md)
 
-**适用于 ContextDock 2.4.0 源码预览版。** 1.0.0 是持续关注的功能版本。已发布的 2.3.0 客户端没有此功能。
+**[ContextDock v2.4.0](../README.zh-CN.md#下载)** 包含持续关注 1.0.0。在个人助理网页新建和管理关注。使用原生客户端时，请将电脑和手机应用都升级到 v2.4.0，选择「手机可操作」后配对。
 
 周五要拍手机演示，周三的测试报告写着「模拟推送通过」。后来验收标准改成了「关掉 Wi-Fi，在 iPhone 锁屏时通过手机流量收到通知」。小渡会标出旧答复依赖的资料已变化。到了开拍前，如果你已经勾选实拍完成，它就保持安静。
 
 ## 用一分钟重放这次变化
 
-在这份源码的根目录使用 Python 3.11 或更高版本和 [uv](https://docs.astral.sh/uv/) 运行。
+在[快速启动包](../packaging/quickstart/README.md)主菜单选 **8 持续关注体验** 可直接进入交互演示。也可以在源码根目录用 Python 3.11 或更高版本和 [uv](https://docs.astral.sh/uv/) 依次体验终端版和交互版。
 
 ```sh
 uv sync --locked
