@@ -63,7 +63,7 @@ def requested_reference(question: str, record: str) -> str:
         return ""
     # A negative business decision in the next sentence does not negate the ID.
     prefix = re.split(r"[，。；,;\n]|\.\s", record[: label.start()])[-1]
-    if _AMBIGUOUS.search(prefix + record[label.start() : match.end()]):
+    if _AMBIGUOUS.search(prefix + record[label.end() : match.end()]):
         return ""
     suffix = record[match.end() :].lstrip("，。；,;. \n\t")
     if re.match(
@@ -90,17 +90,20 @@ def requested_reference(question: str, record: str) -> str:
 
 
 def citation(question: str, record: str) -> str:
-    """Pair a requested ID with a single, separate requirement from the same source."""
+    """Pair a requested ID with a single, separate condition from the same source."""
     reference = requested_reference(question, record)
     if not reference:
         return ""
     sentences = re.split(r"(?<=[。！？])|(?<=[.!?])\s+|\n", record)
+    # Preserve the whole sentence, including exceptions and negations. A
+    # reference can identify the source of a permission as well as an obligation.
     clauses = [
         sentence.strip()
         for sentence in sentences
-        if re.match(
-            r"(?:必须|必需|务必|需要|前提是|必要条件是|应当)|(?:must |required:|you must |we must )",
-            sentence.strip(),
+        if re.search(
+            r"必须|必需|务必|需要|前提是|必要条件是|应当|允许|无需|无须|免于|不必|可以|许可"
+            r"|\b(?:must|may|need not|required|optional|permitted|allowed|exempt)\b",
+            sentence,
             re.IGNORECASE,
         )
     ]

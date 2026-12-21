@@ -92,3 +92,21 @@ def test_citation_keeps_one_complete_prerequisite_with_its_identifier():
     assert citation("What is required?", "Ticket ID: AX-950. Must sign.") == ""
     assert citation("订单号？", "订单号：东城-123。是否必须预付？") == "订单号：东城-123"
     assert citation("订单号？", "订单号：东城-123。必须预付吗？") == "订单号：东城-123"
+
+
+@pytest.mark.parametrize(
+    ("question", "label", "rule"),
+    [
+        ("发票编号？", "发票编号税单-567", "可提交电子版，无需寄原件。"),
+        ("申请编号？", "申请编号京-090", "不允许预支费用。"),
+        ("项目编号？", "项目编号南区-009", "允许先提交草稿。"),
+        ("Ticket ID?", "Ticket ID: AX-950", "A paper copy is not required."),
+        ("Order ID?", "Order ID: XY-708", "You may pick up in person."),
+    ],
+)
+def test_citation_keeps_permissions_and_negations_literal(question, label, rule):
+    from contextdock.references import citation
+
+    stop = ". " if label.isascii() else "。"
+    assert citation(question, label + stop + rule) == label + "\n" + rule
+    assert citation(question, label + stop + rule + " Must sign.") == label

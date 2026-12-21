@@ -103,7 +103,7 @@ Ask `Do we meet the target? How many more checks must pass? Show the math.` In t
 
 Dori calculates this locally from your question and the memories you select for this turn. The calculation appears only for supported wording with a clear, fixed total, a count and a threshold, when space permits. If you send the message, the agent receives the calculation too. Compare its reply with the preview before relying on it. For supported English and Chinese wording, a final statement of the remaining count that contradicts the calculation stops the task from being marked complete. The check covers only explicit counts in the final clause. Dori never rewrites the answer or automatically requests a replacement.
 
-When you ask for a reference such as an order number and select a single memory, the preview can highlight a matching reference copied from that record. When there is one short, explicit prerequisite in a separate sentence, that sentence can appear alongside the identifier. Check **Current reference** against the full text before sending. This optional excerpt uses no history, does not replace earlier turns and cannot verify that the source itself is correct.
+When you ask for a reference such as an order number and select a single memory, the preview can highlight a matching reference copied from that record. When there is one short, explicit requirement, permission or exception in a separate sentence, that sentence can appear alongside the identifier. Check **Current reference** against the full text before sending. This optional excerpt uses no history, does not replace earlier turns and cannot verify that the source itself is correct.
 
 ## Desktop controls and web actions
 
