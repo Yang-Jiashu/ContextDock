@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="/capture.css"><link rel="stylesheet" href="/actions.css">
 <script defer src="/capture.js"></script><script defer src="/actions.js"></script>
 <link rel="stylesheet" href="/goals.css"><script defer src="/goals.js"></script>
+<link rel="stylesheet" href="/attention.css"><script defer src="/attention.js"></script>
 <script defer src="/continuity.js"></script><script defer src="/memory-source.js"></script>
 <link rel="stylesheet" href="/memory-library.css"><script defer src="/memory-library.js"></script>
 <link rel="stylesheet" href="/graph.css">
@@ -36,6 +37,7 @@
 <symbol id="i-settings" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
 <symbol id="i-bin" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></symbol>
 <symbol id="i-time" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+<symbol id="i-watch" viewBox="0 0 24 24"><path d="M2 12q10-15 20 0-10 15-20 0Z"/><circle cx="12" cy="12" r="3"/></symbol>
 <symbol id="i-send" viewBox="0 0 24 24"><path d="m6 12 4 4 8-8"/></symbol>
 <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M6 11H4v10h16V11h-2"/></symbol>
 <symbol id="i-resume" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6"/><path d="m11 8 5 4-5 4z"/></symbol>
@@ -103,7 +105,11 @@
       <section id="goals" hidden>
         <div class="line"><h1 data-t="goals"></h1><button id="new-goal" class="solid"><svg><use href="#i-plus"/></svg><span data-t="newGoal"></span></button></div>
         <p id="goal-note" class="sub"></p>
-        <div class="row goal-tools"><button id="make-plan" class="light" data-t="makePlan"></button><button id="import-goal" class="light" data-t="importGoal"></button></div>
+        <div class="row goal-tools">
+          <button id="make-plan" class="light" data-t="makePlan"></button>
+          <button id="import-goal" class="light" data-t="importGoal"></button>
+          <button id="goal-watch" class="light" hidden><svg><use href="#i-watch"/></svg><span data-t="watch"></span></button>
+        </div>
         <div id="goal-list"></div>
       </section>
       <section id="chat" hidden>
@@ -145,6 +151,7 @@
       </section>
       <div id="home-info" hidden>
         <div id="shortcuts"></div>
+        <button id="watch-cue" hidden></button>
         <section class="home-block" id="activity">
           <div class="line"><h2 data-t="activity"></h2><button id="relay-open" hidden><svg><use href="#i-route"/></svg><span></span></button><button class="text" id="all-chats"><span data-t="allChats"></span><svg><use href="#i-next"/></svg></button></div>
           <div id="relay-active" hidden></div>
@@ -153,7 +160,11 @@
           <button class="text" id="more-threads" hidden></button>
         </section>
         <section class="home-block" id="agenda">
-          <div class="line"><h2 data-t="yourDay"></h2><button class="text" id="all-todos"><span data-t="all"></span><svg><use href="#i-next"/></svg></button></div>
+          <div class="line">
+            <h2 data-t="yourDay"></h2>
+            <button class="text" id="watch-open" hidden><svg><use href="#i-watch"/></svg><span data-t="watch"></span></button>
+            <button class="text" id="all-todos"><span data-t="all"></span><svg><use href="#i-next"/></svg></button>
+          </div>
           <button id="plan-summary" class="text" hidden></button>
           <div id="up-next"></div><div id="today-list"></div>
         </section>

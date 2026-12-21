@@ -22,6 +22,12 @@ def check(binary: Path) -> None:
     modules = archive.open_embedded_archive("PYZ.pyz").toc
     for module in (
         "api_provider",
+        "attention",
+        "attention_cli",
+        "attention_links",
+        "attention_intake",
+        "attention_workplace",
+        "attention_horizon",
         "claude_gateway",
         "codex_gateway",
         "deepseek_harness",
@@ -35,6 +41,8 @@ def check(binary: Path) -> None:
         "phone.js",
         "phone.css",
         "personal.css",
+        "attention.css",
+        "attention.js",
         "dock.css",
         "appearance.js",
         "moonrise.webp",

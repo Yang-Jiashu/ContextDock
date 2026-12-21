@@ -1,0 +1,85 @@
+/* Today surfaces a single decision. Keep all sources and controls in the sheet. */
+[data-read-only=true] :is(#watch-open,#watch-cue,#goal-watch) { display:none }
+#agenda>.line { flex-wrap:wrap; gap:0 12px }
+#agenda #watch-open { margin-left:auto; color:var(--action); font-weight:550 }
+#watch-open svg { color:var(--accent) }
+#watch-cue {
+  grid-column:1/-1; width:100%; justify-content:flex-start; gap:14px;
+  margin-top:10px; padding:15px 18px; border-radius:17px; background:var(--warm);
+  color:var(--action); text-align:left;
+}
+#watch-cue small { display:block; color:var(--attention); font-weight:600; margin-bottom:2px }
+#watch-cue strong { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; text-wrap:balance; font-weight:620; font-size:16px }
+#watch-cue .watch-advice { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; color:var(--body); font-weight:430; margin-top:2px }
+#watch-cue>svg:first-child { color:var(--accent); width:23px; height:23px }
+#watch-cue>svg:last-child { width:16px }
+.watch-panel { padding:2px 0 7px }
+.watch-panel :is(summary,button) { min-height:44px }
+.watch-panel summary { padding:11px 0; font-size:14px; font-weight:550; color:var(--action); cursor:pointer }
+.watch-panel :is(small,strong) { display:block }
+.watch-panel strong { font-weight:620; white-space:pre-wrap }
+.watch-panel :is(p,.watch-hint) { white-space:pre-wrap }
+.watch-panel p.fine { margin-top:13px }
+.watch-example {
+  background:var(--paper); text-align:center; border-radius:16px;
+  padding:26px 20px; color:var(--ink);
+}
+.watch-example svg:not(.dori-bird) {
+  width:44px; height:44px; padding:10px; border-radius:50%; background:var(--warm);
+  color:var(--accent); margin-bottom:6px;
+}
+.watch-example p { color:var(--body); font-size:14px; margin-top:4px }
+.watch-row { width:100%; gap:12px; padding:14px 8px; text-align:left; font-size:15px; font-weight:400 }
+.watch-row small { margin-top:3px }
+.watch-row::before {
+  content:""; width:9px; height:9px; flex:none; background:var(--tint);
+  border:1px solid var(--box); border-radius:50%;
+}
+.watch-row[data-alert=true]::before { background:var(--attention); border-color:var(--attention) }
+.watch-row[data-alert=true] small { color:var(--attention); font-weight:550 }
+.watch-row>svg { width:16px; color:var(--muted) }
+#watch-history { border-top:1px solid var(--line) }
+#watch-ideas:not(:empty) { margin-bottom:15px }
+.watch-idea {
+  padding:14px 16px 3px; margin-top:10px; background:var(--tint); border-radius:14px;
+}
+.watch-idea .watch-evidence { border-bottom:1px solid var(--edge) }
+.watch-focus { background:var(--tint); padding:16px 18px; border-radius:16px }
+.watch-focus[data-alert=true] { background:var(--warm) }
+.watch-focus[data-alert=true] small { color:var(--attention) }
+.watch-focus small { color:var(--body); font-weight:550 }
+.watch-focus strong { font-size:18px; margin-top:7px; text-wrap:balance }
+.watch-focus p { margin-top:2px }
+.watch-focus div { color:var(--body); font-size:14px; margin-top:12px }
+.watch-evidence article { position:relative; padding:0 0 15px 20px }
+.watch-evidence article::before {
+  content:""; position:absolute; top:6px; left:2px; width:8px; height:8px;
+  border-radius:50%; background:var(--accent);
+}
+.watch-evidence article:not(:last-child)::after {
+  content:""; position:absolute; top:18px; bottom:-2px; left:5px; border-left:1px solid var(--edge);
+}
+.watch-evidence p { margin-block:4px }
+.watch-answer { border-left:2px solid var(--edge); padding-left:12px; color:var(--body) }
+.watch-tools { display:flex; flex-wrap:wrap; gap:0 18px; border-top:1px solid var(--line) }
+#watch-delete { color:var(--danger); margin-left:auto }
+#watch-draft { margin-top:12px; width:100% }
+.watch-note { margin-top:7px }
+.watch-field { display:block; font-size:14px; font-weight:560; margin:11px 0 6px }
+.watch-field:first-child { margin-top:0 }
+.watch-panel select { width:100%; contain:paint; text-overflow:ellipsis }
+#watch-check { appearance:none; min-height:48px }
+.watch-hint:not(:empty) { margin-top:10px; padding:10px 13px; background:var(--tint); border-radius:12px; color:var(--body) }
+@media (hover:hover) {
+  .watch-row:enabled:hover { background:var(--tint) }
+  #watch-cue:hover { box-shadow:inset 0 0 0 1px var(--gold) }
+}
+@media (max-width:380px) {
+  #agenda>.line { gap:0 7px }
+  #agenda>.line .text { gap:3px; font-size:12px }
+  #watch-cue { gap:10px; padding:12px 13px }
+  .watch-tools { gap:0 13px }
+  #sheet-controls:has([id^=watch-]) button { padding-inline:8px; min-width:0 }
+}
+.watch-include { display:flex; align-items:center; gap:9px; min-height:44px; font-size:14px; cursor:pointer; color:var(--action) }
+.watch-include input[type=checkbox] { width:18px; height:18px; flex:none; margin:0; accent-color:var(--action) }

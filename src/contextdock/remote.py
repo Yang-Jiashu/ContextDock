@@ -178,6 +178,8 @@ class RemoteServer(AddressHTTPServer):
                 "capture.js",
                 "capture.css",
                 "goals.js",
+                "attention.js",
+                "attention.css",
                 "graph.css",
                 "graph-pack.js",
                 "graph-view.js",

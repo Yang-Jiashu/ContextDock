@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from contextdock import store as journal
 from contextdock import worker
 from contextdock.store import JournalBusyError, Store
 
@@ -162,9 +163,9 @@ def test_stale_worker_never_finishes_or_releases_newer_claim(project, monkeypatc
 
 def test_worker_idle_poll_is_read_only_and_heartbeat_retries_contention(project, monkeypatch):
     store, phone = project
-    monkeypatch.setattr("contextdock.store._BUSY_SECONDS", 0.03)
     monkeypatch.setattr(worker, "_HEARTBEAT", 0.03)
     blocked = Event()
+    renewed = Event()
     transaction = store._transaction
 
     @contextmanager
@@ -173,20 +174,31 @@ def test_worker_idle_poll_is_read_only_and_heartbeat_retries_contention(project,
             with transaction(write=write) as db:
                 yield db
         except JournalBusyError:
-            blocked.set()
+            if write:
+                blocked.set()
             raise
+        else:
+            if write and blocked.is_set():
+                renewed.set()
 
     def expiry():
         with phone._transaction() as db:
             return db.execute("SELECT expires FROM worker_leases").fetchone()[0]
 
     monkeypatch.setattr(store, "_transaction", tracked)
+
+    timeout = journal._BUSY_SECONDS
+    monkeypatch.setattr(journal, "_BUSY_SECONDS", 0.03)
     with worker._lease(store, "codex") as (lost, token):
+        # Bound the forced writer collision only. The observer must not poll
+        # for expiry with a 30 ms timeout while the heartbeat is committing.
         with phone._transaction(write=True):
             previous = expiry()
             assert store.claim_dispatch(token=token) is None
             assert blocked.wait(4)
-        wait_until(lambda: expiry() > previous)
+            monkeypatch.setattr(journal, "_BUSY_SECONDS", timeout)
+        assert renewed.wait(4)
+        assert expiry() > previous
         assert not lost.is_set()
 
 

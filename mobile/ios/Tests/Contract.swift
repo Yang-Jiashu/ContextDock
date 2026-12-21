@@ -37,6 +37,7 @@ struct Contract {
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let old = try decoder.decode(Snapshot.self, from: legacy)
         precondition(old.goals == nil && old.availableSteps.isEmpty && old.scheduled.isEmpty)
+        precondition(old.watchCue == nil)
         let address = "https://laptop.example.ts.net:8443"
         for bad in ["http://a.b.ts.net", "https://a.ts.net", "https://a.b.c.ts.net",
                     "https://foo@a.b.ts.net", "https://a.b.ts.net.untrusted.org",
@@ -51,7 +52,9 @@ struct Contract {
             let data = Data("""
             {"project":"demo","isolated":false,"workspace_id":"\(id)",
              "phone":{"edit":\(edit),"expires_at":"2026-12-01T10:00:00Z"},
-             "workers":[],"threads":[],"todos":[],"memories":[]}
+             "workers":[],"threads":[],"todos":[],"memories":[],
+             "watches":[{"id":1,"revision":2,"intent":"核对","expectation":"回信","alert":true,
+                         "status":"review","reason":"reply_ready","check_at":"2026-01-01T00:00:00.000Z"}]}
             """.utf8)
             return try decoder.decode(Snapshot.self, from: data)
         }
@@ -61,6 +64,7 @@ struct Contract {
         let observer = try project("space-a", edit: false)
         precondition(observer.reminderScope(plain) == a.reminderScope(plain))
         precondition(observer.reminderItems == nil && a.reminderItems?.isEmpty == true)
+        precondition(observer.watchCue == nil && a.watchCue?.reason == "reply_ready")
         let custom = AgentLabel(engine: "stdio")
         precondition(custom.disclosure.contains("电脑用户的权限"))
         precondition(custom.display("helper", model: "helper") == "helper · 外部程序 · stdio")
@@ -101,6 +105,30 @@ struct Contract {
         precondition(dockDate(first.phone.expiresAt) != nil)
         let unchanged = try await service.fetch()
         precondition(unchanged == nil)
+        // Two watches share a deadline. The earlier ID wins and a paused
+        // watch must never displace it, even with an older check time.
+        guard let oldest = first.watchCue else { fatalError("missing alert") }
+        precondition(oldest.intent == "核实预订" && oldest.expectation == "收到确认")
+        try await service.respond(to: oldest, action: .snooze)
+        let next = try await service.fetch()!
+        guard let other = next.watchCue else { fatalError("missing second alert") }
+        precondition(other.intent == "核实接送" && other.checkAt == oldest.checkAt)
+        // Another device edits this watch after we open the detail sheet.
+        do {
+            try await service.respond(to: other, action: .resolve)
+            fatalError("resolved an unseen revision")
+        } catch DockError.watchChanged {}
+        let changed = try await service.fetch()!
+        guard let latest = changed.watchCue else { fatalError("missing corrected alert") }
+        precondition(latest.id == other.id && latest.revision == other.revision + 1)
+        precondition(latest.expectation == "收到接送地址")
+        do {
+            try await service.respond(to: other, action: .resolve)
+            fatalError("failed to reject a stale open sheet locally")
+        } catch DockError.watchChanged {}
+        try await service.respond(to: latest, action: .resolve)
+        let handled = try await service.fetch()!
+        precondition(handled.watchCue?.intent == "核实餐厅" && handled.threads.isEmpty)
         let now = Date()
         let week = now.addingTimeInterval(7 * 86400)
         let expiry = week.addingTimeInterval(600)

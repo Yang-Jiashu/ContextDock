@@ -17,6 +17,7 @@ sys.path[:0] = [str(ROOT / "examples"), str(ROOT / "src")]
 
 from loopback_https import HOST, Proxy, running
 
+from contextdock import attention, personal
 from contextdock.assistant import workspace
 from contextdock.remote import make_remote_server
 from contextdock.store import Store
@@ -74,7 +75,15 @@ def main(tmp):
             tmp,
             *(
                 source / f"{n}.java"
-                for n in ("AgentChoice", "Client", "Endpoint", "Changes", "EventDraft", "Timing")
+                for n in (
+                    "AgentChoice",
+                    "Client",
+                    "Endpoint",
+                    "Changes",
+                    "EventDraft",
+                    "Timing",
+                    "Watch",
+                )
             ),
             APP / "tests/ProtocolTest.java",
         ],
@@ -126,6 +135,16 @@ def main(tmp):
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(cert, key)
     store = workspace(None, tmp)
+    memory = personal.remember(store, body="合同以纸质原件为准", request_id="proof")
+    for title, year in (("稍后", 2001), ("合同回签", 2000), ("发票确认", 2000)):
+        attention.create(
+            store,
+            intent=title,
+            expectation="收到确认",
+            check_at=f"{year}-01-01T00:00:00Z",
+            request_id=title,
+            memory={"id": memory["id"], "revision": 1} if title == "合同回签" else None,
+        )
     worker = Store(store.root, "codex", home=store.path.parent, isolated=True)
     reviewer = Store(store.root, "review", home=store.path.parent, isolated=True)
     providers = {

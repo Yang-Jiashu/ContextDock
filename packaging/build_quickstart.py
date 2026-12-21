@@ -25,7 +25,8 @@ def build():
     ):
         sys.exit("Update the launcher to match the package version.")
     wheel = ROOT / "dist" / f"contextdock-{version}-py3-none-any.whl"
-    assets = [wheel, launch, folder / "README.md", ROOT / "LICENSE", ROOT / "NOTICE"]
+    demo = ROOT / "examples/attention_demo.py"
+    assets = [wheel, launch, demo, folder / "README.md", ROOT / "LICENSE", ROOT / "NOTICE"]
     for script in ("Start-Windows.cmd", "Start-Linux.sh", "Start-macOS.command"):
         assets.append(folder / script)
     name = f"ContextDock-{version}-Quickstart"

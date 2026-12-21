@@ -537,12 +537,57 @@ public final class MainActivity extends Activity {
         run(() -> client.post(op,args.run()), data -> refresh());
     }
 
+    private void reviewWatch(Watch watch) {
+        Client client=active;
+        run(() -> watch.detail(client), data -> {
+            if (active!=client || !Client.canEdit(snapshot)) return;
+            showStatus();
+            LinearLayout form=cardContainer();
+            text(form,watch.intent,19,ink);
+            text(form,watch.expectation,16,ink);
+            text(form,watch.prompt(),15,sage);
+            text(form,"核对时间  "+localTime(watch.checkAt),14,muted);
+            JSONArray evidence=data.getJSONArray("evidence");
+            for (int i=0; i<evidence.length(); i++) {
+                JSONObject item=evidence.getJSONObject(i);
+                String relation=item.optString("reason");
+                if (!relation.equals("linked") && !relation.equals("changed")) continue;
+                String kind=item.optString("type");
+                String label=kind.equals("goal")?"目标步骤":kind.equals("memory")?"记忆":"答复";
+                LinearLayout source=card(form);
+                text(source,label+" #"+item.getLong("id")+(relation.equals("changed")?" · 已更新":""),14,muted);
+                text(source,item.optString("answer",item.optString("text")),15,ink);
+            }
+            text(form,"标为已处理只结束这条关注。编辑和完整依据请看网页版。",14,muted);
+            AlertDialog ask=dialog("持续关注",form,"已处理");
+            form.addView(btn("一小时后再核对",fog,() -> {
+                ask.dismiss();
+                change("watch_act",() -> watch.action(true,Instant.now()));
+            }));
+            ask.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                ask.dismiss();
+                change("watch_act",() -> watch.action(false,Instant.now()));
+            });
+        });
+    }
+
     private void todos() throws Exception {
         JSONArray todos = snapshot.getJSONArray("todos");
         int open = 0;
         for (int i=0; i<todos.length(); i++) if (!todos.getJSONObject(i).getBoolean("done")) open++;
         text(panel,LocalDate.now().format(DateTimeFormatter.ofPattern("M月d日"))+"  ·  今天",24,ink);
         text(panel,open+" 项待完成  ·  "+scheduledCount()+" 项预约待执行",14,muted);
+        Watch watch=Watch.first(snapshot);
+        if (watch!=null) {
+            LinearLayout cue=card(panel);
+            text(cue,"持续关注  ·  "+when(watch.checkAt.toString()),14,sage);
+            TextView title=text(cue,watch.intent,17,ink);
+            title.setTypeface(Typeface.DEFAULT_BOLD);
+            title.setMaxLines(2);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            text(cue,watch.prompt(),15,muted);
+            cue.addView(btn("查看依据",fog,() -> reviewWatch(watch)));
+        }
         JSONArray threads=snapshot.getJSONArray("threads");
         if (threads.length()>0) {
             JSONObject recent=threads.getJSONObject(0);

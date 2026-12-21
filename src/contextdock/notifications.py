@@ -1,4 +1,4 @@
-"""Transient Web Push subscriptions. Task and reminder messages omit user-provided text."""
+"""Transient Web Push subscriptions. Lock-screen messages omit user-provided text."""
 
 import sqlite3
 from dataclasses import dataclass, field
@@ -22,9 +22,23 @@ class _Destination:
     reminder_after: str = field(default_factory=reminders.now_utc)
     # Each alarm retries independently of task completions and other alarms.
     alarms: dict[int, tuple[int, float]] = field(default_factory=dict)
+    # Watches share one quiet alert per endpoint. Keep only IDs and revisions.
+    watch_after: str = field(default_factory=reminders.now_utc)
+    watches: dict[tuple[int, int], tuple[int, float]] = field(default_factory=dict)
 
 
-def _payload(lang: str, task_id: int | None = None, todo_id: int | None = None) -> dict:
+def _payload(
+    lang: str, task_id: int | None = None, todo_id: int | None = None, watch_id: int | None = None
+) -> dict:
+    if watch_id is not None:
+        return {
+            "title": "ContextDock",
+            "body": "你关注的事有待确认，点按查看。"
+            if lang == "zh"
+            else "A watch needs your attention. Tap to review.",
+            "tag": f"contextdock-watch-{watch_id}",
+            "watch_id": watch_id,
+        }
     if todo_id is not None:
         return {
             "title": "ContextDock",
@@ -113,6 +127,7 @@ class Notifications:
         task_id: int | None = None,
         *,
         todo_id: int | None = None,
+        watch_id: int | None = None,
         ttl: int = 300,
     ) -> str:
         # Never hold the registry lock or a SQLite transaction during network I/O.
@@ -120,8 +135,8 @@ class Notifications:
             if target not in self._devices.values():
                 return "gone"
             subscription = target.subscription
-            payload = _payload(target.lang, task_id, todo_id)
-            if self._scope and (task_id is not None or todo_id is not None):
+            payload = _payload(target.lang, task_id, todo_id, watch_id)
+            if self._scope and any(value is not None for value in (task_id, todo_id, watch_id)):
                 payload["scope"] = self._scope
         try:
             result = self._sender.send(subscription, payload, ttl=ttl)
@@ -155,6 +170,37 @@ class Notifications:
                         continue
                 del target.alarms[item_id]
 
+    def _attend(self, targets: list[_Destination]) -> None:
+        from . import attention
+
+        through, rows = attention.due_since(self._store, min(t.watch_after for t in targets))
+        for target in targets:
+            for watch_id, revision, check_at in rows:
+                if check_at > target.watch_after:
+                    target.watches.setdefault((watch_id, revision), (0, 0))
+            # Never rewind the cursor on a wall-clock correction. The pending
+            # batch survives a database lock between discovery and delivery.
+            target.watch_after = max(through, target.watch_after)
+            # Recheck each destination after earlier network calls. A completed
+            # step, lost source or edit invalidates even an already queued cue.
+            for key, (retries, due) in list(target.watches.items()):
+                if due > monotonic():
+                    continue
+                ttl = attention.ttl_remaining(self._store, *key)
+                if not ttl:
+                    del target.watches[key]
+                    continue
+                result = self._send(target, watch_id=key[0], ttl=ttl)
+                if result == "retry" and retries < len(_BACKOFF):
+                    target.watches[key] = (retries + 1, monotonic() + _BACKOFF[retries])
+                elif result in ("sent", "gone"):
+                    # Leave the other cues in the app. Don't ring for every
+                    # item that became due while the user was away.
+                    target.watches.clear()
+                else:
+                    del target.watches[key]
+                break
+
     def poll(self) -> None:
         """Deliver in revision order. A retry stalls only the affected endpoint."""
         if not self._polling.acquire(blocking=False):
@@ -164,6 +210,8 @@ class Notifications:
                 targets = list(dict.fromkeys(self._devices.values()))
             if targets and self._reminders_enabled:
                 self._remind(targets)
+                if self._store.agent == "phone":
+                    self._attend(targets)
             now = monotonic()
             targets = [t for t in targets if t.due <= now]
             if not targets:

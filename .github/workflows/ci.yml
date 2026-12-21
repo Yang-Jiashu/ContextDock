@@ -53,6 +53,8 @@ jobs:
           else
             python -m pytest -q
           fi
+          python examples/attention_demo.py
+          python examples/check_attention_history.py
           python examples/check_remote_cli.py
       - uses: actions/upload-artifact@v6
         if: matrix.python == '3.12' && always()
@@ -79,6 +81,7 @@ jobs:
           python -m playwright install --with-deps chromium webkit
           python examples/check_dock.py
           python examples/check_activity.py
+          python examples/check_attention.py
           python examples/check_appearance.py
           python examples/check_personal.py
           python examples/check_memory_v2.py
@@ -93,6 +96,7 @@ jobs:
           python examples/check_relay.py --browser webkit
           python examples/check_graph.py --browser webkit
           python examples/check_memory_v2.py --browser webkit
+          python examples/check_attention.py --browser webkit
           python examples/check_remote.py --browser webkit
 
   migration:
@@ -181,6 +185,9 @@ jobs:
           tests/test_desktop.py tests/test_maintenance.py tests/test_updates.py tests/test_signing.py tests/test_vault.py
           tests/test_relay.py tests/test_devices.py tests/test_phone_setup.py tests/test_release_150.py tests/test_updates_staging.py
           tests/test_assistant.py tests/test_personal.py tests/test_personal_observer.py
+          tests/test_attention.py tests/test_attention_api.py tests/test_attention_links.py
+          tests/test_attention_cli.py tests/test_attention_push.py tests/test_attention_backup.py
+          tests/test_attention_intake.py tests/test_attention_workplace.py tests/test_attention_horizon.py
           tests/test_store.py tests/test_project_identity.py tests/test_brief_memory.py
           tests/test_task_versions.py tests/test_v21_interfaces.py tests/test_transfer_memory.py
           tests/test_project_backup.py tests/test_attached_backup.py

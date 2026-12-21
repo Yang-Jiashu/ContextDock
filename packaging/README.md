@@ -56,16 +56,17 @@ The smoke check verifies the checksum and bundled web assets, creates a temporar
 
 - Each CI run tests the installed wheel on Ubuntu 24.04 with Python 3.11, 3.12 and 3.13.
 - All four native runners also install the wheel on Python 3.13 and run the desktop controller, CLI, local API, goals, backup and restore, vault, import, search, scheduling, worker, pairing, notification, update and signing tests. Permission checks use the platform's capabilities. Some tests skip when symbolic links or optional tools are unavailable.
-- The Quickstart check runs each host's actual launcher in a temporary home, cancels before installation and tests local, remote, desktop, Ollama, DeepSeek and custom API menu choices with a simulated command runner. It never requests an AI response. The Linux runner uploads the shared Quickstart ZIP.
+- The Quickstart check runs each host's launcher in a temporary home, cancels before installation and tests menu routing with a simulated command runner. It also runs the bundled watch demo against the installed wheel using a scripted local reply. The Linux runner uploads the shared Quickstart ZIP.
 
 ## Personal launcher
 
-Build the launcher from a clean checkout with Python 3.11 or later. These commands produce a ZIP containing the wheel, launch scripts, user guide and license files. The first run downloads dependencies after confirmation. The launcher does not need a global ContextDock installation.
+Build the launcher from a clean checkout in a Python 3.11+ virtual environment. These commands install the wheel for verification and produce a ZIP containing the wheel, launch scripts, watch demo, user guide and license files. The first run downloads dependencies after confirmation. The launcher does not need a global ContextDock installation.
 
 ```sh
 python -m pip wheel --no-deps . --wheel-dir dist
+python -m pip install dist/contextdock-2.4.0-py3-none-any.whl
 python packaging/build_quickstart.py
 python packaging/check_launcher.py
 ```
 
-See the [Windows, macOS and Linux instructions](https://github.com/Yang-Jiashu/ContextDock/blob/v2.3.0/packaging/quickstart/README.md). Extract the entire launcher ZIP and keep the wheel in the same folder as the scripts.
+See the [Windows, macOS and Linux instructions](quickstart/README.md). Extract the entire launcher ZIP and keep the wheel in the same folder as the scripts.

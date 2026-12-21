@@ -50,6 +50,7 @@ const Activity=(()=>{
     const detail=relay&&["waiting","reviewing","needs_review"].includes(relay.status)?Relay.status(relay):
       kind==="attention"&&readOnly?tr("请在电脑上查看","Check your computer"):
       kind==="attention"?tr("打开对话检查并重新提问","Open to review and ask again"):
+      !readOnly&&turn.stale?tr("依据已变化，旧回复仅供回看","Source changed. Review the earlier reply in chat."):
       turn.answer||since(turn)||t(turn.status);
     if(turn.updated_at)item.title=thread.title+" · "+when(turn.updated_at);
     sub.append(el("span","agent-name",turn.agent),el("span","excerpt",detail));

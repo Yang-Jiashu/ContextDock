@@ -13,6 +13,14 @@ Dori keeps personal memories on your computer. Different agents can work from th
 
 [![Dori’s memory workspace with example data](docs/brand/memory-v2.webp)](docs/memory.md)
 
+## Personal Attention 1.0 · Check the decision before you act
+
+Yesterday an agent approved a simulated notification for your demo. Today you changed the requirement to a locked iPhone on cellular data. **Before filming, Dori flags the outdated answer.** Open the cue to review the goal, the new DocThinker decision and your filming preference. Mark the step complete and the cue disappears.
+
+**Source preview in ContextDock 2.4.0**. From this checkout, run `uv run python examples/attention_demo.py --serve` with [uv](https://docs.astral.sh/uv/) or choose **8** in the new Quickstart. The demo uses Chinese sample records, a scripted reply and a disposable workspace. No model key required. The stable v2.3.0 downloads above predate this feature.
+
+[Try the CLI, review local evidence and connect WorkplaceThinker or LongHorizonOS exports](docs/attention.md) · [Mobile screenshots](README.zh-CN.md#持续关注-10--在你做决定前核对一次)
+
 ## Try a handoff from development to QA
 
 After [installation](#download), run these four lines in an empty test directory. The example writes real project records under two local names, `backend` and `qa`. No model key is needed. For a standalone build, replace `contextdock` with the path to the extracted executable.

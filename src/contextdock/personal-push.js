@@ -36,7 +36,8 @@ const renderAlerts=(()=>{
       hint.textContent="";
       return;
     }
-    const purpose=phone.read_only?label("任务完成时通知我。","Get notified when tasks finish. "):label("接收任务完成通知和定时提醒。","Get task completion alerts and scheduled reminders. ");
+    const purpose=phone.read_only?label("任务完成时通知我。","Get notified when tasks finish. "):
+      label("接收任务完成通知、待办和持续关注提醒。","Get task completion alerts, reminders and watch notifications. ");
     const scope=phone.local?
       label("仅限这台电脑的浏览器，服务重启后请重新开启。","Only in this computer’s browser. Enable again after restarting the service."):
       label("请保持电脑在线。","Keep your computer online.");
