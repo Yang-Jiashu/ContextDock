@@ -244,6 +244,9 @@ class Evaluation:
         # Preserve the provider's exact string for audit, and compare against
         # the exact persisted value. Never trim or rewrite the stored answer.
         check(call["raw_answer"].strip() == item["summary"], "final answer differs")
+        # A verbatim echo may contain the correct numbers from a local check.
+        # Mark it for semantic review even when delivery was byte-accurate.
+        call["echoed_handoff"] = item["summary"] == preview.strip()
         if scope == "personal":
             turns = [
                 turn
