@@ -1,8 +1,8 @@
-# How the ContextDock 2.3.0 personal assistant works
+# How the ContextDock 2.4.0 personal assistant works
 
 [中文说明](personal-agent.zh-CN.md) · [Desktop setup](desktop.md) · [Agent relay](relay.md) · [Encrypted space](vault.md)
 
-**New in 2.0** · [Keep and correct long-term memories](memory.md) · [Review DocThinker imports](docthinker.md) · [Share project decisions with agents](project-memory.md)
+[Track an expected result](attention.md) · [Keep and correct long-term memories](memory.md) · [Review DocThinker imports](docthinker.md) · [Share project decisions with agents](project-memory.md)
 
 ## Plan a Saturday museum trip
 
@@ -17,6 +17,10 @@ A personal agent works toward a goal you delegate, uses context and tools within
 </p>
 
 These Chinese-language examples use sample data and simulated workers. No tickets were checked or booked.
+
+## Check a missing confirmation
+
+Link a [watch](attention.md) to the ticket step and set Friday evening as the check time. If the step remains open, Dori can prompt you to verify the booking. An agent’s route suggestion does not prove you have tickets. Check the confirmation yourself, then tick the step to clear the cue. Dori relies on records you provide and has no automatic access to your email.
 
 ## Decide when to share the first answer
 

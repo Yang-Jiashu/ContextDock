@@ -1,19 +1,22 @@
 # Changelog
 
-## 2.4.0 (unreleased)
+## 2.4.0
 
 **[持续关注 1.0.0](docs/attention.zh-CN.md)** · 记录你在等什么、何时核对。把目标、长期记忆和 Agent 答复放在一起核实。电脑和手机只在今天页突出一条到期提醒。新版快速启动包选择 **8** 体验临时演示。
 
 - [Personal Attention](docs/attention.md) tracks expected outcomes in the private workspace. Review suggestions locally, inspect sources and decide which records to send. A model answer alone cannot complete a goal.
 - Preview selected WorkplaceThinker and LongHorizonOS snapshots. Confirm one digest to save the proposed watch and its evidence together. Follow revisions of imported DocThinker decisions and flag stale replies.
 - Use the CLI and paired web app to manage watches. Native iPhone and Android clients can review, defer and resolve the next check in the foreground. Optional web notifications omit personal text.
-- Restore older private backups. After first saving a watch, use a watch-aware version to restore the new private backup format. Back up before trying the preview.
+- Restore older private backups. After first saving a watch, use a watch-aware version to restore the new private backup format. Back up before upgrading.
+- Ask workers to compare specific requirements with observed facts, preserve reference IDs and flag missing evidence. Check real model replies and handoffs separately with the [live evaluation guide](docs/live-eval.zh-CN.md).
+- Preview an exact calculation for supported fixed-total questions before sending a selection of English or Chinese records. Ambiguous selections and unrelated questions receive no calculation.
+- Include the interactive attention demo in the Starter ZIP and verify that its contents match the Quickstart build.
 
 ## 2.3.0
 
-**同一段对话，换个 Agent 接着做。** 在电脑上[选择执行器或接入自己的 API](docs/providers.zh-CN.md)，用配对手机切换助手，确认前核对模型和上下文。iPhone 用 Safari 添加到主屏幕即可开启任务通知。原生 IPA 需要自行签名，模拟器包仅供 Mac 上的 Xcode 使用。[升级与迁移](README.zh-CN.md#升级到-v230)
+**同一段对话，换个 Agent 接着做。** 在电脑上[选择执行器或接入自己的 API](docs/providers.zh-CN.md)，用配对手机切换助手，确认前核对模型和上下文。iPhone 用 Safari 添加到主屏幕即可开启任务通知。原生 IPA 需要自行签名，模拟器包仅供 Mac 上的 Xcode 使用。[升级与迁移](docs/project-backup.zh-CN.md)
 
-**Upgrade from 2.2** · Finish running tasks and back up personal and shared data separately. Install 2.3.0 on both ends of a migration before creating new project backups. Restart clients, pair devices again and re-enable notifications. [Upgrade guide](README.md#upgrade-to-v230)
+**Upgrade from 2.2** · Finish running tasks and back up personal and shared data separately. Install 2.3.0 on both ends of a migration before creating new project backups. Restart clients, pair devices again and re-enable notifications. [Upgrade guide](docs/project-backup.md)
 
 - [Choose a harness or bring an API](docs/providers.md). Use the official DeepSeek Harness, the direct DeepSeek API or a custom Chat Completions, Responses or Messages endpoint. Reuse named profiles and configure separate gateways for Codex and Claude Code.
 - Start, test and switch assistants from the computer. Keep API keys out of profiles and phone controls. Bind confirmations to the selected model and worker across the web, Android and iOS.

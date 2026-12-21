@@ -1,8 +1,8 @@
-# ContextDock 2.3.0 的个人助理如何工作
+# ContextDock 2.4.0 的个人助理如何工作
 
 [English](personal-agent.md) · [桌面控制窗口](desktop.zh-CN.md) · [双人接力](relay.zh-CN.md) · [加密空间](vault.zh-CN.md)
 
-**2.0 新功能** · [保存与更正长期记忆](memory.zh-CN.md) · [核对 DocThinker 导入](docthinker.zh-CN.md) · [跨 Agent 共享项目决策](project-memory.zh-CN.md)
+[持续关注你在等的结果](attention.zh-CN.md) · [保存与更正长期记忆](memory.zh-CN.md) · [核对 DocThinker 导入](docthinker.zh-CN.md) · [跨 Agent 共享项目决策](project-memory.zh-CN.md)
 
 ## 先拿“周六带家人去看展”试一次
 
@@ -17,6 +17,10 @@
 </p>
 
 以上使用测试数据和模拟执行器。模型没有实际去展馆网站查票，也没有替用户订票。
+
+## 一直没收到确认，什么时候该问一句
+
+给「确认门票」这个步骤添加[持续关注](attention.zh-CN.md)，把核对时间设为周五晚上。如果到时这一步还没勾选，小渡会提醒你核实。即使 Agent 已经给出了路线，也不能据此判断买到了票。小渡只根据你提供的记录核对，不会自动读取邮箱。确认出票后勾选这一步，提醒就会撤下。
 
 ## 什么时候把答复交给第二个 Agent
 

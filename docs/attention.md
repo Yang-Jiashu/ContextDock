@@ -2,13 +2,13 @@
 
 [简体中文](attention.zh-CN.md) · [Personal assistant](personal.md) · [Phone setup](phone-check.md)
 
-**For the ContextDock 2.4.0 source preview.** Attention has its own feature version, 1.0.0. The published 2.3.0 clients predate Watches.
+**[ContextDock v2.4.0](../README.md#download)** includes Attention 1.0.0. Use the web app to create and manage watches. For native phone access, upgrade both the host and the phone app to v2.4.0 and pair with full access.
 
 On Wednesday, a browser simulation passes. On Thursday, you decide Friday’s video has to show a real iPhone receiving a task completion alert on its lock screen over cellular data. Dori can tell you that the earlier review used the old criteria. If you check off the recording before the shoot, Dori stays quiet.
 
 ## Replay the change in one minute
 
-From this source checkout with Python 3.11 or newer and [uv](https://docs.astral.sh/uv/), run the following commands.
+For the interactive demo, choose **8** in the [Quickstart launcher](../packaging/quickstart/README.md#english). To try both terminal and interactive modes from the source directory, use Python 3.11 or newer and [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv sync --locked

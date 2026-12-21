@@ -1,12 +1,12 @@
 # ContextDock for Android · 原生伴侣测试版
 
-> [持续关注 1.0](../../docs/attention.zh-CN.md) 需要电脑和手机都使用 2.4.0 预览版。下方 2.3.0 稳定版下载不含此功能。
+> 使用[持续关注 1.0](../../docs/attention.zh-CN.md)时，请将电脑和原生客户端都升级到 v2.4.0，选择「手机可操作」并重新配对。原生应用在前台同步关注，锁屏推送请在手机网页版开启。
 
 Android 8.0 及以上。界面为简体中文，使用 Android 平台控件和 HTTPS API。电脑保管工作空间、模型凭证和任务记录。手机可以使用移动数据，无需和电脑连接同一 Wi-Fi。
 
-## 安装 v2.3.0
+## 安装 v2.4.0
 
-在 [GitHub Release](https://github.com/Yang-Jiashu/ContextDock/releases/tag/v2.3.0) 下载 `ContextDock-2.3.0-android-test.apk`，用同一发布页的 `SHA256SUMS` 核对文件。每次构建使用独立的临时测试签名。**若已安装其他测试包，请先在旧应用断开配对，卸载后再安装新版。** 电脑上的对话、待办和记忆会保留。安装后用新的配对码连接。
+在 [GitHub Release](https://github.com/Yang-Jiashu/ContextDock/releases/tag/v2.4.0) 下载 `ContextDock-2.4.0-android-test.apk`，用同一发布页的 `SHA256SUMS` 核对文件。每次构建使用独立的临时测试签名。**若已安装其他测试包，请先在旧应用断开配对，卸载后再安装新版。** 电脑上的对话、待办和记忆会保留。安装后用新的配对码连接。
 
 ## 从手机连接
 
@@ -106,7 +106,7 @@ The app uses Java and Android platform APIs. There is no WebView, analytics libr
 ```sh
 cd mobile/android
 bash build.sh
-sha256sum build/ContextDock-2.3.0-android-test.apk
+sha256sum build/ContextDock-2.4.0-android-test.apk
 ```
 
 The script generates a temporary test key, signs the APK, verifies the signature and ZIP alignment, and checks the signed package ID, version code and version name. It deletes the key on exit. Every build has a different signature and hash. **Uninstall the previous preview before installing another build.** This is a sideloaded test package. A production release requires a stable, separately managed signing key.

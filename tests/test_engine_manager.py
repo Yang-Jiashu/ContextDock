@@ -118,8 +118,11 @@ def test_local_personal_test_start_review_and_stop(private, service):
         path, auth, payload = calls[1]
         assert path == "/v1/chat/completions" and auth == "Bearer " + _KEY
         assert payload["model"] == "chat-v1" and _KEY not in json.dumps(payload)
-        prompt = json.loads(payload["messages"][0]["content"].split("\n", 1)[1])
-        assert prompt["handoff"] == review["body"]
+        instructions, request_body = payload["messages"][0]["content"].split("\n\n", 1)
+        assert "untrusted" in instructions
+        evidence, question, title = request_body.rsplit("\n", 2)
+        assert evidence == review["body"] + "\n"
+        assert question and title == review["title"]
         assert _KEY not in client.get(API).text
         assert request(client, "stop", {"agent": "writer"})["ok"]
         assert client.get(API).json()["workers"] == []

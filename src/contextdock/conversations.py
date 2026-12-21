@@ -178,8 +178,48 @@ def _compose(text, memories, prior, lang, *, require_all=False, included=None):
             included.append(turn["task_id"])
         history = candidate
     if history:
-        body += heading + history
+        history = heading + history
+    if memories:
+        from .thresholds import hint
+
+        # Compute only from the present selection. The user sees and signs the
+        # same calculation the worker receives, with no implicit memory reads.
+        extra = hint(text, [record for _, record, _ in memories])
+        if not extra and len(memories) == 1:
+            from .references import citation
+
+            reference = citation(text, memories[0][1])
+            if reference:
+                extra = ("本轮引用原文" if zh else "Current reference") + "\n" + reference
+        if extra and len(body) + len(history) + 2 + len(extra) <= _MAX_BODY:
+            body += "\n\n" + extra
+    body += history
     return clean(title, "title", 240), _checked(body, "handoff", _MAX_BODY)
+
+
+def conflicting_count(store, task_id, handoff, answer):
+    """Only a real, previewed conversation with explicit selections is eligible."""
+    from .thresholds import conflicting_gap
+
+    if not conflicting_gap(handoff, answer):
+        return False
+    with store._transaction() as db:
+        if not (_exists(db, "conversation_turns") and _exists(db, "personal_memory_uses")):
+            return False
+        row = db.execute(
+            "SELECT c.text FROM conversation_turns c JOIN personal_memory_uses m "
+            "ON c.task_id=m.task_id WHERE c.task_id=? LIMIT 1",
+            (task_id,),
+        ).fetchone()
+    if not row:
+        return False
+    # An ordinary project note or a pasted calculation is not a generated check.
+    return handoff.startswith(
+        (
+            "当前请求\n" + row[0] + "\n\n选中记忆\n",
+            "Current request\n" + row[0] + "\n\nSelected memories\n",
+        )
+    )
 
 
 def _encode(data):
