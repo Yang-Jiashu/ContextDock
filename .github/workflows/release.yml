@@ -100,3 +100,29 @@ jobs:
             fi
           done
           gh release view "$TAG" --json assets --jq '.assets[] | [.name, .digest] | @tsv'
+      - name: Download the draft again and compare every file with the build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.assemble.outputs.tag }}
+        run: |
+          gh release download "$TAG" --dir downloads
+          diff -qr assets downloads
+          (cd downloads && sha256sum -c SHA256SUMS)
+          id=$(gh release view "$TAG" --json apiUrl --jq '.apiUrl | split("/") | last')
+          [[ "$id" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/releases/$id" --jq '{
+            id,tag_name,name,draft,prerelease,target_commitish,
+            assets: [.assets[] | {name,digest,size,state}]
+          }' > metadata.json
+          jq -e '.draft and (.prerelease | not)' metadata.json
+      - uses: actions/upload-artifact@v6
+        with:
+          name: verified-draft
+          path: |
+            metadata.json
+            downloads/
+            !downloads/*.tar.gz
+            !downloads/*-windows-x86_64.zip
+          retention-days: 7
+          compression-level: 0
