@@ -100,7 +100,10 @@ def exempt_choice(text):
         len(parts) > 1
         and not re.search(r"本人|我|当事人|\bi\b", last)
         and any(
-            re.search(r"符合(?:须办|办理|补办)条件|(?:仍|因而|故)(?:须|需)|\bmust\b", clause)
+            re.search(
+                r"符合(?:须办|办理|补办)条件|(?<![不未])触发.{0,12}(?:要求|义务|条件)|(?:仍|因而|故)(?:须|需)|\bmust\b",
+                clause,
+            )
             for clause in parts[:-1]
         )
     ):

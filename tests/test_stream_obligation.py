@@ -464,3 +464,68 @@ def test_only_permitted_route_with_a_required_action_is_not_optional():
         "尚未办证",
         "在大厅办证",
     )
+
+
+def test_exemption_at_one_site_cannot_cancel_explicit_duty_at_another():
+    assert check(
+        ["提前入园须预约。"],
+        "两队都要参观。",
+        "一队提前到场，触发预约要求；二队晚到，无需行动。",
+        "预约",
+    )
+
+
+@pytest.mark.parametrize("second", ["须办", "不明", "照旧"])
+def test_allow_only_one_independent_read_of_ambiguous_limit(second):
+    from contextdock.stream_decision import _resolve
+
+    records = [
+        fake_row(1, "余量是六十斤。", "observation", 1, 1),
+        fake_row(2, "整包交接。", "observation", 3, 1),
+        fake_row(3, "超过余量须增派运力。", "observation", 4, 1),
+    ]
+    goal = fake_row(4, "我要发四十公斤货。", "personal", 2, 1)
+    calls = []
+
+    def complete(model, port, prompt, data, schema, limit):
+        calls.append((prompt, data.copy()))
+        answer = "不明" if len(calls) == 1 else second
+        return {
+            "适用条件": "超额",
+            "本人情况": "超出十公斤",
+            "裁定": answer,
+            "通知编号": 2 if answer == "须办" else 0,
+            "办理原文": "增派运力" if answer == "须办" else "",
+        }
+
+    result = _resolve(complete, "stub", 12345, "zh", records, goal)
+    assert bool(result) == (second == "须办")
+    assert len(calls) == 2 and calls[0][0] != calls[1][0] and calls[0][1] == calls[1][1]
+    assert "超出十公斤" not in str(calls[1][1])
+
+
+@pytest.mark.parametrize(
+    ("cue", "expected"), [("我可以接受先减轻行李重量。", 2), ("我只带小包。", 1)]
+)
+def test_conditional_remedy_requires_check_before_counting_it_as_done(cue, expected):
+    from contextdock.stream_decision import _resolve
+
+    records = [
+        fake_row(1, "行李重八公斤。", "observation", 1, 1),
+        fake_row(2, "班次照旧。", "observation", 2, 1),
+        fake_row(3, "超过六公斤须重新打包。", "observation", 3, 1),
+    ]
+    calls = []
+
+    def complete(model, port, prompt, data, schema, limit):
+        calls.append(prompt)
+        return {
+            "适用条件": "超出六公斤",
+            "本人情况": "计划六公斤",
+            "裁定": "照旧",
+            "通知编号": 0,
+            "办理原文": "",
+        }
+
+    assert not _resolve(complete, "stub", 12345, "zh", records, fake_row(4, cue, "personal", 2, 1))
+    assert len(calls) == expected
