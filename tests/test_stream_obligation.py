@@ -662,3 +662,92 @@ def test_available_assistance_needs_allocation():
     goal = fake_row(4, "我只有一名工作人员。", "personal", 2, 1)
     assert _resolve(complete, "stub", 12345, "zh", records, goal) == records[-1]
     assert len(calls) == 2 and calls[0][0] != calls[1][0] and calls[0][1] == calls[1][1]
+
+
+def test_related_source_only_supplies_attributes_in_its_own_field():
+    from contextdock.stream_decision import _related_record
+
+    selected = fake_row(1, "我选择橙色涂层。", "personal", 6, 1)
+    sheet = fake_row(2, "我的材料表写明橙色涂层须晾一天。", "reported", 1, 2)
+    state = {"prior": []}
+    assert _related_record([sheet], selected, state) == sheet
+    for changes in [
+        {"topic": "unrelated"},
+        {"truncated": True},
+        {"text": "我打算改用橙色涂层。"},
+        {"text": "我是李明，我有橙色涂层。"},
+        {"text": "我家还有蓝色油漆。"},
+        {"at": selected["at"]},
+    ]:
+        assert _related_record([sheet | changes], selected, state) is None
+    assert _related_record([sheet], selected, {"prior": [2]}) is None
+    from contextdock.stream_decision import assess
+
+    data = {}
+
+    def answer(model, port, prompt, evidence, schema, limit):
+        data.update(evidence)
+        return {
+            "适用条件": "未干",
+            "本人情况": "选用了橙色涂层",
+            "裁定": "须办",
+            "通知编号": 1,
+            "办理原文": "延后运输",
+        }
+
+    selected["perspective"] = {"anchors": [], "prior": [], "cross_source": True}
+    notice = fake_row(3, "橙色涂层未干请延后运输。", "observation", 7, 3)
+    plan = {"purpose": [1], "change": [3], "schedule": [], "resolution": []}
+    result = assess([sheet, selected, notice], plan, "zh", "stub", 12345, answer)
+    assert sheet["text"] == data["关联记录（独立来源，身份未核实）"]
+    assert "原计划" not in data and sheet["text"] not in data["历史"]
+    assert sheet["id"] in result["evidence"]
+
+
+@pytest.mark.parametrize("second", [0, 1, 2])
+def test_multisentence_action_requires_independent_single_source_quote(second):
+    from contextdock.stream_decision import _resolve
+
+    notices = [
+        fake_row(1, "请到前台换卡。可以带照片。", "observation", 5, 1),
+        fake_row(2, "请到后门换卡。", "observation", 6, 1),
+    ]
+    user = fake_row(4, "我需要换卡。", "personal", 4, 2)
+    calls = []
+
+    def complete(model, port, prompt, data, schema, limit):
+        calls.append(prompt)
+        return {
+            "适用条件": "须换卡",
+            "本人情况": "换卡",
+            "通知编号": 1 if len(calls) == 1 else second,
+            "裁定": "须办" if len(calls) == 1 or second else "不明",
+            "办理原文": notices[0]["text"]
+            if len(calls) == 1
+            else ["", "前台换卡", "后门换卡"][second],
+        }
+
+    result = _resolve(complete, "stub", 12345, "zh", notices, user)
+    assert (result is notices[0]) == (second == 1)
+    assert len(set(calls)) == 2
+
+
+def test_fee_check_cannot_assume_a_manual_intervention_is_automatic():
+    from contextdock.stream_decision import _resolve
+
+    calls = []
+
+    def complete(model, port, prompt, data, schema, limit):
+        calls.append(prompt)
+        return {
+            "适用条件": "有缺口",
+            "本人情况": "少十元",
+            "通知编号": 0 if len(calls) == 1 else 1,
+            "裁定": "不明" if len(calls) == 1 else "须办",
+            "办理原文": "" if len(calls) == 1 else "补写差额单",
+        }
+
+    records = [fake_row(1, "未收齐由计费员补写差额单，收齐自动结清。", "observation", 4, 2)]
+    user = fake_row(4, "我收到的账单少十元。", "personal", 3, 1)
+    assert _resolve(complete, "stub", 12345, "zh", records, user) == records[0]
+    assert len(set(calls)) == 2
