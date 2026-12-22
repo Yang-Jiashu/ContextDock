@@ -6,6 +6,7 @@ import os
 import time
 from pathlib import Path
 
+from . import stream
 from .store import Store
 
 _ASK = {"agent", "text", "thread_id", "memory_ids", "lang"}
@@ -13,6 +14,7 @@ _RELAY = {"text", "agent", "reviewer", "lang"}
 _WATCH = {"intent", "expectation", "check_at", "step", "memory"}
 _REF = {"watch_id", "expected_revision"}
 _FIELDS = {
+    **stream.FIELDS,
     "watch_create": _WATCH | {"request_id"},
     "watch_edit": _WATCH | _REF,
     "watch_act": _REF | {"action", "until"},
@@ -114,12 +116,15 @@ def snapshot(store, phone, *, plans=None, relays=None, tasks_only=False):
 
         state["watches"], state["watch_links"] = attention.snapshot(store)
         state["attention_version"] = attention.VERSION
+        badge = stream.badge(store, isinstance(phone, dict) and phone.get("local") is True)
+        if badge is not None:
+            state["stream"] = badge
     # The task revision alone excludes memories, reminders and worker expiry.
     body = json.dumps(state, ensure_ascii=False, separators=(",", ":")).encode()
     return body, '"' + hashlib.sha256(body).hexdigest() + '"'
 
 
-def mutate(store, path, data, device, *, planner=None):
+def mutate(store, path, data, device, *, planner=None, local=False):
     from . import conversations, goals, personal, reminders
 
     key = path.removeprefix("/api/personal/")
@@ -136,6 +141,8 @@ def mutate(store, path, data, device, *, planner=None):
         raise ValueError("Refresh and confirm the current memory revision before deleting")
     if set(data) != expected:
         raise ValueError("Unexpected or missing fields")
+    if key.startswith("stream_"):
+        return stream.web(store, key, data, local)
     if key.startswith("watch_"):
         from . import attention, attention_links
 

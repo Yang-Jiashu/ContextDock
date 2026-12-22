@@ -1,8 +1,10 @@
-# How the ContextDock 2.4.0 personal assistant works
+# How the ContextDock 3.0.0 personal assistant works
 
 [中文说明](personal-agent.zh-CN.md) · [Desktop setup](desktop.md) · [Agent relay](relay.md) · [Encrypted space](vault.md)
 
 [Track an expected result](attention.md) · [Keep and correct long-term memories](memory.md) · [Review DocThinker imports](docthinker.md) · [Share project decisions with agents](project-memory.md)
+
+**New in 3.0**　[Find changes worth reviewing](stream-mind.md) in connected records. See how the assistant handles conflicting criteria, missed updates, longer trends and feedback.
 
 ## Plan a Saturday museum trip
 

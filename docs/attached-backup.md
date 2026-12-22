@@ -4,7 +4,7 @@
 
 If you started the assistant with `contextdock --project DIR personal`, your saved memories, to-dos, goals and [watches](attention.md) belong to that project's assistant. To move them, create **two separate encrypted files** from the same project. Only the private file contains the assistant's private tables. Anything you previously sent into a shared task or handoff remains in the shared journal.
 
-Use v2.4.0 on both computers when moving watches. Check that `contextdock backup --help` lists `--attached`. The original 2.2.0 downloads lack this option. Older shared archives still restore on updated builds. To migrate the private records as well, make both files again with an updated build.
+Use v3.0.0 on both computers when moving watches. Check that `contextdock backup --help` lists `--attached`. The original 2.2.0 downloads lack this option. Older shared archives still restore on updated builds. To migrate the private records as well, make both files again with an updated build.
 
 ## On the original computer
 

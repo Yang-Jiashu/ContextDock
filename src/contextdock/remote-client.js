@@ -97,6 +97,10 @@ async function startRemote() {
     navigator.serviceWorker.addEventListener("message",event=>{
       if (event.source!==navigator.serviceWorker.controller) return;
       if (event.data?.scope!==serviceScope) return expiredAlert();
+      if (event.data?.insight===1 && $("personal-link")) {
+        location.assign("/#insight=1&scope="+serviceScope);
+        return;
+      }
       if (event.data?.todo && $("personal-link")) {
         location.assign("/#todo="+Number(event.data.todo)+"&scope="+serviceScope);
         return;

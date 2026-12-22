@@ -22,6 +22,13 @@ def check(binary: Path) -> None:
     modules = archive.open_embedded_archive("PYZ.pyz").toc
     for module in (
         "api_provider",
+        "stream",
+        "stream_sources",
+        "stream_model",
+        "stream_mind",
+        "stream_actions",
+        "stream_alerts",
+        "stream_cli",
         "attention",
         "attention_cli",
         "attention_links",
@@ -41,6 +48,8 @@ def check(binary: Path) -> None:
         "phone.js",
         "phone.css",
         "personal.css",
+        "stream.css",
+        "stream.js",
         "attention.css",
         "attention.js",
         "dock.css",

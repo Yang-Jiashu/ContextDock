@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="/capture.css"><link rel="stylesheet" href="/actions.css">
 <script defer src="/capture.js"></script><script defer src="/actions.js"></script>
 <link rel="stylesheet" href="/goals.css"><script defer src="/goals.js"></script>
+<link rel="stylesheet" href="/stream.css"><script defer src="/stream.js"></script>
 <link rel="stylesheet" href="/attention.css"><script defer src="/attention.js"></script>
 <script defer src="/continuity.js"></script><script defer src="/memory-source.js"></script>
 <link rel="stylesheet" href="/memory-library.css"><script defer src="/memory-library.js"></script>
@@ -151,6 +152,7 @@
       </section>
       <div id="home-info" hidden>
         <div id="shortcuts"></div>
+        <button id="stream-cue" hidden></button>
         <button id="watch-cue" hidden></button>
         <section class="home-block" id="activity">
           <div class="line"><h2 data-t="activity"></h2><button id="relay-open" hidden><svg><use href="#i-route"/></svg><span></span></button><button class="text" id="all-chats"><span data-t="allChats"></span><svg><use href="#i-next"/></svg></button></div>
@@ -162,6 +164,7 @@
         <section class="home-block" id="agenda">
           <div class="line">
             <h2 data-t="yourDay"></h2>
+            <button class="text" id="stream-open" hidden></button>
             <button class="text" id="watch-open" hidden><svg><use href="#i-watch"/></svg><span data-t="watch"></span></button>
             <button class="text" id="all-todos"><span data-t="all"></span><svg><use href="#i-next"/></svg></button>
           </div>

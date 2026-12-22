@@ -4,7 +4,9 @@
 
 小渡（Dori）是 ContextDock 的个人助理。你的对话、目标、待办和已保存的记忆都保存在电脑上。只在电脑上管理待办和偏好时，不需要手机、Tailscale 或 AI 账号。需要模型回答时再接入 Codex、Claude Code、DeepSeek Harness、本机 Ollama 或直接调用 API。
 
-**v2.4.0**　建议先在电脑试用，再为手机[连接自检](phone-check.zh-CN.md)。手机只读时可以看近期对话和接收完成通知。如需派发任务，请选择手机可操作。请通过桌面[设备管理](devices.zh-CN.md)撤销旧设备。
+**v3.0.0**　建议先在电脑试用，再为手机[连接自检](phone-check.zh-CN.md)。手机只读时可以看近期对话和接收完成通知。如需派发任务，请选择手机可操作。请通过桌面[设备管理](devices.zh-CN.md)撤销旧设备。
+
+**发现未提前安排的变化。** 在电脑的普通个人空间打开「洞察 → 信息来源 → 连接我的记录」。先读授权范围和缓存说明。要接入其他资料，请在电脑上[选择本地来源](stream-sources.zh-CN.md)。打开建议可以[查看判断依据](stream-mind.zh-CN.md)和[预览行动计划](stream-actions.zh-CN.md)。本机的来源缓存以明文保存，项目和加密空间不提供此功能。
 
 要加密日常记录，在桌面勾选[加密空间](vault.zh-CN.md)。命令行首次运行 `contextdock personal --create-vault --open`，需要复制旧记录时同时加 `--import-existing`。原明文会保留。以后每次用 `personal --vault`，包括另开的只读服务。省略此参数将打开普通空间。
 
@@ -42,10 +44,10 @@ Windows、macOS 和 Linux 都可以用 Python 3.11 或以上版本运行。升�
 | 你使用的安装方式 | 在电脑上操作 |
 | --- | --- |
 | [uv](https://docs.astral.sh/uv/) | 在解压的源码目录执行 `uv tool install .`。从旧版升级用 `uv tool install --force .`。 |
-| Python 虚拟环境 | 在已激活的环境里执行 `python -m pip install --upgrade ./contextdock-2.4.0-py3-none-any.whl`。从源码安装则在源码目录用 `python -m pip install --upgrade .`。 |
+| Python 虚拟环境 | 在已激活的环境里执行 `python -m pip install --upgrade ./contextdock-3.0.0-py3-none-any.whl`。从源码安装则在源码目录用 `python -m pip install --upgrade .`。 |
 | 独立程序 | [按系统和处理器选择构建](../packaging/README.md)。升级时保留原路径，或更新已有 MCP 客户端的启动路径。 |
 
-用 `contextdock --version` 核对已安装的版本，上表以 v2.4.0 的 wheel 文件为例。可执行 `contextdock check-update`，按需向 GitHub 查询最新正式版。独立版可开启[自动下载与校验](updates.zh-CN.md)，确认后启动新版。Windows PowerShell 找不到命令时，若用 uv 安装，可执行 `uv tool update-shell` 后重开终端。独立程序可按实际路径启动，例如 `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" --lang zh personal --open`。
+用 `contextdock --version` 核对已安装的版本，上表以 v3.0.0 的 wheel 文件为例。可执行 `contextdock check-update`，按需向 GitHub 查询最新正式版。独立版可开启[自动下载与校验](updates.zh-CN.md)，确认后启动新版。Windows PowerShell 找不到命令时，若用 uv 安装，可执行 `uv tool update-shell` 后重开终端。独立程序可按实际路径启动，例如 `& "C:\Tools\ContextDock\contextdock-windows-x86_64.exe" --lang zh personal --open`。
 
 ## 先试三句话
 

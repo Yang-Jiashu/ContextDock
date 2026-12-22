@@ -9,7 +9,7 @@
 使用已登录的新版 [GitHub CLI](https://cli.github.com/) 和可信发布标签对应的完整提交 SHA。以下 Linux 示例在已获取标签的本地仓库中执行。请替换成实际下载的版本和解压后的可执行文件路径。
 
 ```sh
-commit=$(git rev-parse 'v2.4.0^{commit}') &&
+commit=$(git rev-parse 'v3.0.0^{commit}') &&
 gh attestation verify ./contextdock-linux-x86_64 \
   --repo Yang-Jiashu/ContextDock \
   --signer-workflow Yang-Jiashu/ContextDock/.github/workflows/ci.yml \

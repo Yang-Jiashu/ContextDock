@@ -9,7 +9,7 @@ Extract the release archive first. The GitHub attestation covers the **executabl
 Use a recent, authenticated [GitHub CLI](https://cli.github.com/) and the full commit SHA of the trusted release tag. In a local clone with the tag fetched, the following example checks Linux. Substitute the path of your extracted executable and the version you downloaded.
 
 ```sh
-commit=$(git rev-parse 'v2.4.0^{commit}') &&
+commit=$(git rev-parse 'v3.0.0^{commit}') &&
 gh attestation verify ./contextdock-linux-x86_64 \
   --repo Yang-Jiashu/ContextDock \
   --signer-workflow Yang-Jiashu/ContextDock/.github/workflows/ci.yml \

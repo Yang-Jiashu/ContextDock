@@ -180,6 +180,8 @@ class RemoteServer(AddressHTTPServer):
                 "goals.js",
                 "attention.js",
                 "attention.css",
+                "stream.css",
+                "stream.js",
                 "graph.css",
                 "graph-pack.js",
                 "graph-view.js",
@@ -580,6 +582,28 @@ class RemoteRequest(PhoneRequest):
         try:
             if self.path in s.engine_routes:
                 return self._engine_action(digest, data)
+            if (
+                s.personal
+                and s.edit
+                and self.path in ("/api/personal/stream_keep", "/api/personal/stream_approve")
+            ):
+                from . import stream
+
+                if not self._session(digest):
+                    return self._respond(401, {"error": "Pair this browser"})
+                if not stream.allowed(s.store, s.local):
+                    return self._respond(403, {"error": "Local access required"})
+                if not s.capture_limit.acquire(blocking=False):
+                    return self._respond(429, {"error": "A local check is in progress"})
+                started = time.monotonic()
+                try:
+                    stream.sync(s.store)
+                finally:
+                    s.capture_limit.release()
+                if time.monotonic() - started > 9:
+                    return self._respond(
+                        503, {"error": "Slow source. Check the connection and try again."}
+                    )
             with s.lock:
                 if self.path == "/api/pair":
                     if set(data) != {"code"} or self._session(digest):
@@ -673,7 +697,9 @@ class RemoteRequest(PhoneRequest):
     def _edit(self, data, device):
         store = self.server.store
         if self.server.personal and self.path in assistant.ROUTES:
-            return assistant.mutate(store, self.path, data, device, planner=self.server.planner)
+            return assistant.mutate(
+                store, self.path, data, device, planner=self.server.planner, local=self.server.local
+            )
         keys = {"task_id", "revision"}
         if self.path == "/api/preview" and set(data) == keys:
             return _dispatch_preview(store, device, **data)
@@ -901,15 +927,19 @@ def serve_remote(
                         raise
                 if stopped():
                     return
+                from .stream import running as stream_session
                 from .worker import worker_group
 
-                with worker_group(
-                    store,
-                    workers or [],
-                    adapters=adapters,
-                    ollama_model=ollama_model,
-                    provider_connections=provider_connections,
-                ) as running:
+                with (
+                    stream_session(store, personal and edit),
+                    worker_group(
+                        store,
+                        workers or [],
+                        adapters=adapters,
+                        ollama_model=ollama_model,
+                        provider_connections=provider_connections,
+                    ) as running,
+                ):
                     if on_ready is not None:
                         on_ready(server)
                     elif local:

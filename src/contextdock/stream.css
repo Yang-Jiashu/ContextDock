@@ -1,0 +1,24 @@
+#stream-cue,.stream-card{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;height:auto;padding:17px 18px;text-align:left;white-space:normal;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:17px;transition:background .15s ease,border-color .15s ease}
+#stream-cue{grid-column:1/-1;margin-top:16px;background:linear-gradient(112deg,var(--warm),var(--surface));border-color:var(--edge)}
+#stream-cue>div,.stream-card>div{min-width:0;flex:1;overflow-wrap:anywhere}
+#stream-cue svg,.stream-card svg{flex:none;color:var(--accent);width:20px;height:20px}
+.stream-card:hover,#stream-cue:hover{border-color:var(--accent)}
+#stream-cue small,.stream-card small{display:block;color:var(--accent);margin:0 0 5px;font-size:12px}
+#stream-cue strong,.stream-card strong{display:block;font-size:16px;line-height:1.5;font-weight:630}
+.stream-panel{display:grid;gap:13px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere;line-height:1.55}
+.stream-panel p{white-space:pre-line;color:var(--body);margin:4px 0;font-size:14px}
+.stream-intro{padding:24px;background:var(--warm);border-radius:18px}
+.stream-intro svg{width:28px;height:28px;color:var(--accent);margin-bottom:10px}
+.stream-panel h3{font-size:20px;margin:4px 0;line-height:1.42}
+.stream-panel small,.stream-group code{display:block;white-space:pre-line;color:var(--muted);font-size:13px}
+.stream-suggest,.stream-group code{padding:14px;background:var(--panel);border-radius:13px}
+.stream-group{padding:10px 0;border-top:1px solid var(--line);min-width:0}
+.stream-group summary{cursor:pointer;color:var(--ink);font-weight:610;padding:7px 0}
+.stream-group>*+*{margin-top:10px}
+.stream-group .light{margin-right:6px}
+.stream-row,.stream-votes{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.stream-row span{color:var(--body);font-size:14px}
+.stream-votes button,.stream-row button{min-height:40px;font-size:14px}
+.stream-panel input,.stream-panel select{width:100%;min-width:0;max-width:100%}
+@media(max-width:550px){#stream-cue{padding:14px;gap:10px}#stream-cue strong{font-size:15px}#agenda .line{gap:6px;flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){#stream-cue,.stream-card{transition:none}}

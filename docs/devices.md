@@ -2,7 +2,7 @@
 
 [简体中文](devices.zh-CN.md) · [Desktop setup](desktop.md) · [Phone pairing](personal.md#pair-a-phone-and-enable-alerts)
 
-In ContextDock 2.4.0, open **Devices** in the desktop window while **View on phone** or **Full access** is running. This control is available only on the computer. In v1.4.1, stop phone access and pair trusted devices again to remove a lost phone.
+In ContextDock 3.0.0, open **Devices** in the desktop window while **View on phone** or **Full access** is running. This control is available only on the computer. In v1.4.1, stop phone access and pair trusted devices again to remove a lost phone.
 
 ## If a phone is missing
 

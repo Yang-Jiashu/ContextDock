@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from threading import Event, Lock, Thread, current_thread
 from time import monotonic
 
-from . import reminders
+from . import reminders, stream_alerts
 from .store import Store
 
 _INTERVAL = 2
@@ -25,6 +25,7 @@ class _Destination:
     # Watches share one quiet alert per endpoint. Keep only IDs and revisions.
     watch_after: str = field(default_factory=reminders.now_utc)
     watches: dict[tuple[int, int], tuple[int, float]] = field(default_factory=dict)
+    insight: tuple[stream_alerts.Ticket, int, float] | None = None
 
 
 def _payload(
@@ -88,6 +89,7 @@ class Notifications:
         self._polling = Lock()
         self._stop = Event()
         self._thread = None
+        self._receipt = None
 
     def subscribe(self, device_id: str, subscription: dict, lang: str) -> None:
         if lang not in ("zh", "en"):
@@ -128,6 +130,7 @@ class Notifications:
         *,
         todo_id: int | None = None,
         watch_id: int | None = None,
+        insight: bool = False,
         ttl: int = 300,
     ) -> str:
         # Never hold the registry lock or a SQLite transaction during network I/O.
@@ -136,7 +139,18 @@ class Notifications:
                 return "gone"
             subscription = target.subscription
             payload = _payload(target.lang, task_id, todo_id, watch_id)
-            if self._scope and any(value is not None for value in (task_id, todo_id, watch_id)):
+            if insight:
+                payload = {
+                    "title": "ContextDock",
+                    "insight": True,
+                    "tag": "contextdock-insight",
+                    "body": "有一处变化值得确认。"
+                    if target.lang == "zh"
+                    else "One change to review.",
+                }
+            if self._scope and (
+                insight or any(value is not None for value in (task_id, todo_id, watch_id))
+            ):
                 payload["scope"] = self._scope
         try:
             result = self._sender.send(subscription, payload, ttl=ttl)
@@ -201,6 +215,38 @@ class Notifications:
                     del target.watches[key]
                 break
 
+    def _insights(self, targets: list[_Destination]) -> None:
+        # A transient database lock after provider acceptance must not
+        # trigger another send. Retry only the outstanding receipt write.
+        if self._receipt is not None:
+            stream_alerts.accepted(self._store, *self._receipt)
+            self._receipt = None
+        if not any(target.insight for target in targets):
+            ticket = stream_alerts.reserve(self._store)
+            if ticket is None:
+                return
+            for target in targets:
+                target.insight = (ticket, 0, 0)
+        for target in targets:
+            if not target.insight:
+                continue
+            ticket, retries, due = target.insight
+            if due > monotonic():
+                continue
+            ttl = stream_alerts.remaining(self._store, ticket)
+            if not ttl:
+                target.insight = None
+                continue
+            outcome = self._send(target, insight=True, ttl=ttl)
+            if outcome == "retry" and retries < len(_BACKOFF):
+                target.insight = (ticket, retries + 1, monotonic() + _BACKOFF[retries])
+                continue
+            target.insight = None
+            if outcome == "sent":
+                self._receipt = (ticket, reminders._now())
+                stream_alerts.accepted(self._store, *self._receipt)
+                self._receipt = None
+
     def poll(self) -> None:
         """Deliver in revision order. A retry stalls only the affected endpoint."""
         if not self._polling.acquire(blocking=False):
@@ -212,6 +258,8 @@ class Notifications:
                 self._remind(targets)
                 if self._store.agent == "phone":
                     self._attend(targets)
+                    if self._scope:
+                        self._insights(targets)
             now = monotonic()
             targets = [t for t in targets if t.due <= now]
             if not targets:
