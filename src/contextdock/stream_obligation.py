@@ -205,3 +205,18 @@ def confirmed_receipt(plan, update, notice, choice):
         and not re.search(r"及|和|与|、|以及|还有|也要|另需", plan)
         and bool(re.search(r"(?:只|仅)(?:让|为|给|替|有|安排)?" + re.escape(recipient), plan))
     )
+
+
+def absence_only(reason, receipt):
+    """Silence about another step is not evidence that it is still pending."""
+    if re.search(
+        "被退回|还差|仍差|仍欠|未通过|尚未|未完成|还未|失败|仍超|超出|不足|仅完成|只完成|待补|还要|还需",
+        receipt,
+    ):
+        return False
+    return bool(
+        re.search(
+            "未提及|没有提到|未说明|无.{1,24}(?:的记录|的证据)|未见.{1,25}(?:记录|证据)|没有.{1,25}记录",
+            reason,
+        )
+    )

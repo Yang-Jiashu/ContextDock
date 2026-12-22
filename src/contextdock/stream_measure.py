@@ -54,6 +54,16 @@ _COMPARE = re.compile(
 _PM = ("下午", "晚上", "今晚", "明晚")
 _TIME = rf"(上午|凌晨|{'|'.join(_PM)})? *({_NUM})(?::([0-9]{{2}})|[点时](?:({_NUM})分|(半))?)"
 _RANGE = re.compile(rf"{_LABEL}{_TIME} *(?:到|至|[-–—~]|to) *(次日|翌日)?{_TIME}{_TAIL}")
+# Bind the weekday before parsing the hour. A minute without 分 needs
+# a two-place reading (零一, 十五, 05), not an isolated decimal digit.
+_WEEKDAY = re.compile(
+    rf"{_LABEL}(?P<span>(?P<day>(?:本|这|上上?|下下?)?(?:周|星期|礼拜)[一二三四五六日天]) *"
+    r"(?P<period>上午|凌晨|下午|晚上)? *(?P<hour>[0-9]{1,2}|[零一二两三四五六七八九十]{1,3})"
+    r"(?::(?P<mins>[0-9]{2})|[点时](?:整|钟|(?P<half>半)|"
+    r"(?P<words>[零〇][零一二三四五六七八九]|[二三四五]?十[一二三四五六七八九]?|"
+    r"[0-9]{2}|[0-9一二三四五六七八九](?=分))分?)?))"
+    rf"(?!{_UNIT}|[年月日号刻许来之贝钟]|上下|前后|刚过|过几){_TAIL}"
+)
 
 
 def _int(raw):
@@ -146,6 +156,18 @@ def _measure(raw):
         if 0 < end - start <= 1440:
             return f"{left}–{right} = {end - start}分钟"
         return
+    if match := _WEEKDAY.fullmatch(text):
+        if re.search(r"积分|得分|分数|评分|分值|点数|指数|涨幅|跌幅|分之", text):
+            return
+        period, hour, mins, words, half = match.group("period", "hour", "mins", "words", "half")
+        # A bare twelve-hour reading could be either morning or evening.
+        if not period and not mins and 0 < _int(hour) < 12:
+            return
+        if words and words[0] in "零〇":
+            words = words[1:]
+        _, clock = _clock(period, hour, mins, words, half)
+        start, stop = match.span("span")
+        return f"{raw[start:stop]} → {match['day']} {clock}"
 
     match = _COMPARE.fullmatch(text) or _PAIR.fullmatch(text)
     if not match:

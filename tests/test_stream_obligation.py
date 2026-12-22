@@ -799,3 +799,56 @@ def test_exemption_for_unused_option_needs_fresh_confirmation():
 
     assert _resolve(answer, "stub", 12345, "zh", offers, cue) == offers[0]
     assert len(set(calls)) == 2
+
+
+def test_explicit_responsibility_precedes_a_new_choice_only_for_same_person():
+    from contextdock.stream_decision import _prior_context
+
+    prior = fake_row(1, "我在分店负责审核领用单。", "reported", 1, 21)
+    current = fake_row(2, "我收到了两张重复凭证。", "reported", 2, 21)
+    rules = [fake_row(3, "重复凭证由审核员退回。", "observation", 4, 23)]
+    assert "分工" in _prior_context(current, prior, rules)
+    assert not _prior_context(current, prior | {"source": 19}, rules)
+    assert not _prior_context(current, prior | {"text": "对方负责退款。"}, rules)
+    assert not _prior_context(current, prior | {"truncated": True}, rules)
+    assert not _prior_context(current | {"at": rules[0]["at"]}, prior, rules)
+
+
+def test_one_shared_entity_needs_corroboration_to_supply_an_attribute():
+    from contextdock.stream_decision import _related_record
+
+    sheet = fake_row(1, "我拿到红票，哥哥拿蓝票。", "reported", 1, 7)
+    selected = fake_row(2, "我和哥哥过去。", "personal", 3, 5)
+    rule = fake_row(3, "蓝票需现场登记。", "observation", 4, 4)
+    state = {"prior": []}
+    assert _related_record([sheet, selected], selected, state) is None
+    assert _related_record([sheet, selected, rule], selected, state) == sheet
+
+
+def test_a_routine_handoff_cannot_become_a_change_just_by_appearing_next_to_it():
+    from contextdock.stream_decision import _resolve
+
+    calls = []
+
+    def complete(model, port, prompt, data, schema, limit):
+        calls.append(prompt)
+        return {
+            "适用条件": "工牌遗失需补办",
+            "本人情况": "工牌有效",
+            "裁定": "须办" if len(calls) == 1 else "照旧",
+            "通知编号": 1 if len(calls) == 1 else 0,
+            "办理原文": "日常登记由门卫统一处理" if len(calls) == 1 else "",
+        }
+
+    notice = fake_row(1, "工牌遗失需补办。日常登记由门卫统一处理。", "observation", 3, 1)
+    cue = fake_row(2, "我带着有效工牌。", "personal", 2, 3)
+    assert _resolve(complete, "stub", 12345, "zh", [notice], cue) is None
+    assert len(set(calls)) == 2
+
+
+def test_silence_about_a_later_step_does_not_establish_noncompletion():
+    from contextdock.stream_obligation import absence_only
+
+    assert absence_only("已换班，但无领取工单的记录。", "我已换班。")
+    assert not absence_only("无领取工单的记录。", "我已换班，工单尚未领取。")
+    assert not absence_only("实际仍欠20元。", "我已缴80元。")
