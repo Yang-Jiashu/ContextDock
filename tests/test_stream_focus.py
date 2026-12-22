@@ -312,3 +312,65 @@ def test_receipt_displaces_superseded_plan_instead_of_the_operating_rule():
     chosen = pack(rows)
     assert [r["id"] for r in chosen] == [2, 3, 4, 5, 6, 7]
     assert chosen[-1]["perspective"]["prior"] == [4]
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "我在柜台修改预约，收到确认短信，已改到周二。",
+        "我在平台更换了代办人；收到电子回执。",
+        "user · 我在前台换了账号，拿到了银行回单。",
+    ],
+)
+def test_acknowledgement_preserves_prior_choice_and_both_notices(message):
+    from contextdock import stream_perspective
+    from contextdock.stream_decision import _resolve
+
+    assert stream_perspective.progress_report(message)
+    records = [
+        item(1, 64, "我早先想改成邮寄。"),
+        item(2, 56, "业务按工作日申请。", source=2),
+        item(3, 53, "选用柜台办理的每人对应一个预约号。", source=3),
+        item(4, 17, "我这次选择周一亲自去柜台。"),
+        item(5, 3, "本周一停业，周二开始办公。", source=3),
+        item(6, 2, "停业期间的预约请更换时段。", source=4),
+        item(7, 1, message, kind="agent" if message.startswith("user · ") else "jsonl"),
+    ]
+    chosen = pack(records)
+    assert [r["id"] for r in chosen] == [2, 3, 4, 5, 6, 7]
+    observed = [r for r in chosen if r["role"] == "observation"]
+    calls = []
+
+    def classify(model, port, prompt, content, schema, limit):
+        calls.append(content)
+        return {
+            "适用条件": "停业期间",
+            "本人情况": "已办理",
+            "裁定": "已办",
+            "通知编号": 0,
+            "办理原文": "",
+        }
+
+    assert _resolve(classify, "test", 1234, "zh", observed, chosen[-1], previous=chosen[2]) is None
+    assert len(calls) == 1
+    assert calls[0]["通知1"] == records[4]["text"]
+    assert calls[0]["通知2"] == records[5]["text"]
+    assert calls[0]["原计划"] == records[3]["text"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "我打算改期，收到确认短信后再出发。",
+        "我在窗口预约，还未收到回执。",
+        "我在窗口预约，等待确认。",
+        "我提交申请，如果收到确认短信，就可以出发。",
+        "我在柜台看到示例，收到确认短信。",
+        "我还在等，收到确认短信了吗？",
+        "客户提交申请，收到确认短信。",
+    ],
+)
+def test_future_or_unconfirmed_progress_is_not_an_acknowledgement(text):
+    from contextdock.stream_perspective import progress_report
+
+    assert not progress_report(text)

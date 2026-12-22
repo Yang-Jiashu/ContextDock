@@ -306,11 +306,7 @@ def _resolve(complete, model, port, lang, facts, goal, *, previous=None, report=
     verdicts = ["须办", "照旧", "已办", "不明"] if zh else ["required", "exempt", "done", "unknown"]
     candidates = facts[-2:]
     current = goal["text"].removeprefix("user · ")
-    receipt = _later(goal, facts[-1]) and re.search(
-        r"^我(?:已|刚|办完|把.{1,50}(?:办好|交完|提交|签收)了)|^i(?:['’]ve | have | already )",
-        current.strip(),
-        re.IGNORECASE,
-    )
+    receipt = _later(goal, facts[-1]) and stream_perspective.progress_report(current)
     data = {"历史" if zh else "history": [f["text"] for f in facts[: -len(candidates)]]}
     for i, f in enumerate(candidates, 1):
         data[("通知" if zh else "notice") + str(i)] = f["text"]
@@ -568,9 +564,14 @@ def _resolve(complete, model, port, lang, facts, goal, *, previous=None, report=
         and not receipt
         and result[labels[2]] == verdicts[1]
         and not result[labels[3]]
-        and re.search(
-            r"支援|借调|调入|可借|可调用|候补|配齐|排不下|占用|不够长|不计入|固定占|净长",
-            notices,
+        and (
+            re.search(
+                r"支援|借调|调入|可借|可调用|候补|配齐|排不下|占用|不够长|不计入|固定占|净长",
+                notices,
+            )
+            # A reported deficit and a verdict of exemption disagree.
+            # Verify eligibility independently instead of assuming a duty.
+            or re.search(r"(?:仍|还|尚)(?:差|缺|不足)", result[labels[1]])
         )
     ):
         result = extract(_CAPACITY_PROOF)

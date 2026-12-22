@@ -173,11 +173,7 @@ def _candidate(rows):
     # A completion should displace an obsolete plan, not the policy it
     # fulfilled. Keep both candidate notices and their supporting facts.
     context = []
-    if re.match(
-        r"我(?:已|刚|办完|把.{1,50}(?:办好|交完|提交|签收)了)|i(?:['’]ve | have | already )",
-        focus["text"].removeprefix("user · ").strip(),
-        re.IGNORECASE,
-    ):
+    if stream_perspective.progress_report(focus["text"]):
         owner = next(
             (
                 r

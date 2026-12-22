@@ -984,3 +984,28 @@ def test_satisfied_minimum_is_not_a_duty_just_because_the_user_is_the_reviewer()
 
     assert not _resolve(answer, "stub", 12345, "zh", [rule], goal)
     assert len(responses) == 1
+
+
+@pytest.mark.parametrize("required", [True, False])
+def test_unresolved_deficit_gets_a_second_check_without_forcing_a_positive(required):
+    from contextdock.stream_decision import _resolve
+
+    goal = fake_row(1, "我准备周六早上出发。", "personal", 2, 1)
+    rule = fake_row(2, "每辆车必须有一套备胎，缺少的须补领备胎。", "observation", 3, 5)
+    prompts = []
+
+    def answer(model, port, prompt, data, schema, limit):
+        prompts.append(prompt)
+        owed = len(prompts) == 2 and required
+        return {
+            "适用条件": "每车一套",
+            "本人情况": "出发车辆仍差一套备胎"
+            if len(prompts) == 1 or owed
+            else "缺备胎的是留在车库的车",
+            "裁定": "须办" if owed else "照旧",
+            "通知编号": int(owed),
+            "办理原文": "补领备胎" if owed else "",
+        }
+
+    assert bool(_resolve(answer, "stub", 12345, "zh", [rule], goal)) == required
+    assert len(set(prompts)) == 2

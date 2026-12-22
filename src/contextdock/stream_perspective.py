@@ -133,6 +133,33 @@ _LABEL = re.compile(
 )
 
 
+def progress_report(text):
+    """Route observed progress to receipt review, without declaring success."""
+    text = text.removeprefix("user · ").strip()
+    if re.match(
+        r"我(?:已|刚|办完|把.{1,50}(?:办好|交完|提交|签收)了)|i(?:['’]ve | have | already )",
+        text,
+        re.IGNORECASE,
+    ):
+        return True
+    # Acknowledgement can follow the description of an action. A conditional,
+    # quoted example or proposed plan is not a report of what happened.
+    if not text.startswith("我") or re.search(
+        r"如果|假如|假设|要是|等到|打算|准备|计划|想要|希望|预计|到时|将会|示例|模板|[?？「『“\"]",
+        text,
+    ):
+        return False
+    clauses = re.split("[，,。；;！!]", text)
+    return any(
+        _CONFIRMATION.fullmatch(c.strip())
+        or re.fullmatch(
+            r"(?:已|已经)?(?:收到|拿到)了?[^，。]{0,16}(?:回单|签收单|受理单|回函)", c.strip()
+        )
+        for c in clauses[1:]
+        if not re.search("未|没|等待|如有|尚需|有待|将要|之后|再|的话", c)
+    )
+
+
 def _single_instruction(text, receipt):
     """Keep the entire object and any restrictions in the affirmative clause."""
     if re.search(r"同时|另须|还须|并须|另需|还需|并需|以及|或需|[、]|\band\b", text):
