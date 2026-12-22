@@ -852,3 +852,56 @@ def test_silence_about_a_later_step_does_not_establish_noncompletion():
     assert absence_only("已换班，但无领取工单的记录。", "我已换班。")
     assert not absence_only("无领取工单的记录。", "我已换班，工单尚未领取。")
     assert not absence_only("实际仍欠20元。", "我已缴80元。")
+
+
+def test_long_quotes_can_establish_one_complete_directive_without_mutating_the_answers():
+    from contextdock.stream_decision import _resolve
+
+    goal = fake_row(1, "我明天要借实验室。", "personal", 2, 1)
+    rule = fake_row(2, "预约实验室请先借门卡。门卡随身保管。", "observation", 3, 5)
+    responses = []
+
+    def answer(model, port, prompt, data, schema, limit):
+        responses.append(
+            {
+                "适用条件": "预约实验室",
+                "本人情况": "明天需用实验室",
+                "裁定": "须办",
+                "通知编号": 1,
+                "办理原文": "先借门卡。门卡随身保管。",
+            }
+        )
+        return responses[-1]
+
+    assert _resolve(answer, "stub", 12345, "zh", [rule], goal) == rule
+    assert len(responses) == 2 and all(
+        r["办理原文"] == "先借门卡。门卡随身保管。" for r in responses
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "预约实验室无需先借门卡。门卡随身保管。",
+        "预约实验室请先借门卡。门卡随身保管。旧通知已撤回。",
+        "原规定请先借门卡。门卡随身保管。持证人除外。",
+        "预约实验室请勿先借门卡。门卡随身保管。",
+        "预约实验室请先借门卡。其他事项。",
+        "如该申请先借门卡。门卡随身保管。",
+    ],
+)
+def test_shared_first_directive_rejects_negation_unverifiable_and_revoked_actions(text):
+    from contextdock.stream_obligation import shared_directive
+
+    quote = "先借门卡。门卡随身保管。"
+    assert shared_directive(quote, quote, text) is None
+
+
+def test_long_quotes_can_start_at_the_shared_verb_or_its_condition():
+    from contextdock.stream_obligation import shared_directive
+
+    text = "参加晨跑的同学请带水壶。集合以后由教练分组。"
+    short = "请带水壶。集合以后由教练分组。"
+    assert shared_directive(text, short, text) == "请带水壶"
+    assert shared_directive(short, text, text) == "请带水壶"
+    assert shared_directive(text, short[1:], text) is None

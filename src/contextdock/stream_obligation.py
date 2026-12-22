@@ -220,3 +220,31 @@ def absence_only(reason, receipt):
             reason,
         )
     )
+
+
+def shared_directive(first, second, notice):
+    """Recover a common mandatory first clause, never stitch different excerpts."""
+    text = _normalize(notice)
+    left, right = _normalize(first), _normalize(second)
+    if not left or not right or left not in text or right not in text:
+        return None
+    a, b = _BREAK.split(left), _BREAK.split(right)
+    if len(a) < 2 or len(b) < 2:
+        return None
+    lead, longer = sorted((a[0].strip(), b[0].strip()), key=len)
+    if lead != longer and not (longer.endswith(lead) and re.match("请|必须|务必|应当", lead)):
+        return None
+    if not lead or text.count(lead) != 1 or _REVOKE.search(text) or _NEGATED.search(text):
+        return None
+    before, _, after = text.partition(lead)
+    if re.search("举例|例如|旧版|过往|假设|样例|曾经|并非|草案|传言|自愿", before + lead):
+        return None
+    if re.search("除外|例外|免于|可选|仅为|仅供|豁免|无需|免办|失效|如已|改为|变更", after):
+        return None
+    # A model can start the quotation immediately after the source's 请.
+    clause = _BREAK.split(before)[-1] + lead
+    if not re.search(r"(?<!申)请|必须|务必|(?<![无不])须|应当", clause):
+        return None
+    if len(lead) < 3 or not positive_quote(lead, notice):
+        return None
+    return lead

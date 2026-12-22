@@ -514,6 +514,15 @@ def _resolve(complete, model, port, lang, facts, goal, *, previous=None, report=
     elif (
         zh
         and not receipt
+        and result[labels[2]] == verdicts[1]
+        and not result[labels[3]]
+        and re.search(
+            "不属本人经办|非本人经办|本人无特定补救|本人非.{1,12}者|不符合本人身份|本人没有相关职责|不属本人职责|与本人原计划一致",
+            result[labels[1]],
+        )
+    ) or (
+        zh
+        and not receipt
         and result[labels[2]] in (verdicts[1], verdicts[3])
         and not result[labels[3]]
         and re.search(
@@ -558,7 +567,11 @@ def _resolve(complete, model, port, lang, facts, goal, *, previous=None, report=
         and not receipt
         and result[labels[2]] == verdicts[0]
         and result[labels[3]]
-        and re.search(r"由.{1,14}统一|以后由|另核|分别出表", result[labels[4]])
+        and not re.search(r"[。！？；].", result[labels[4]])
+        and (
+            re.search(r"由.{1,14}统一|以后由|另核|分别出表|课后由|结束后由", result[labels[4]])
+            or re.search("确定以后由|确定后由|统一办理", candidates[result[labels[3]] - 1]["text"])
+        )
     ):
         result = extract(_CHANGED_STEP)
     elif (
@@ -572,6 +585,14 @@ def _resolve(complete, model, port, lang, facts, goal, *, previous=None, report=
         review = extract(_EXACT_ACTION)
         if review[labels[3]] != result[labels[3]]:
             return None
+        if review[labels[2]] == verdicts[0] and re.search(r"[。！？；].", review[labels[4]]):
+            directive = stream_obligation.shared_directive(
+                result[labels[4]], review[labels[4]], candidates[result[labels[3]] - 1]["text"]
+            )
+            if not directive:
+                return None
+            # Keep the recorded model response intact for offline verification.
+            review = {**review, labels[4]: directive}
         result = review
     elif zh and usable_plan and result[labels[2]] == verdicts[0]:
         review = extract(_OUTSTANDING)
