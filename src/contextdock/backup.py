@@ -99,6 +99,9 @@ def _identity(db, restoring):
         tables.add(name)
     allowed = _CORE.union(_DATA)
     if not restoring:
+        from .stream import TABLES
+
+        allowed.update(TABLES)
         allowed.update(_LEASES)
     if not _CORE <= tables <= allowed:
         raise ValueError("Unexpected or missing personal tables.")

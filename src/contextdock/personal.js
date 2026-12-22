@@ -88,7 +88,7 @@ function when(s,includeZone=false){
 let state=null, tag="", view="today", current=null, selected=new Set(), pending=null;
 let bearer="", revoking=false, busy=false, fresh=0, expireTimer, lastMinute="", newChat=false;
 let target={todo:Number(fragment.get("todo")),task:Number(fragment.get("task")),
-  watch:Number(fragment.get("watch")),scope:fragment.get("scope")};
+  insight:Number(fragment.get("insight")),watch:Number(fragment.get("watch")),scope:fragment.get("scope")};
 // Tab-local only. "Today" and the new-chat composer have distinct drafts.
 const drafts=new Map();
 function draftKey(page,id){
@@ -187,7 +187,7 @@ const mutate=(name,data)=>post("/api/personal/"+name,data);
 function lock(message=""){
   clearTimeout(expireTimer); fresh++; generation++;
   closeCapture();MemoryLibrary.reset();Relay.clear();clearActions();resetGoals();DockGraph.close();Dock.clear();Activity.clear();ConnectGuide.clear();
-  Attention.clear();
+  Attention.clear();Streams.clear();
   $("retry-load").hidden=true;
   state=null; tag=bearer=""; current=null; view="today";newChat=false;
   delete $("worker").dataset.list;
@@ -275,7 +275,7 @@ async function refresh(){
       render();
     }else if(lastMinute!==localTime(new Date()))render();
     $("offline").hidden=true;
-    if(state && (target.todo||target.task||target.watch))openTarget();
+    if(state && (target.todo||target.task||target.watch||target.insight))openTarget();
   }catch{
     if(stamp!==fresh)return;
     if(!state){$("loading").textContent=t("failed");$("retry-load").hidden=false;}else $("offline").hidden=false;
@@ -483,7 +483,7 @@ function render(){
   const stay=!readOnly&&view==="chat"&&window.scrollY+innerHeight>=document.documentElement.scrollHeight-100;
   if(!readOnly){lists();renderPlans();}
   chats();Relay.render();
-  if(!readOnly){setupComposer();renderGoals();Attention.render();}
+  if(!readOnly){setupComposer();renderGoals();Attention.render();Streams.render();}
   renderAlerts(state.phone);
   if(!readOnly)Dock.sync();
   if(stay)scrollTo(0,chatBottom());
@@ -533,9 +533,11 @@ function show(next,thread){
   Dock.switchPage(view,previousPage);
 }
 function openTarget(){
-  const {todo,task,watch,scope}=target; target={};
+  const {todo,task,watch,insight,scope}=target; target={};
   if(scope!==serviceScope)return toast(tr("此通知属于此前的连接，无法在这里打开。","This alert belongs to an earlier connection."));
-  if(Number.isSafeInteger(watch)&&watch>0&&!readOnly){
+  if(insight===1&&!readOnly&&state.stream){
+    Streams.open();
+  }else if(Number.isSafeInteger(watch)&&watch>0&&!readOnly){
     Attention.open(watch);
   }else if(todo&&!readOnly){
     show("todos");
@@ -788,9 +790,9 @@ async function start(){
   translate();
   if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("message",e=>{
     if(!e.source||e.source!==navigator.serviceWorker.controller)return;
-    const {todo,task,watch,scope}=e.data||{};
-    if(Number.isSafeInteger(todo)||Number.isSafeInteger(task)||Number.isSafeInteger(watch)){
-      target={todo,task,watch,scope};refresh();
+    const {todo,task,watch,insight,scope}=e.data||{};
+    if(Number.isSafeInteger(todo)||Number.isSafeInteger(task)||Number.isSafeInteger(watch)||insight===1){
+      target={todo,task,watch,insight,scope};refresh();
     }
   });
   const code=fragment.get("pair");

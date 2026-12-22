@@ -81,6 +81,9 @@ def parser() -> argparse.ArgumentParser:
         )
     context_cli.register(commands)
     docthinker_bridge.register(commands)
+    from . import stream_cli
+
+    stream_cli.register(commands)
     attention_cli.register(commands)
     setup = commands.add_parser("init", help="Configure selected MCP clients in this project")
     setup.add_argument("clients", nargs="+", choices=CLIENTS)
@@ -489,6 +492,10 @@ def run(args) -> dict | None:
         return recover(root, home.expanduser().resolve(), args.link_from, confirm=args.confirm)
     if args.command == "docthinker":
         return docthinker_bridge.run(args)
+    if args.command == "stream":
+        from . import stream_cli
+
+        return stream_cli.run(args)
     if args.command == "attention":
         return attention_cli.run(args)
     if args.command == "phone-check":
@@ -851,6 +858,7 @@ def main(argv=None) -> int:
             "project",
             "provider",
             "attention",
+            "stream",
             "export",
             "import",
             "info",

@@ -2,7 +2,9 @@
 
 [简体中文](attention.zh-CN.md) · [Personal assistant](personal.md) · [Phone setup](phone-check.md)
 
-**[ContextDock v2.4.0](../README.md#download)** includes Attention 1.0.0. Use the web app to create and manage watches. For native phone access, upgrade both the host and the phone app to v2.4.0 and pair with full access.
+**[ContextDock v3.0.0](../README.md#download)** includes Attention 1.0.0. Use the web app to create and manage watches. For native phone access, upgrade both the host and the phone app to v3.0.0 and pair with full access.
+
+Watches check an outcome at a time you specify. To find unexpected changes, such as a break in a regular schedule of updates, see [Insights](stream-mind.md).
 
 On Wednesday, a browser simulation passes. On Thursday, you decide Friday’s video has to show a real iPhone receiving a task completion alert on its lock screen over cellular data. Dori can tell you that the earlier review used the old criteria. If you check off the recording before the shoot, Dori stays quiet.
 

@@ -1,8 +1,10 @@
-# ContextDock 2.4.0 的个人助理如何工作
+# ContextDock 3.0.0 的个人助理如何工作
 
 [English](personal-agent.md) · [桌面控制窗口](desktop.zh-CN.md) · [双人接力](relay.zh-CN.md) · [加密空间](vault.zh-CN.md)
 
 [持续关注你在等的结果](attention.zh-CN.md) · [保存与更正长期记忆](memory.zh-CN.md) · [核对 DocThinker 导入](docthinker.zh-CN.md) · [跨 Agent 共享项目决策](project-memory.zh-CN.md)
+
+**3.0 新增**　[从授权记录中发现值得核对的变化](stream-mind.zh-CN.md)。了解如何发现验收标准冲突、联络中断和长期趋势，以及反馈会怎样影响后续建议。
 
 ## 先拿“周六带家人去看展”试一次
 

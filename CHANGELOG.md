@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.0.0
+
+**[个人洞察](docs/stream.zh-CN.md)** · 授权读取指定资料，核对变化与异常沉默。每条建议都有依据，可以纠正、推迟或转成可恢复的本地行动计划。
+
+- [Connect selected sources](docs/stream-sources.md) including DocThinker, WorkplaceThinker and LongHorizonOS snapshots. Optional collectors for IMAP, iCalendar and GitHub ship in the source archive.
+- Compare dated evidence, user-authored goals, previous periods and missing updates. Enable optional loopback model review with explicit model and port. Feedback affects subsequent ranking.
+- Preview, approve and verify resumable local plans. Authorizations, source caches, model reviews and device feedback stay on the original machine. Reconnect after migration.
+- Use the bilingual personal web UI to review changes, inspect evidence and prepare work. Mobile stream access and quiet Web Push are opt-in. Native phone apps continue to expose the existing personal features.
+- Improve expired Web Push subscription recovery and opening results on mobile. Add independent publisher signing checks and private iPhone Ad Hoc tooling.
+- Upgrade after backing up personal and shared workspaces. Keep the old installer until you have checked the restore. Android preview keys change on rebuild. The unsigned iPhone device archive needs provisioning.
+
 ## 2.4.0
 
 **[持续关注 1.0.0](docs/attention.zh-CN.md)** · 记录你在等什么、何时核对。把目标、长期记忆和 Agent 答复放在一起核实。电脑和手机只在今天页突出一条到期提醒。新版快速启动包选择 **8** 体验临时演示。

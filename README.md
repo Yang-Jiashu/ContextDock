@@ -1,15 +1,46 @@
 <p align="center">
-  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v2.4.0</a> · <a href="docs/graph.md">Graph</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
+  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v3.0.0</a> · <a href="docs/graph.md">Graph</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
 </p>
 
 <h1 align="center"><img src="src/contextdock/icon-192.png" width="36" alt=""> ContextDock</h1>
-<p align="center"><strong>Change agents. Keep the decisions.</strong></p>
+<p align="center"><strong>Remember what matters. Notice when the evidence changes.</strong></p>
 
-The developer changed the payment retry limit to two. QA is still testing for three. **ContextDock** keeps the decision, the test results and the next task together, so a new agent can check the current rule and trace who changed it.
+Your Friday launch depends on Wednesday’s decision to accept a simulated notification. Thursday’s checklist now requires a locked phone on cellular data. **ContextDock surfaces the conflict with both dated records before you ship.**
 
-Dori keeps personal memories on your computer. Different agents can work from the same project through MCP, the CLI or JSON Lines. With a private network and your computer online, you can review handoffs, dispatch tasks and receive completion alerts on your phone.
+Dori is a personal agent that runs on your computer. Choose the sources it can monitor, inspect its suggestions and decide what to delegate. Start with local rules or add a local model for a second opinion.
 
-[Download v2.4.0][release] · [Pair a phone](docs/phone-check.md) · [Long-term memory](docs/memory.md) · [Connect DocThinker](docs/docthinker.md) · [24 MCP tools](docs/projects.md#24-mcp-tools)
+[Download v3.0.0][release] · [Pair a phone](docs/phone-check.md) · [Long-term memory](docs/memory.md) · [Connect DocThinker](docs/docthinker.md) · [24 MCP tools](docs/projects.md#24-mcp-tools)
+
+## 3.0 · One change worth a look
+
+<p align="center">
+<img src="docs/brand/stream-home.png" width="30%" alt="Today highlights one change">
+<img src="docs/brand/stream-evidence.png" width="30%" alt="Inspect dated evidence">
+<img src="docs/brand/stream-plan.png" width="30%" alt="Preview an action before approving">
+</p>
+
+The screenshots show the Chinese web app with synthetic records at a mobile viewport. From a source checkout run `uv run python examples/stream_demo.py --serve` to try the same scenario in a temporary workspace without a model account.
+
+| Question | What Dori can do |
+| --- | --- |
+| What am I waiting for? | [Connect selected sources](docs/stream-sources.md) including personal records, email, calendars, Git and project files. Polling is read-only. |
+| What changed? | [Compare up to 180 days](docs/stream-mind.md) of observations. Inspect conflicting decisions, shifts in focus, recurring themes and unusual gaps. Correct a suggestion at any time. |
+| Is my research still relevant? | Combine a DocThinker decision, a WorkplaceThinker quote and LongHorizonOS task validity. Recompute when references change or disappear. |
+| What can I delegate? | Draft a question for another agent or [approve a resumable plan](docs/stream-actions.md) to prepare a brief, calendar file, unsent email and to-do with verification at each step. |
+
+**Try your own journal.** Open Today → Insights → Connect my journal in a standalone personal space. External files need separate approval on your computer. Model review, mobile insight access and proactive alerts start off.
+
+```sh
+contextdock --lang en personal --open
+```
+
+Enabling mobile insights lets paired editors inspect evidence and authorize local plans. Proactive insights have a rolling 24-hour budget separate from task alerts. Connection caches live in the ordinary plaintext personal space on this computer. Project-attached and encrypted spaces do not support streams. Polling stops when the service exits.
+
+[Start here and review privacy settings](docs/stream.md) · [Live model checks](examples/check_stream_live.py) · [Three-project integration test](examples/check_stream_bridges.py)
+
+## Share decisions across agents
+
+Use MCP, CLI or JSON Lines to keep the current project decision, handoff and test results available to the next agent. Personal records stay separate. Pair a phone over a private network to preview and dispatch work on your computer.
 
 [![Dori’s memory workspace with example data](docs/brand/memory-v2.webp)](docs/memory.md)
 
@@ -17,7 +48,7 @@ Dori keeps personal memories on your computer. Different agents can work from th
 
 Yesterday an agent approved a simulated notification for your demo. Today you changed the requirement to a locked iPhone on cellular data. **Before filming, Dori flags the outdated answer.** Open the cue to review the goal, the new DocThinker decision and your filming preference. Mark the step complete and the cue disappears.
 
-**Try it in v2.4.0.** Choose **8 · Interactive watch demo** in the [Quickstart ZIP][quickstart] or run `uv run python examples/attention_demo.py --serve` with [uv](https://docs.astral.sh/uv/) from the source directory. The demo uses Chinese sample records, a scripted reply and a temporary workspace. No model key is required.
+**Try it in v3.0.0.** Choose **8 · Interactive watch demo** in the [Quickstart ZIP][quickstart] or run `uv run python examples/attention_demo.py --serve` with [uv](https://docs.astral.sh/uv/) from the source directory. The demo uses Chinese sample records, a scripted reply and a temporary workspace. No model key is required.
 
 For your own project, open **Today → Watches → New watch** in the personal web app. Set a check time, link a goal step and choose the memory that defines success. If that decision changes, review the evidence before asking another agent to act.
 
@@ -54,7 +85,7 @@ Built-in workers handle approved text tasks. Providers may charge for usage. For
 
 **Does the answer match the evidence?** [Try a fixed-total check](docs/personal.md#check-a-threshold-before-sending) to see the calculation in the preview. To evaluate a pair of local models, follow the [live evaluation guide in Chinese](docs/live-eval.zh-CN.md). Check what each model received and grade the answers separately.
 
-### Upgrade to v2.4.0
+### Upgrade to v3.0.0
 
 Let active tasks finish. Stop the service and workers, then use the previous version to back up [personal data](docs/backup.md) and [project journals](docs/project-backup.md) separately. Replace the app, restart clients, pair phones again and re-enable alerts. Reconnect custom APIs on the computer.
 
@@ -74,7 +105,7 @@ Let active tasks finish. Stop the service and workers, then use the previous ver
 
 ### Continue on a new computer
 
-Install v2.4.0 on both computers and pause all writers. The v2.2.0 app cannot open new project backups. Adjust the project paths below. On the old computer, run this outside the checkout to back up notes, tasks and every revision of a project decision.
+Install v3.0.0 on both computers and pause all writers. The v2.2.0 app cannot open new project backups. Adjust the project paths below. On the old computer, run this outside the checkout to back up notes, tasks and every revision of a project decision.
 
 ```sh
 contextdock --project ./old-checkout project backup ./work.cdenc
@@ -251,15 +282,15 @@ Restart each client and review the project trust prompts. VS Code, Gemini CLI an
 
 [Personal guide](docs/personal.md) · [Project guide](docs/projects.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v2.4.0
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.4.0/ContextDock-2.4.0-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.4.0/ContextDock-2.4.0-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.4.0/ContextDock-2.4.0-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.4.0/ContextDock-2.4.0-linux-x86_64.tar.gz
-[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.4.0/ContextDock-2.4.0-Quickstart.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.4.0/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.4.0/ContextDock-2.4.0.zip
-[android]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.4.0/ContextDock-2.4.0-android-test.apk
-[ios]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.4.0/ContextDock-2.4.0-ios-unsigned.ipa
-[sim]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.4.0/ContextDock-2.4.0-ios-simulator.zip
-[wheel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v2.4.0/contextdock-2.4.0-py3-none-any.whl
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v3.0.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-linux-x86_64.tar.gz
+[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-Quickstart.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0.zip
+[android]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-android-test.apk
+[ios]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-ios-unsigned.ipa
+[sim]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-ios-simulator.zip
+[wheel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/contextdock-3.0.0-py3-none-any.whl

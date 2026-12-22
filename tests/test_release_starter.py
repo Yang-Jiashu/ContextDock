@@ -3,10 +3,14 @@
 import hashlib
 import importlib.util
 import shutil
+import tomllib
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
 import pytest
+
+from contextdock import __version__
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -73,3 +77,17 @@ def test_starter_rejects_incomplete_or_extra_files(quickstart, missing_demo):
             kit.writestr(name, data)
     with pytest.raises(ValueError, match="Unexpected Quickstart filenames"):
         starter.build(quickstart.parent)
+
+
+def test_release_versions_match_across_desktop_phone_and_python():
+    """Catch a mislabeled install before uploading any platform's archives."""
+    with (ROOT / "uv.lock").open("rb") as lock:
+        dist = next(p for p in tomllib.load(lock)["package"] if p["name"] == "contextdock")
+    assert __version__ == starter.VERSION == dist["version"]
+    manifest = ET.parse(ROOT / "mobile/android/AndroidManifest.xml").getroot()
+    ns = "{http://schemas.android.com/apk/res/android}"
+    major, minor, patch = map(int, starter.VERSION.split("."))
+    assert manifest.get(ns + "versionName") == __version__
+    assert manifest.get(ns + "versionCode") == str(major * 10000 + minor * 100 + patch)
+    ios = (ROOT / "mobile/ios/project.yml").read_text(encoding="utf-8")
+    assert f'MARKETING_VERSION: "{__version__}"' in {line.strip() for line in ios.splitlines()}
