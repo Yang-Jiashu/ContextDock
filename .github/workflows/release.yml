@@ -15,8 +15,29 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  assemble:
+  release-control:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      assemble: ${{ steps.control.outputs.assemble }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check tested builds and apply the explicit draft or publication request
+        id: control
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 packaging/release_gate.py
+
+  assemble:
+    needs: release-control
+    if: needs.release-control.outputs.assemble == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
