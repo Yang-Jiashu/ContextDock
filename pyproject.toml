@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "contextdock"
-version = "3.0.0"
+version = "3.1.0"
 description = "Local personal memory, shared project recall and explicit handoffs for CLI and MCP agents."
 readme = "README.md"
 license = "Apache-2.0"

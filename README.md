@@ -1,5 +1,5 @@
 <p align="center">
-  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v3.0.0</a> · <a href="docs/graph.md">Graph</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
+  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v3.1.0</a> · <a href="docs/graph.md">Graph</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
 </p>
 
 <h1 align="center"><img src="src/contextdock/icon-192.png" width="36" alt=""> ContextDock</h1>
@@ -9,7 +9,7 @@ Two records for your Friday launch disagree. Wednesday’s decision allows simul
 
 Dori is a personal agent that runs on your computer. Choose the sources it can monitor, inspect its suggestions and decide what to delegate. Start with local rules or add a local model for a second opinion.
 
-[Download v3.0.0][release] · [Pair a phone](docs/phone-check.md) · [Long-term memory](docs/memory.md) · [Connect DocThinker](docs/docthinker.md) · [24 MCP tools](docs/projects.md#24-mcp-tools)
+[Download v3.1.0][release] · [Pair a phone](docs/phone-check.md) · [Long-term memory](docs/memory.md) · [Connect DocThinker](docs/docthinker.md) · [24 MCP tools](docs/projects.md#24-mcp-tools)
 
 ## 3.0 · One change worth a look
 
@@ -62,7 +62,7 @@ Use MCP, CLI or JSON Lines to keep the current project decision, handoff and tes
 
 Yesterday an agent approved a simulated notification for your demo. Today you changed the requirement to a locked iPhone on cellular data. **Before filming, Dori flags the outdated answer.** Open the cue to review the goal, the new DocThinker decision and your filming preference. Mark the step complete and the cue disappears.
 
-**Try it in v3.0.0.** Choose **8 · Interactive watch demo** in the [Quickstart ZIP][quickstart] or run `uv run python examples/attention_demo.py --serve` with [uv](https://docs.astral.sh/uv/) from the source directory. The demo uses Chinese sample records, a scripted reply and a temporary workspace. No model key is required.
+**Try it in v3.1.0.** Choose **8 · Interactive watch demo** in the [Quickstart ZIP][quickstart] or run `uv run python examples/attention_demo.py --serve` with [uv](https://docs.astral.sh/uv/) from the source directory. The demo uses Chinese sample records, a scripted reply and a temporary workspace. No model key is required.
 
 For your own project, open **Today → Watches → New watch** in the personal web app. Set a check time, link a goal step and choose the memory that defines success. If that decision changes, review the evidence before asking another agent to act.
 
@@ -99,7 +99,7 @@ Built-in workers handle approved text tasks. Providers may charge for usage. For
 
 **Does the answer match the evidence?** [Try a fixed-total check](docs/personal.md#check-a-threshold-before-sending) to see the calculation in the preview. To evaluate a pair of local models, follow the [live evaluation guide in Chinese](docs/live-eval.zh-CN.md). Check what each model received and grade the answers separately.
 
-### Upgrade to v3.0.0
+### Upgrade to v3.1.0
 
 Let active tasks finish. Stop the service and workers, then use the previous version to back up [personal data](docs/backup.md) and [project journals](docs/project-backup.md) separately. Replace the app, restart clients, pair phones again and re-enable alerts. Reconnect custom APIs on the computer.
 
@@ -119,7 +119,7 @@ Let active tasks finish. Stop the service and workers, then use the previous ver
 
 ### Continue on a new computer
 
-Install v3.0.0 on both computers and pause all writers. The v2.2.0 app cannot open new project backups. Adjust the project paths below. On the old computer, run this outside the checkout to back up notes, tasks and every revision of a project decision.
+Install v3.1.0 on both computers and pause all writers. The v2.2.0 app cannot open new project backups. Adjust the project paths below. On the old computer, run this outside the checkout to back up notes, tasks and every revision of a project decision.
 
 ```sh
 contextdock --project ./old-checkout project backup ./work.cdenc
@@ -296,15 +296,15 @@ Restart each client and review the project trust prompts. VS Code, Gemini CLI an
 
 [Personal guide](docs/personal.md) · [Project guide](docs/projects.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v3.0.0
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-linux-x86_64.tar.gz
-[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-Quickstart.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0.zip
-[android]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-android-test.apk
-[ios]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-ios-unsigned.ipa
-[sim]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-ios-simulator.zip
-[wheel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/contextdock-3.0.0-py3-none-any.whl
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v3.1.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.1.0/ContextDock-3.1.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.1.0/ContextDock-3.1.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.1.0/ContextDock-3.1.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.1.0/ContextDock-3.1.0-linux-x86_64.tar.gz
+[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.1.0/ContextDock-3.1.0-Quickstart.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.1.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.1.0/ContextDock-3.1.0.zip
+[android]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.1.0/ContextDock-3.1.0-android-test.apk
+[ios]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.1.0/ContextDock-3.1.0-ios-unsigned.ipa
+[sim]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.1.0/ContextDock-3.1.0-ios-simulator.zip
+[wheel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.1.0/contextdock-3.1.0-py3-none-any.whl

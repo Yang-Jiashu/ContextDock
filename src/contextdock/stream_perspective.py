@@ -54,7 +54,13 @@ def attach(pack, rows):
     cue["perspective"] = {
         "origin": role,
         "facets": facets(cue["text"]),
-        "prior": [r["id"] for r in cues[1:] if r["id"] in seen],
+        # Imported first-person accounts do not share an identity across feeds.
+        # Apply this boundary before source IDs are removed from the wire batch.
+        "prior": [
+            r["id"]
+            for r in cues[1:]
+            if r["id"] in seen and (role == "personal" or r["source"] == cues[0]["source"])
+        ],
         "anchors": pinned,
         "cross_source": any(r["source"] != cues[0]["source"] for r in rows if r["id"] in seen),
     }
@@ -139,7 +145,11 @@ def _single_instruction(text, receipt):
         marker = _INSTRUCTION.search(part)
         if not marker and not _DEADLINE.match(part):
             # An unmarked continuation could be another required step.
-            if steps and part and not re.search(r"照常|照旧|沿用|不受影响|保持不变", part):
+            if (
+                steps
+                and part
+                and not re.search(r"照常|照旧|沿用|不受影响|保持不变|^.*?凭.{1,15}直接进入$", part)
+            ):
                 return None
             continue
         action = _DEADLINE.sub("", part[marker.end() :] if marker else part)

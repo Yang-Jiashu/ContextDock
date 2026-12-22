@@ -87,7 +87,13 @@ def test_authority_and_notice_binding(monkeypatch):
 
     def completion(model, port, prompt, data, schema, limit):
         seen.append(data)
-        return {"适用条件": "旁听", "本人情况": "旁听", "通知编号": 1}
+        return {
+            "适用条件": "旁听",
+            "本人情况": "旁听",
+            "裁定": "须办",
+            "办理原文": "须带一张照片",
+            "通知编号": 1,
+        }
 
     monkeypatch.setattr(stream_model, "_complete", completion)
     rows = example()
@@ -105,7 +111,13 @@ def test_model_cannot_select_invented_sources(value, monkeypatch):
     monkeypatch.setattr(
         stream_model,
         "_complete",
-        lambda *args: {"适用条件": "A", "本人情况": "B", "通知编号": value},
+        lambda *args: {
+            "适用条件": "A",
+            "本人情况": "B",
+            "裁定": "须办",
+            "办理原文": "需要办事",
+            "通知编号": value,
+        },
     )
     with pytest.raises(ValueError, match="Invalid scope"):
         stream_model.infer(stream_model.selection(example(), now=NOW), "test", 12345, "zh")

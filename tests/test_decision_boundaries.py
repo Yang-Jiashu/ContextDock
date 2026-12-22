@@ -46,7 +46,13 @@ def test_a_cancelled_commitment_does_not_silence_a_later_independent_obligation(
 
     def complete(model, port, prompt, data, schema, limit):
         requests.append(data)
-        return {"适用条件": "办公楼续租", "本人情况": "办公楼续租", "通知编号": 2}
+        return {
+            "适用条件": "办公楼续租",
+            "本人情况": "办公楼续租",
+            "裁定": "须办",
+            "办理原文": "周五前签字",
+            "通知编号": 2,
+        }
 
     verdict = stream_decision.assess(rows, plan, "zh", "fixture", 18900, complete)
     assert requests and records[-1]["text"] in str(requests[0])

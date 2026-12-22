@@ -1,5 +1,5 @@
 <p align="center">
-  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v3.0.0</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
+  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v3.1.0</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
 </p>
 
 <h1 align="center"><img src="src/contextdock/icon-192.png" width="36" alt=""> ContextDock</h1>
@@ -9,7 +9,7 @@
 
 它是运行在你电脑上的个人助理。你选择它能持续读取的资料，核对它的推测，再决定要不要把下一步交给 Agent。可以只用本地规则，也可以让本机大模型参与复核。
 
-[下载 v3.0.0][release] · [手机配对](docs/phone-check.zh-CN.md) · [长期记忆](docs/memory.zh-CN.md) · [连接 DocThinker](docs/docthinker.zh-CN.md) · [24 个 MCP 工具](docs/projects.zh-CN.md#24-个-mcp-工具)
+[下载 v3.1.0][release] · [手机配对](docs/phone-check.zh-CN.md) · [长期记忆](docs/memory.zh-CN.md) · [连接 DocThinker](docs/docthinker.zh-CN.md) · [24 个 MCP 工具](docs/projects.zh-CN.md#24-个-mcp-工具)
 
 ## 3.0 · 今天只看一件值得核对的事
 
@@ -68,7 +68,7 @@ uv run --locked python examples/personas/contract_report.py contract.json contra
   <img src="docs/brand/attention-evidence.zh-CN.png" width="36%" alt="展开判断依据，按需勾选要附给 Agent 的记忆">
 </p>
 
-**在 v3.0.0 试一次。** 解压[中文图文启动包][starter]，在 `Computer` 目录启动，主菜单选 **8 持续关注体验**。也可以用 [uv](https://docs.astral.sh/uv/) 在源码根目录运行 `uv run python examples/attention_demo.py --serve`。上图来自这个本地演示，使用虚构记录和预设回复，无需模型密钥，正常退出后清理临时空间。
+**在 v3.1.0 试一次。** 解压[中文图文启动包][starter]，在 `Computer` 目录启动，主菜单选 **8 持续关注体验**。也可以用 [uv](https://docs.astral.sh/uv/) 在源码根目录运行 `uv run python examples/attention_demo.py --serve`。上图来自这个本地演示，使用虚构记录和预设回复，无需模型密钥，正常退出后清理临时空间。
 
 想跟进自己的事，在个人助理网页打开「今天 → 持续关注 → 新建关注」。设置核对时间，关联一个目标步骤，再选一条记着验收标准的记忆。以后标准变了，先核对依据，再决定要不要交给另一位 Agent 复核。
 
@@ -105,7 +105,7 @@ contextdock --agent qa --lang zh brief
 
 **怎么核实模型的判断？** 试试[在发送前核对是否达标](docs/personal.zh-CN.md#发送前核对是否达标)，把预览里的算式和模型答复对一遍。也可以按[真实模型验收指南](docs/live-eval.zh-CN.md)接入两个本地模型，分别检查资料是否传到和答复是否正确。
 
-### 升级到 v3.0.0
+### 升级到 v3.1.0
 
 先等任务结束，停止服务和执行器，用原版本分别[备份个人空间](docs/backup.zh-CN.md)和[项目日志](docs/project-backup.zh-CN.md)。替换程序，重启客户端，手机重新配对并开启通知。使用自定义 API 时，在电脑上重新选择或配置连接。
 
@@ -125,7 +125,7 @@ contextdock --agent qa --lang zh brief
 
 ### 换电脑后，接着上次的决定做
 
-在两台电脑上安装 v3.0.0，暂停所有写入。v2.2.0 无法读取新版项目备份。把命令中的路径换成实际项目目录。在旧电脑的项目目录外备份项目笔记、任务和每一版决策。
+在两台电脑上安装 v3.1.0，暂停所有写入。v2.2.0 无法读取新版项目备份。把命令中的路径换成实际项目目录。在旧电脑的项目目录外备份项目笔记、任务和每一版决策。
 
 ```sh
 contextdock --project ./old-checkout project backup ./work.cdenc
@@ -305,15 +305,15 @@ contextdock doctor
 
 [个人助理指南](docs/personal.zh-CN.md) · [设计依据与已有项目接入](docs/personal-agent.zh-CN.md) · [更新记录](CHANGELOG.md) · [参与开发](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v3.0.0
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-linux-x86_64.tar.gz
-[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-Starter.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0.zip
-[android]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-android-test.apk
-[ios]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-ios-unsigned.ipa
-[sim]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-ios-simulator.zip
-[wheel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/contextdock-3.0.0-py3-none-any.whl
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v3.1.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.1.0/ContextDock-3.1.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.1.0/ContextDock-3.1.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.1.0/ContextDock-3.1.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.1.0/ContextDock-3.1.0-linux-x86_64.tar.gz
+[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.1.0/ContextDock-3.1.0-Starter.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.1.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.1.0/ContextDock-3.1.0.zip
+[android]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.1.0/ContextDock-3.1.0-android-test.apk
+[ios]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.1.0/ContextDock-3.1.0-ios-unsigned.ipa
+[sim]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.1.0/ContextDock-3.1.0-ios-simulator.zip
+[wheel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.1.0/contextdock-3.1.0-py3-none-any.whl

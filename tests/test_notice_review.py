@@ -14,7 +14,13 @@ def resolve(facts, goal, notice, choice):
 
     def complete(model, port, prompt, data, schema, limit):
         captured.update(prompt=prompt, data=data)
-        return {"适用条件": "承租人", "本人情况": choice, "通知编号": notice}
+        return {
+            "适用条件": "承租人",
+            "本人情况": choice,
+            "裁定": "须办",
+            "办理原文": facts[-min(len(facts), 2) + notice - 1]["text"],
+            "通知编号": notice,
+        }
 
     return decision._resolve(complete, "local", 12345, "zh", facts, goal), captured
 

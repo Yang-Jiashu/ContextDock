@@ -39,6 +39,8 @@ def example(tmp_path_factory):
         return {
             "适用条件": "线下朗读",
             "本人情况": content["本人"],
+            "裁定": "须办" if content["本人"] == case["active"] else "照旧",
+            "办理原文": "提交出席申请" if content["本人"] == case["active"] else "",
             "通知编号": 2 if content["本人"] == case["active"] else 0,
         }
 
@@ -87,7 +89,7 @@ def test_complete_small_report_below_thresholds(report, capsys):
         ("pair-000", ("runs", 0, "initial_calls"), 0),
         ("pair-000", ("runs", 0, "calls"), []),
         ("pair-000", ("runs", 0, "calls", 0, "input", "本人"), "我改主意了。"),
-        ("pair-000", ("runs", 0, "calls", 0, "output", "通知编号"), 2),
+        ("pair-000", ("runs", 1, "calls", 0, "output", "通知编号"), 1),
         ("pair-000", ("runs", 1, "card", "cited_ids"), [2]),
         ("pair-000", ("runs", 1, "grade", "match"), False),
         ("pair-000", ("runs", 1, "repeat_after"), False),
