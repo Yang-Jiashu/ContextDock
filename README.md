@@ -5,7 +5,7 @@
 <h1 align="center"><img src="src/contextdock/icon-192.png" width="36" alt=""> ContextDock</h1>
 <p align="center"><strong>Remember what matters. Notice when the evidence changes.</strong></p>
 
-Your Friday launch depends on Wednesday’s decision to accept a simulated notification. Thursday’s checklist now requires a locked phone on cellular data. **ContextDock surfaces the conflict with both dated records before you ship.**
+Two records for your Friday launch disagree. Wednesday’s decision allows simulated notifications. Thursday’s checklist bans them and requires a locked phone on cellular data. **ContextDock surfaces the conflict with both dated records before you ship.**
 
 Dori is a personal agent that runs on your computer. Choose the sources it can monitor, inspect its suggestions and decide what to delegate. Start with local rules or add a local model for a second opinion.
 
