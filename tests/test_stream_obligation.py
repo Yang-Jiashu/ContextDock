@@ -358,3 +358,54 @@ def test_en_real_positive_after_period():
         "apply for a badge",
         lang="en",
     )
+
+
+def test_unrelated_update_does_not_cancel_duty_implicitly():
+    news = "周末的工作人员聚餐取消。"
+    assert check([POLICY, news], "我是访客。", "访客", "申请通行证", n=1)
+
+
+def test_later_cancellation_of_same_subject():
+    news = "通行证现已取消。"
+    assert not check([POLICY, news], "我是访客。", "访客", "申请通行证", n=1)
+
+
+def test_personal_obligation_and_other_exemption_order():
+    for choice in ("同事获豁免，我仍须办证。", "我仍须办证。同事获豁免。"):
+        evidence = {}
+        assert check([POLICY], "我和同事一起去，我是访客。", choice, "申请通行证", capture=evidence)
+        assert "任一仍须办理" in evidence["prompt"] and "合计值" in evidence["prompt"]
+
+
+@pytest.mark.parametrize(
+    ("plan", "receipt", "remind"),
+    [
+        ("我只给小林办证。", "我已为小林递交演出申请，主办方确认入选。", False),
+        ("我只给小林办证。", "我已为小张递交演出申请，主办方确认入选。", True),
+        ("我只给小林办证。", "我已为小林递交演出申请，但后来被退回。", True),
+        ("我只给小林办证。", "我已为小林递交演出申请，主办方确认部分通过。", True),
+        ("我只给小林和小张办证。", "我已为小林递交演出申请，主办方确认入选。", True),
+        ("我只给小林办证。", "我已为小林递交演出申请，主办方确认缺页。", True),
+    ],
+)
+def test_acknowledged_receipt_requires_same_step_and_exclusive_subject(plan, receipt, remind):
+    card = check(
+        ["参加演出者须递交演出申请，观众按原排班。"], receipt, receipt, "递交演出申请", prior=plan
+    )
+    assert bool(card) is remind
+
+
+def test_receipt_must_not_waive_a_second_step():
+    update = "我已提交验收报告，主办方确认收到。"
+    assert check(
+        ["验收人须提交验收报告，还要领取凭证。"],
+        update,
+        update,
+        "提交验收报告",
+        prior="我负责验收。",
+    )
+
+
+def test_confirmed_receipt_does_not_cover_a_pending_confirmation():
+    update = "我已提交验收报告，等主办方确认。"
+    assert check(["验收人须提交验收报告。"], update, update, "提交验收报告", prior="我负责验收。")

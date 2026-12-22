@@ -60,6 +60,17 @@ def superseded(quote, latest):
         return True
     if not _REVOKE.search(update):
         return False
+    # A correction to an unrelated detail is not a blanket withdrawal.
+    # Check for a reference to the original notice or its quoted subject.
+    if not re.search(
+        r"(?:上(?:一条|条|述|次)|原|此前|之前|先前|全部|该|本次|前一条)(?:的)?(?:公告|通知|要求|规定|政策|手续|安排|指示|消息|内容|通告)|"
+        r"(?:通知|要求|规定|政策|手续|指示|公告)(?:现已|已|予以)?(?:作废|撤回|撤销|取消)|"
+        r"\b(?:previous|earlier|original|above|entire|all) (?:notice|message|rule|requirement|policy)s?\b",
+        update,
+    ):
+        terms = re.findall(r"(?=([一-鿿]{2}))", fragment) + re.findall(r"[a-z]{4,}", fragment)
+        if not any(term in update for term in terms):
+            return False
     return not re.search(
         r"(?:要求|义务|规定|手续)(?:保持)?不变|\b(?:requirement|obligation)s? (?:remain |is )?unchanged\b",
         update,
@@ -84,3 +95,46 @@ def different_target(quote, plan, update):
 
     chosen, confirmed, requested = map(labels, (plan, update, quote))
     return bool(len(chosen) == 1 and confirmed == chosen and requested and not requested & chosen)
+
+
+def confirmed_receipt(plan, update, notice, choice):
+    """Do not ask again for a verbatim, acknowledged step.
+
+    This post-check uses a named recipient only if the earlier plan was
+    exclusive. The same predicate must occur in the receipt, notice and
+    model's fact extraction. Unsettled records always need semantic review.
+    """
+    from .stream_perspective import _UNSETTLED, _single_instruction
+
+    update = _normalize(update)
+    if _UNSETTLED.search(update) or re.search(
+        r"失败|超时|有误|异常|不符|尚欠|还差|错误|缺|拒|重新|补交|重办|漏|逾期|错|但|未|仍需|退回|部分",
+        update + choice,
+    ):
+        return False
+    clauses = re.split(r"[,。;!]", update.rstrip("。;!"))
+    if len(clauses) != 2 or not re.fullmatch(
+        r"[^,。;!需将要等]{1,14}(?:已)?(?:确认|验收通过|核对无误|受理)[^,。;!需将要等须应]{0,26}",
+        clauses[1],
+    ):
+        return False
+    match = re.fullmatch(r"我(?:已经|已)(.+)", clauses[0])
+    if not match:
+        return False
+    event = match[1]
+    if event not in _normalize(choice):
+        return False
+    # Match the entire action, not an arbitrary suffix of a requested object.
+    action = _single_instruction(_normalize(notice), update)
+    if not action or len(action) < 4:
+        return False
+    if event == action:
+        return not re.search(r"每位|各自|分别|逐人|每人|逐个", notice)
+    if not event.startswith("为") or not event.endswith(action):
+        return False
+    recipient = event[1 : -len(action)]
+    return (
+        2 <= len(recipient) <= 10
+        and not re.search(r"及|和|与|、|以及|还有|也要|另需", plan)
+        and bool(re.search(r"(?:只|仅)(?:让|为|给|替|有|安排)?" + re.escape(recipient), plan))
+    )

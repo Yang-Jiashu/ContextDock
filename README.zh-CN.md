@@ -11,7 +11,7 @@
 
 [下载 v3.1.0][release] · [手机配对](docs/phone-check.zh-CN.md) · [长期记忆](docs/memory.zh-CN.md) · [连接 DocThinker](docs/docthinker.zh-CN.md) · [24 个 MCP 工具](docs/projects.zh-CN.md#24-个-mcp-工具)
 
-## 3.0 · 今天只看一件值得核对的事
+## 3.1 · 今天只看一件值得核对的事
 
 <p align="center">
 <img src="docs/brand/stream-home.png" width="30%" alt="今天页只突出一条判断变化">
@@ -40,7 +40,7 @@ contextdock --lang zh personal --open
 
 ## 试用量涨了 44%，这笔 48 万元年约该签吗？
 
-**开发分支 · 尚未发版。** 回访同一批 24 家客户，偏好云端托管的从 20 家降到 8 家。原本每周更新的转付费签回清单，已经 21 天没动了。你之前说过，宁可错过折扣，也要留足现金。签下不可退款的年约前，值得先比较月付方案，核实真实需求。
+回访同一批 24 家客户，偏好云端托管的从 20 家降到 8 家。原本每周更新的转付费签回清单，已经 21 天没动了。你之前说过，宁可错过折扣，也要留足现金。签下不可退款的年约前，值得先比较月付方案，核实真实需求。
 
 这是合成案例。在源码根目录运行以下命令，模型名和端口换成本机可信服务的实际配置。离线打开 `contract.html`，展开原文，再切到取消年约、清单补发的两天，看小渡是否还会打扰你。第二次运行只改一条记录，把采购用途换成内部训练，检查同样的市场变化还值不值得提醒。
 
@@ -50,7 +50,13 @@ uv run --locked python -m contextdock.contract_demo --purpose internal --model Q
 uv run --locked python examples/personas/contract_report.py contract.json contract.html --compare internal.json
 ```
 
-去掉 `--model` 和 `--port` 可只看本机统计。[运行条件与判断逻辑](docs/stream.zh-CN.md#同一个模型怎样判断要不要提醒) · [100 组对照测试与离线核验](examples/personas/README.md)
+去掉 `--model` 和 `--port` 可只看本机统计。[运行条件与判断逻辑](docs/stream.zh-CN.md#同一个模型怎样判断要不要提醒) · [100 组回归、100 组新场景与离线核验](examples/personas/README.md)
+
+### 同一条校门通知，谁该收到提醒？
+
+接送卡换新，名单外的代接人要提前登记。名单里有外婆。周四请外婆去接，按原计划就好。改请外婆的弟弟去接，小渡才应该提醒你填表。记录已经登记后，提醒应撤回。
+
+3.1 让模型逐人核实适用条件，程序再对照原文确认办理动作。可以查看[55 次误报的逐项复盘](docs/decision-validation.zh-CN.md)，或在临时空间[自己跑一遍](examples/personas/README.md)。真实通知仍需核对。模型复核默认关闭，运行示例不需要提供个人资料。
 
 ## 多 Agent 共用同一份项目决定
 

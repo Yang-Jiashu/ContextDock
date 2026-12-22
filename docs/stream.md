@@ -1,4 +1,4 @@
-# Personal insights in ContextDock 3.0
+# Personal insights in ContextDock 3.1
 
 [简体中文](stream.zh-CN.md) · [Sources](stream-sources.md) · [How suggestions work](stream-mind.md) · [Action plans](stream-actions.md)
 
@@ -16,7 +16,7 @@ Expand evidence before acting. Incorrect closes a hypothesis and lowers the rank
 
 ## Local model review
 
-**Unreleased development branch.** Use [uv](https://docs.astral.sh/uv/) from this checkout for the new commands below. The v3.0.0 installers predate these changes. Start with connected sources in a standalone personal space. Keep topic names consistent across sources.
+Use [uv](https://docs.astral.sh/uv/) from the v3.1 source directory. Start with connected sources in a standalone personal space. Keep topic names consistent across sources.
 
 ```sh
 uv run --locked contextdock stream sync
@@ -50,14 +50,14 @@ Open the Chinese HTML offline. On day 145, expand the evidence behind a possible
 
 **One decision per review.** The app groups evidence by purpose, changes, schedules and receipts. It can stop locally for insufficient evidence or explicit completion. Other decisions can be missed. Two paths use the same local model.
 
-- **Structured decisions.** For eligible notices a single request extracts the qualifying condition and actual choice, then selects one of up to two recent notices or zero for silence. Local checks cover some exemptions, optional services and numeric limits. The card quotes the chosen notice. For a pending commitment with measurable changes, one yes/no request asks whether the premise warrants review. The app assembles the card from original terms and local measurements.
+- **Structured decisions.** For eligible notices one request compares the current plan with historical facts, conditions, exemptions and any completion record. A reminder needs an explicit outstanding duty and a continuous quote from one of the two latest notices. The app checks the quote, some arithmetic, corrections and exemptions locally before citing the notice. This works best with short, clearly scoped records. For a pending commitment with measurable changes, one yes/no request asks whether the premise warrants review. The app assembles the card from original terms and local measurements.
 - **Open questions.** First check applicability and exceptions. Only a supported link proceeds. The app checks the snapshot again, then asks the same model for one reversible next step using selected excerpts, including relevant changes, schedules and receipts. The first answer stays out of the second prompt. Either stage can choose silence.
 
 **Limits.** Literal English and Chinese checks can miss paraphrases or complex exceptions. A direct journal confirmation can close a single matching wait, such as receiving the Atlas approval letter. Ambiguous waits or multiple mailboxes may stay open. Removing confirmation can restore the cue.
 
 Measurements use same-topic observations before excerpt selection. Put JSON such as `{"entity":"Atlas","fields":{"deployment":"hosted"}}` or `{"metric":"usage","value":1440,"unit":"hours"}` inside each record's `text`. Comparisons require at least three matched entities across two periods, or three dates for a single source and unit. Detected forwards are skipped. Same-day conflicts suppress the affected series. A stable recurring title in one source needs at least five dates and two elapsed intervals for a gap. See also [rule-based absence cards](stream-mind.md).
 
-[Run 100 paired scenarios and verify a saved run offline](../examples/personas/README.md). For a smaller smoke test use `uv run --locked python examples/check_stream_scope.py --model MODEL --port PORT --report results.json`. Add `--cases examples/stream_decision_cases.json` for three alternate pairs. Inspect `calls`, `actual` and `insight` together. Use synthetic data only because reports include inputs and outputs.
+[Run the paired scenarios and verify a saved run offline](../examples/personas/README.md). For a smaller smoke test use `uv run --locked python examples/check_stream_scope.py --model MODEL --port PORT --report results.json`. Add `--cases examples/stream_decision_cases.json` for three alternate pairs. Inspect `calls`, `actual` and `insight` together. Use synthetic data only because reports include inputs and outputs.
 
 ## Phones and privacy
 

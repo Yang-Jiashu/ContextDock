@@ -138,3 +138,42 @@ def test_thresholds(fp, misses, passed):
 
     pairs = [{"runs": [arm(True, i >= misses), arm(False, i < 100 - fp)]} for i in range(100)]
     assert AUDIT["_summary"](pairs)["passed"] is passed
+
+
+def test_frozen_personas_and_notice_positions():
+    base = AUDIT["HERE"]
+    old = EVALUATOR.load([base / name for name in ("second-life.jsonl", "second-pro.jsonl")])
+    paths = [base / name for name in ("holdout-life.jsonl", "holdout-work.jsonl")]
+    for path in paths:
+        assert EVALUATOR.digest(path.read_bytes()) == AUDIT["SEALED"][path.name]
+    new = EVALUATOR.load(paths)
+    assert len(new) == 100
+    for key in ("persona", "topic", "active", "passive", "closed"):
+        assert len({c[key] for c in new}) == len(new)
+        assert {c[key] for c in old}.isdisjoint(c[key] for c in new)
+    assert sum(c["action"] in c["updates"][0] for c in new) == 38
+
+
+def test_release_cannot_trade_hits_for_quiet(monkeypatch):
+    monkeypatch.syspath_prepend(str(AUDIT["HERE"]))
+    gate = runpy.run_path(str(AUDIT["HERE"] / "release_check.py"))
+    metrics = {
+        "groups": 100,
+        "hits": 96,
+        "false_positives": 5,
+        "correct_pairs": 91,
+        "errors": 0,
+        "repeat_or_stale": 0,
+        "untraceable": 0,
+    }
+    assert gate["thresholds"](metrics)
+    for field, value in [
+        ("hits", 95),
+        ("groups", 99),
+        ("correct_pairs", 89),
+        ("false_positives", 6),
+        ("untraceable", 1),
+        ("errors", 1),
+        ("repeat_or_stale", 1),
+    ]:
+        assert not gate["thresholds"](metrics | {field: value})

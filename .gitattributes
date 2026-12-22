@@ -1,0 +1,3 @@
+# Hash-pinned benchmark inputs and scripts must have stable bytes on Windows.
+examples/personas/*.jsonl text eol=lf
+examples/personas/*.py text eol=lf

@@ -1,8 +1,8 @@
 # 同一则通知，谁需要行动？ · Who needs to act?
 
-开发分支，尚未发版。以下是验收条件，未公布通过率。先看 [48 万元年约的交互回放](../../docs/stream.zh-CN.md#同一个模型怎样判断要不要提醒)，再检验不同人的需求会不会改变判断。
+先看 [48 万元年约的交互回放](../../docs/stream.zh-CN.md#同一个模型怎样判断要不要提醒)，再检验不同人的需求会不会改变判断。
 
-Unreleased development branch. The thresholds below are acceptance criteria. For one decision across three dates, start with the [¥480,000 contract replay](../../docs/stream.md#how-a-single-review-works).
+For one decision across three dates, start with the [¥480,000 contract replay](../../docs/stream.md#how-a-single-review-works).
 
 ## 运行 · Run
 
@@ -46,3 +46,20 @@ Each initial review needs a recorded model request with the current statement an
 `manifest.json` 记录环境与摘要，`pair-NNN.json` 保存每组请求和结果，`metrics.json` 在运行中会不断更新。等待评测结束再核验。审计脚本校验案例、脚本与模块摘要，逐组重建临时空间，回放记录的回复，重新计算引用、撤回、去重和总分。退出码 `0` 表示达标，`1` 表示证据一致但未达标，`2` 表示证据不全或不一致。离线核验只能检查内部一致性，无法证明回复来自指定模型，也无法排除整套记录被一起改写。
 
 Wait for evaluation to finish. The metrics file updates during the run. The auditor checks manifest hashes, coverage and both arms in every pair, rebuilds temporary spaces, replays recorded replies and recomputes citations, retirement, deduplication and scores. Audit exits `0` for a pass, `1` for a consistent run below threshold and `2` for missing or inconsistent evidence. Offline replay cannot establish model provenance or detect coordinated rewriting of all dependent records.
+
+## 3.1 发布复核 · Release check
+
+以 `second-life` 和 `second-pro` 为旧题，用两份独立编写的 `holdout` 文件评估新场景。新题在首次模型测试前封存，38 组目标动作出现在第一条通知，62 组出现在第二条。现在题目已公开，后续使用按回归测试计。下面的端口分别指向两个独立、可信、只处理合成数据的测试服务。复现发布设置时，在服务端启用思考、预算 2,048、最大输出 3,072、温度 0，并保留严格结构化输出。模型版本和服务端配置会影响结果。
+
+The holdout contains 100 new pairs, shared across models. Its two files and the original regression set are pinned in `audit.py`. Use the source checkout and two trusted, separately configured benchmark endpoints. The recorded tests used thinking enabled, a 2,048-token thinking budget, a 3,072-token output cap, temperature 0 and strict structured output. The public fixtures are now regression data.
+
+```sh
+uv run --locked python examples/personas/evaluate.py --model qwen3.8-flash --port 18767 --out regression
+uv run --locked python examples/personas/evaluate.py --model qwen3.8-flash --port 18767 --cases examples/personas/holdout-life.jsonl examples/personas/holdout-work.jsonl --out new3
+uv run --locked python examples/personas/evaluate.py --model qwen4-35b-a3b --port 18768 --cases examples/personas/holdout-life.jsonl examples/personas/holdout-work.jsonl --out new4
+uv run --locked python examples/personas/release_check.py --regression regression --qwen3 new3 --qwen4 new4
+```
+
+发布检查沿用上表并加严两项。旧题保留同推理设置下原程序的全部 100 次正例命中。两种模型各自的新题命中率须达到 96%。每组单独检查正反两人和引用，三份结果分别过线，不能取平均抵消。详见[误报复盘](../../docs/decision-validation.zh-CN.md)。
+
+The release gate requires all 100 hits from the same-settings control on the original fixtures and at least 96% hits per model on the new pairs. All three cohorts must pass independently. Run the final command on each set of recorded results together, with the original package installed. Inference is unnecessary for that command.

@@ -11,7 +11,7 @@ Dori is a personal agent that runs on your computer. Choose the sources it can m
 
 [Download v3.1.0][release] · [Pair a phone](docs/phone-check.md) · [Long-term memory](docs/memory.md) · [Connect DocThinker](docs/docthinker.md) · [24 MCP tools](docs/projects.md#24-mcp-tools)
 
-## 3.0 · One change worth a look
+## 3.1 · One change worth a look
 
 <p align="center">
 <img src="docs/brand/stream-home.png" width="30%" alt="Today highlights one change">
@@ -40,7 +40,7 @@ Enabling mobile insights lets paired editors inspect evidence and authorize loca
 
 ## Would you sign a ¥480,000 contract?
 
-**Unreleased · source checkout only.** Trial usage rose 44%. Yet just 8 of the same 24 customers now prefer hosted service, down from 20. The weekly conversion report has no new entry in 21 days. You said keeping cash mattered more than the annual discount. Would one month buy time to verify demand?
+Trial usage rose 44%. Yet just 8 of the same 24 customers now prefer hosted service, down from 20. The weekly conversion report has no new entry in 21 days. You said keeping cash mattered more than the annual discount. Would one month buy time to verify demand?
 
 Replay this synthetic decision with a trusted local Qwen3 server. Use its exact model ID and port. Open `contract.html` offline to inspect the evidence, switch to the day you cancel the annual contract and see what happens when the missing report turns up. A second run changes one personal entry to test whether the same market shift matters when buying compute for internal training.
 
@@ -50,7 +50,13 @@ uv run --locked python -m contextdock.contract_demo --purpose internal --model Q
 uv run --locked python examples/personas/contract_report.py contract.json contract.html --compare internal.json
 ```
 
-[Setup and review logic](docs/stream.md#how-a-single-review-works) · [100 paired scenarios and offline audit](examples/personas/README.md). The replay is in Chinese. Omit `--model` and `--port` for local statistics only.
+[Setup and review logic](docs/stream.md#how-a-single-review-works) · [100 regression pairs, 100 new pairs and offline replay](examples/personas/README.md). The replay is in Chinese. Omit `--model` and `--port` for local statistics only.
+
+### Same school notice, different family plans
+
+School pickup cards have changed. Only people missing from the approved list need to register. Grandma is on the list. If she picks up your child on Thursday, Dori should stay quiet. If her brother goes instead, you should see the registration request with its source. Record completion to retire the card.
+
+Version 3.1 asks the model to check each person's eligibility and validates the proposed action against the actual notice. Read the [55-case review in Chinese](docs/decision-validation.zh-CN.md) or [run the paired benchmark](examples/personas/README.md). Check important notices yourself. Model review starts off and the examples use synthetic data.
 
 ## Share decisions across agents
 

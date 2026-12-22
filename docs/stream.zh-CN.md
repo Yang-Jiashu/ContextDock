@@ -1,4 +1,4 @@
-# 小渡 3.0 · 你授权它关注什么，它就核对什么
+# 小渡 3.1 · 你授权它关注什么，它就核对什么
 
 [English](stream.md) · [来源和采集](stream-sources.zh-CN.md) · [判断逻辑](stream-mind.zh-CN.md) · [执行计划](stream-actions.zh-CN.md)
 
@@ -16,7 +16,7 @@
 
 ## 让本机模型复核
 
-**以下为开发分支功能，尚未发版。** v3.0.0 安装包不含这些改动。请在这份源码根目录使用 [uv](https://docs.astral.sh/uv/)。先在独立个人空间连接来源，尽量在不同资料里使用相同的项目名。
+请在 3.1 源码根目录使用 [uv](https://docs.astral.sh/uv/)。先在独立个人空间连接来源，尽量在不同资料里使用相同的项目名。
 
 ```sh
 uv run --locked contextdock stream sync
@@ -50,14 +50,14 @@ uv run --locked python examples/personas/contract_report.py contract.json contra
 
 **一次复核一个决定。** 本机先区分目标、变化、日程和回执。依据不足或已有明确完成记录时，可在本机停止。并行事项可能漏掉。其余情况由同一个本机模型按两种方式处理。
 
-- **结构化判断。** 对符合条件的通知，一次请求提取适用条件和本人选择，从最近至多两条候选通知里选择一条，返回 0 则静默。本机再检查部分豁免、自选服务和人数上限，卡片引用通知原文。遇到尚未作出的不可逆承诺且有趋势统计时，只问模型是否值得复核原前提，由程序用原条款和统计生成卡片。
+- **结构化判断。** 模型在一次请求中核对本人选择、相关历史、必要条件、豁免和办结记录。只有判为「须办」并引用最近至多两条通知中一条的连续动作原文，才可能出卡。程序会在本机核对引文、部分数值矛盾、撤销和豁免。范围明确、篇幅较短的通知更容易核对。遇到尚未作出的不可逆承诺且有趋势统计时，只问模型是否值得复核原前提，由程序用原条款和统计生成卡片。
 - **开放问题分两步。** 第一步核对影响范围和例外。只有关联有依据时，程序才重新检查来源快照，向同一模型发送选中的原文、变化、日程和回执，要求提出一个可撤回的下一步。第二步看不到第一步生成的解释。两步都可以选择静默。
 
 **适用范围。** 中英文词句匹配可能漏掉改写和复合条件。在个人记录写下「我已经收到秋水的验收回信」，可关闭对应的单一等待。多个邮箱或多项等待有歧义时仍可能保留提示。删除确认后提示可能恢复。
 
 本机先统计同主题的有效观察，再挑摘录。可把 `{"entity":"秋水","fields":{"部署偏好":"云端托管"}}` 或 `{"metric":"用量","value":1440,"unit":"卡时"}` 作为记录的 `text` 字符串。分类比较至少需要两轮可配对的三个对象，数值比较至少需要同来源同单位的三个日期。程序跳过能识别的转发，遇到同日矛盾值则不展示该组比较。同一来源同名记录至少五个日期节奏稳定、距上次已过两个周期，才可能显示缺口。另见[常规缺席卡](stream-mind.zh-CN.md)。
 
-[运行 100 组对照测试与离线核验](../examples/personas/README.md)。小规模试跑可用 `uv run --locked python examples/check_stream_scope.py --model MODEL --port PORT --report results.json`。加 `--cases examples/stream_decision_cases.json` 可换成三组配对案例。对照 `calls`、`actual` 和 `insight` 检查判断和建议。报告含输入输出，请只用合成数据。
+[运行两批各 100 组对照测试与离线核验](../examples/personas/README.md)。小规模试跑可用 `uv run --locked python examples/check_stream_scope.py --model MODEL --port PORT --report results.json`。加 `--cases examples/stream_decision_cases.json` 可换成三组配对案例。对照 `calls`、`actual` 和 `insight` 检查判断和建议。报告含输入输出，请只用合成数据。
 
 ## 手机和打扰频率
 

@@ -23,6 +23,8 @@ HERE = Path(__file__).resolve().parent
 # Pin the original holdout independently of its report. Custom cases must
 # use distinct filenames and are verified against their own run manifest.
 SEALED = {
+    "holdout-life.jsonl": "24654fc37f27608469d4a710745cc70e60cab26cb9bf3189a6b104bbb4626d83",
+    "holdout-work.jsonl": "96e127c229b4e27ddb875e18ef40136bdbaf46cdb99ec422e25de47bdd13da1e",
     "second-life.jsonl": "b4ca14c4817ce8bed4b101105db091d50567dedab3a5ecb863d508fc22d27bd6",
     "second-pro.jsonl": "25b46a2b46972b4af9fa4afc8a938b45632d2d7987b6867104faf944629535a6",
 }

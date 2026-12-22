@@ -148,7 +148,10 @@ def _single_instruction(text, receipt):
             if (
                 steps
                 and part
-                and not re.search(r"照常|照旧|沿用|不受影响|保持不变|^.*?凭.{1,15}直接进入$", part)
+                and not re.search(
+                    r"照常|照旧|沿用|不受影响|保持不变|按原(?:安排|排班|计划)$|^.*?凭.{1,15}直接进入$",
+                    part,
+                )
             ):
                 return None
             continue
