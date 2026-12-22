@@ -293,6 +293,8 @@ def _resolve(complete, model, port, lang, facts, goal, *, previous=None, report=
         ] = hints
     remedy = re.search("也行|愿意|可以接受|可以考虑|必要时|不介意", current)
     notices = "\n".join(f["text"] for f in candidates)
+    if zh and usable_plan and (balance := stream_measure.reported_balance(current, notices)):
+        data["回执数值核对"] = balance
     if zh and not receipt:
         checks = []
         if report:

@@ -217,3 +217,44 @@ def contradicts_arithmetic(text: str) -> bool:
         }[m["op"]]:
             return True
     return False
+
+
+def reported_balance(current: str, notices: str) -> str | None:
+    """Compare an explicit post-action total to a single duration ceiling.
+
+    This is a unit hint only. The reviewer must establish that both quantities
+    refer to the same person, period and category before applying a rule.
+    """
+    parts = re.split("[，,。；;]", current.translate(_WIDTH).rstrip("。；; "))
+    if len(parts) < 2 or not re.match("我已|我刚", parts[0]):
+        return None
+    final = parts[-1]
+    if re.search(
+        "原先|原来|之前|此前|处理前|调整前|预计|可能|约|大概|仍需|还需|未确认|计划", final
+    ):
+        return None
+    amount = rf"({_VALUE})(分钟|小时|秒)"
+    total = re.search(
+        rf"(?:共计?|合计|总计|剩余|现有|现为|总时长|实测)(?:为|是|还有)?{amount}$", final
+    )
+    limits = re.findall(
+        rf"(?<![不未])(?:多于|超过|大于){amount}(?!半|[零一二两三四五六七八九十百0-9])",
+        notices.translate(_WIDTH),
+    )
+    if not total or len(limits) != 1:
+        return None
+    units = {"秒": 1, "分钟": 60, "小时": 3600}
+    try:
+        seconds = _value(total[1]) * units[total[2]]
+        limit = _value(limits[0][0]) * units[limits[0][1]]
+    except ValueError:
+        return None
+    unit = "分钟" if seconds % 60 == limit % 60 == 0 else "秒"
+    actual = _decimal(seconds / Fraction(units[unit]))
+    ceiling = _decimal(limit / Fraction(units[unit]))
+    excess = _decimal(max(0, seconds - limit) / Fraction(units[unit]))
+    return (
+        f"若属同一统计范围且末项是操作后的最新总数，则现值{actual}{unit}，"
+        f"门槛{ceiling}{unit}，仍超出{excess}{unit}。"
+        "已执行的数量已反映在现值内，不重复扣减。核对时间顺序和适用范围。"
+    )
