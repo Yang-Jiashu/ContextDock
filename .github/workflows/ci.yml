@@ -68,7 +68,8 @@ jobs:
   browser:
     name: Mobile and desktop web
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # Fresh hosted runners install the system packages for both browsers.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
         with:
@@ -134,7 +135,7 @@ jobs:
             file: contextdock-linux-x86_64
           - os: windows-2022
             file: contextdock-windows-x86_64.exe
-          - os: macos-15
+          - os: macos-26
             file: contextdock-macos-arm64
           - os: macos-15-intel
             file: contextdock-macos-x86_64

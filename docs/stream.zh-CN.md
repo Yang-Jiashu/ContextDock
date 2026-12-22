@@ -1,4 +1,4 @@
-# 小渡 3.0 · 你授权它关注什么，它就核对什么
+# 小渡 3.1 · 你授权它关注什么，它就核对什么
 
 [English](stream.md) · [来源和采集](stream-sources.zh-CN.md) · [判断逻辑](stream-mind.zh-CN.md) · [执行计划](stream-actions.zh-CN.md)
 
@@ -16,14 +16,48 @@
 
 ## 让本机模型复核
 
-默认只做本地分析。若已有可信的本机推理服务，使用以下命令复核。将模型名、端口换成服务实际配置。需要支持 OpenAI 兼容的 Chat Completions 和 JSON Schema 输出。
+请在 3.1 源码根目录使用 [uv](https://docs.astral.sh/uv/)。先在独立个人空间连接来源，尽量在不同资料里使用相同的项目名。
 
 ```sh
-contextdock --lang zh stream review --model Qwen3-30B-A3B-Instruct-2507 --port 18763
-contextdock --lang zh stream list
+uv run --locked contextdock stream sync
+uv run --locked contextdock stream perspective
+uv run --locked contextdock stream perspective --topic 秋水
 ```
 
-持续模式用 `contextdock --lang zh stream run --model Qwen3-30B-A3B-Instruct-2507 --port 18763`。本次进程允许读取所有已连接来源的候选内容。每次选择最近 180 天中最多六条记录，优先覆盖不同来源。每条包含编号、版本、时间、类型、标题、主题及正文前 260 个字符。只请求指定的 `127.0.0.1` 端口，不带账号密钥或浏览器凭证。请核实本机服务不会转发资料。相同输入通常复用结果 24 小时，`review --force` 可强制重算。模型判断可以为空，单独的模型推测不能触发锁屏提醒或自行授权行动。规则与模型判断各自保留，模型不覆盖原记录。
+把「秋水」换成上一条命令列出的主题。`perspective` 从上次授权同步的快照重建当前看法，列出最新陈述、目标、取舍、前提、顾虑、期待、改动及统计依据的记录编号。个人记录（`personal`）优先于待核实的自述（`reported`）。最新时间相同时会标记 `ambiguous`。这一步只在本机按词句匹配，不调用模型，不把推测写进记忆。同步或断开来源后可重新查看。
+
+### 可选的模型复核
+
+先启动可信的本机推理服务，需要支持 OpenAI 兼容的 Chat Completions 和严格 JSON Schema 输出。将模型名和端口换成实际配置，服务返回的模型名必须一致。请核实服务不会转发资料。
+
+```sh
+uv run --locked contextdock --lang zh stream review --model Qwen3-4B-Instruct-2507 --port 18767
+uv run --locked contextdock --lang zh stream list
+```
+
+把 `review` 换成 `run` 可在前台持续复核。相同输入通常复用结果 24 小时，用 `review --force` 可强制重算。复核可以从所有已连接来源选取资料，向指定端口的 `http://127.0.0.1:18767/v1/chat/completions` 发送最多六条摘录，每条取正文前 260 个字符，另含元数据和本机统计，不附账号凭证。历史范围为 180 天，同主题未来 48 小时内的日历安排可作为待发生事项加入。模型无权调用工具，单独的模型建议不能触发推送或批准行动。本地规则独立运行。
+
+## 同一个模型怎样判断要不要提醒
+
+**复盘 48 万元年约。** 启动上面的模型服务后运行两条命令。使用新的文件名。案例在临时空间接入十个合成来源，不读取个人记录。
+
+```sh
+uv run --locked python -m contextdock.contract_demo --model Qwen3-4B-Instruct-2507 --port 18767 --report contract.json
+uv run --locked python examples/personas/contract_report.py contract.json contract.html
+```
+
+离线打开 `contract.html`。第 145 天，面对不可退款的年约，试用量涨了 44%，同一批 24 家客户中偏好云端托管的从 20 家减到 8 家，每周更新的转付费清单已有 21 天没动。这只能说明该来源缺记录，不能断定没成交。展开卡片核对原文，再切到第 146 天取消年约改为月付、第 149 天得知清单已在别处补发。实跑预期依次为出一张卡、静默、静默，原样重跑各轮都应去重。未达到预期会保留 JSON 并返回退出码 1。去掉 `--model` 和 `--port` 可只看统计。
+
+**一次复核一个决定。** 本机先区分目标、变化、日程和回执。依据不足或已有明确完成记录时，可在本机停止。并行事项可能漏掉。其余情况由同一个本机模型按两种方式处理。
+
+- **结构化判断。** 模型先核对本人选择、相关历史、必要条件、豁免和办结记录。涉及定量限制、提供了历史资料、首次判为「不明」或可能将拟议补救计入完成状态的中文通知可再独立复核一次。范围排除存在歧义或模型认为通知之前的计划已经完成时，也可独立核对依据。每次结构化通知复核最多调用两次模型。发现同一人提供的新回执后，若模型仍要求办理，第二次复核须指向同一份通知。第二次只看原始材料。只有判为「须办」并引用最近至多两条通知中一条的连续动作原文，才可能出卡。程序会在本机核对引文、部分数值矛盾、撤销和豁免。范围明确、篇幅较短的通知更容易核对。遇到尚未作出的不可逆承诺且有趋势统计时，只问模型是否值得复核原前提，由程序用原条款和统计生成卡片。
+- **开放问题分两步。** 第一步核对影响范围和例外。只有关联有依据时，程序才重新检查来源快照，向同一模型发送选中的原文、变化、日程和回执，要求提出一个可撤回的下一步。第二步看不到第一步生成的解释。两步都可以选择静默。
+
+**适用范围。** 中英文词句匹配可能漏掉改写和复合条件。在个人记录写下「我已经收到秋水的验收回信」，可关闭对应的单一等待。多个邮箱或多项等待有歧义时仍可能保留提示。删除确认后提示可能恢复。
+
+本机先统计同主题的有效观察，再挑摘录。可把 `{"entity":"秋水","fields":{"部署偏好":"云端托管"}}` 或 `{"metric":"用量","value":1440,"unit":"卡时"}` 作为记录的 `text` 字符串。分类比较至少需要两轮可配对的三个对象，数值比较至少需要同来源同单位的三个日期。程序跳过能识别的转发，遇到同日矛盾值则不展示该组比较。同一来源同名记录至少五个日期节奏稳定、距上次已过两个周期，才可能显示缺口。另见[常规缺席卡](stream-mind.zh-CN.md)。
+
+[运行两批各 100 组对照测试与离线核验](../examples/personas/README.md)。小规模试跑可用 `uv run --locked python examples/check_stream_scope.py --model MODEL --port PORT --report results.json`。加 `--cases examples/stream_decision_cases.json` 可换成三组配对案例。对照 `calls`、`actual` 和 `insight` 检查判断和建议。报告含输入输出，请只用合成数据。
 
 ## 手机和打扰频率
 

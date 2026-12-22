@@ -18,6 +18,9 @@ def register(commands):
     )
     sub.add_parser("sources", help="List connected local paths and health")
     sub.add_parser("sync", help="Refresh authorized snapshots once")
+    sub.add_parser(
+        "perspective", help="Inspect recent goals, changes and trend evidence locally"
+    ).add_argument("--topic")
     sub.add_parser("list", help="Rank actionable changes with evidence IDs")
     sub.add_parser("show", help="Read an insight and its evidence").add_argument("key")
     sub.add_parser("keep", help="Save a finding as independent private memory").add_argument("key")
@@ -64,7 +67,7 @@ def register(commands):
         action.add_argument(
             "--model",
             required=op == "review",
-            help="Send selected text to this local model (JSON Schema required)",
+            help="Check applicability, then draft if needed (up to two calls to one local JSON Schema model)",
         )
         action.add_argument("--port", type=int, help="Port on 127.0.0.1 for /v1/chat/completions")
         if op == "run":
@@ -103,6 +106,18 @@ def run(args):
             return stream.configure(store, mobile=args.mobile, alerts=args.alerts)
         if op == "sync":
             return {"sources": stream.sync(store)}
+        if op == "perspective":
+            from datetime import UTC, datetime
+
+            from . import stream_perspective
+
+            with stream.transaction(store) as db:
+                records, _, _ = stream._snapshot(db)
+            return {
+                "perspectives": stream_perspective.explain(
+                    records, datetime.now(UTC), topic=args.topic
+                )
+            }
         if op == "list":
             return {"insights": stream.insights(store, lang)}
         if op == "show":

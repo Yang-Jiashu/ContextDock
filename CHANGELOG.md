@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.1.0
+
+**[同一份通知，谁需要行动？](docs/decision-validation.zh-CN.md)** · 先核对本人当前选择和历史事实，再判断限制、豁免与办结情况。附 48 万元年约的跨日回放及两批合成对照场景。
+
+- Inspect current choices and historical evidence with [stream perspective](docs/stream.md). Review recurring measurements and matched groups before a commitment.
+- Require an explicit actionable verdict and a source quote for structured notices. Check numeric constraints, superseded requirements, individual exemptions and same-source completion records. Open-ended reviews can now check scope before drafting advice.
+- Replay a ¥480,000 purchase over three dates and change its purpose. Run [paired evaluations](examples/personas/README.md) with an optional trusted local model, then verify recorded results offline.
+- Back up your workspaces before upgrading. Existing privacy controls apply. Model suggestions alone cannot trigger actions or device push notifications.
+
 ## 3.0.0
 
 **[个人洞察](docs/stream.zh-CN.md)** · 授权读取指定资料，核对变化与异常沉默。每条建议都有依据，可以纠正、推迟或转成可恢复的本地行动计划。

@@ -115,7 +115,10 @@ def _journal(db):
         )
 
     for entry in memory_lifecycle.active(db):
-        add(f"memory-{entry['id']}", entry["updated_at"], entry["kind"], entry["body"])
+        # Preserving provenance keeps imported and assistant-derived notes from
+        # withdrawing a first-person expectation, including after a refresh.
+        prefix = "derived" if "source_task_id" in entry or "docthinker_id" in entry else "memory"
+        add(f"{prefix}-{entry['id']}", entry["updated_at"], entry["kind"], entry["body"])
     for goal in goals._read(db):
         if goal["done"] < len(goal["items"]):
             add(f"goal-{goal['id']}", goal["created_at"], "Goal", goal["title"])
@@ -298,10 +301,10 @@ def _snapshot(db):
     ]
     model = db.execute("SELECT answer,at FROM stream_model").fetchone()
     if model:
-        from .stream_model import selection
+        from .stream_model import REVIEW_VERSION, selection
 
         data = json.loads(model["answer"])
-        if data and data.get("window") != _hash(selection(records)):
+        if data and data.get("window") != _hash([REVIEW_VERSION, selection(records)]):
             model = None
     return records, votes, model
 
@@ -388,14 +391,14 @@ def keep(store, key, lang="zh", *, refreshed=False):
 
 
 def review(store, *, model, port, lang="zh", force=False):
-    from .stream_model import infer, selection
+    from .stream_model import REVIEW_VERSION, feedback_identity, infer, selection
 
     with transaction(store) as db:
         records, _, _ = _snapshot(db)
         batch = selection(records)
         if not batch:
             raise ValueError("No connected evidence to review")
-        fingerprint = _hash([model, port, lang, batch])
+        fingerprint = _hash([REVIEW_VERSION, model, port, lang, batch])
         if (
             not force
             and db.execute(
@@ -404,10 +407,18 @@ def review(store, *, model, port, lang="zh", force=False):
             ).fetchone()
         ):
             return {"unchanged": True}
-    card = infer(batch, model, port, lang)
+
+    def recheck():
+        # The first pass may take minutes. Recheck source consent and revisions
+        # before disclosing excerpts again, without holding a lock across I/O.
+        with transaction(store) as current:
+            if selection(_snapshot(current)[0]) != batch:
+                raise ValueError("Evidence changed while reviewing. Run again.")
+
+    card = infer(batch, model, port, lang, before_answer=recheck)
     if card:
-        card["window"] = _hash(batch)
-        card["feedback_key"] = _hash(["reflection", card["window"]])
+        card["window"] = _hash([REVIEW_VERSION, batch])
+        card["feedback_key"] = feedback_identity(batch)
     with transaction(store, True) as db:
         if selection(_snapshot(db)[0]) != batch:
             raise ValueError("Evidence changed while reviewing. Run again.")
