@@ -38,6 +38,8 @@ contextdock --lang zh personal --open
 
 [三分钟上手与隐私边界](docs/stream.zh-CN.md) · [真实模型复核](docs/stream.zh-CN.md#让本机模型复核) · [跨项目联测脚本](examples/check_stream_bridges.py)
 
+**开发版 · 同一条通知，该提醒谁？** 歌会的钢琴老师临时缺席。选了现场伴奏的歌手需要在周四中午前准备伴奏音频。已经上传有效文件的人可以沿用原件，小渡会保持安静。[查看同一个模型如何分步复核](docs/stream.zh-CN.md#同一个模型怎样判断要不要提醒)。
+
 ## 多 Agent 共用同一份项目决定
 
 通过 MCP、CLI 或 JSON Lines，把项目记忆、交接记录和结果留给下一位 Agent。个人资料与项目分开保存。通过私网配对后，手机可以预览和派发电脑上的任务。

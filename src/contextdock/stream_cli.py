@@ -64,7 +64,7 @@ def register(commands):
         action.add_argument(
             "--model",
             required=op == "review",
-            help="Send selected text to this local model (JSON Schema required)",
+            help="Check applicability, then draft if needed (up to two calls to one local JSON Schema model)",
         )
         action.add_argument("--port", type=int, help="Port on 127.0.0.1 for /v1/chat/completions")
         if op == "run":

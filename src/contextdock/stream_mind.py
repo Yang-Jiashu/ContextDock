@@ -13,6 +13,8 @@ from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from statistics import median
 
+from .stream_resolution import is_owner, resolved_mail_source, resolved_waits
+
 # Only an explicit first-person statement can seed a personal interpretation.
 # Even a direct quote in an email or a model's reply can be someone else's.
 _PERSONAL = {"jsonl", "docs", "docthinker", "personal"}
@@ -118,7 +120,7 @@ def _stamp(value):
     return at.astimezone(UTC)
 
 
-def _active(records, today):
+def _active(records, today, *, schedule=timedelta(0)):
     # Newer versions supersede earlier ones, even when backdated.
     latest = {}
     for r in records:
@@ -129,7 +131,8 @@ def _active(records, today):
     for r in latest.values():
         dt = _stamp(r["at"])
         age = (today.date() - dt.date()).days
-        if dt > today or age > _HISTORY:
+        # Only the optional model window can include upcoming calendar entries.
+        if age > _HISTORY or (dt > today and (r["kind"] != "calendar" or dt > today + schedule)):
             continue
         active.append({**r, "dt": dt, "age": age})
         topic = _plain(r["topic"])
@@ -196,10 +199,18 @@ def _card(rows, kind, headline, reason, suggestion, score, confidence, *, rule="
     }
 
 
-def _self_reports(rows):
+def _self_reports(rows, resolved=None):
+    resolved = resolved_waits(rows) if resolved is None else resolved
     reports = {}
+
+    def record(kind, row, phrase):
+        existing = reports.get(kind)
+        if existing and is_owner(existing[0]) and not is_owner(row):
+            return
+        reports[kind] = (row, phrase[:110])
+
     for row in rows:
-        if row["age"] >= _WINDOW:
+        if row["age"] >= _WINDOW or row["id"] in resolved or row["id"] in resolved.values():
             continue
         text = row["text"]
         if row["kind"] in {"chat", "agent"} and text.startswith("user · "):
@@ -208,19 +219,26 @@ def _self_reports(rows):
             ("WorkplaceThinker · Snapshot", "LongHorizonOS · Snapshot", "DocThinker · Inference")
         ):
             continue
-        if row["kind"] == "personal" and row["key"].startswith("goal-"):
-            reports["goal"] = (row, text[:110])
+        if is_owner(row) and row["key"].startswith("goal-"):
+            record("goal", row, text)
         phrase = " ".join(text.partition("\n")[0].split())
+        # Cancelling one wait must not clear other commitments or goals.
+        if re.match(r"我不再等|i (?:am )?no longer wait", phrase, re.IGNORECASE):
+            continue
         if _RETRACT.match(phrase):
-            reports.clear()
+            # Exported words may revise an inference, not a direct journal statement.
+            if is_owner(row):
+                reports.clear()
+            else:
+                reports = {k: item for k, item in reports.items() if is_owner(item[0])}
             continue
         if re.match(r"我想(?:知道|问|了解)|i want to (know|ask)\b", phrase, re.IGNORECASE):
             continue
         for kind, pattern in _SEEDS.items():
             if pattern.match(phrase):
-                reports[kind] = (row, phrase[:110])
+                record(kind, row, phrase)
                 if re.search(r"[,;，；]\s*(?:我)?(?:很|仍然)?担[忧心]", phrase):
-                    reports["concern"] = (row, phrase[:110])
+                    record("concern", row, phrase)
                 break
     return reports
 
@@ -405,12 +423,15 @@ def _trend(rows, zh):
     )
 
 
-def _absence(rows, zh):
+def _absence(rows, zh, resolved):
+    closed = resolved_mail_source(rows, resolved)
     by_source = defaultdict(dict)
     for row in rows:
         if row["kind"] not in {"workplace", "horizon", "docthinker", "history"}:
             by_source[row["source"]][row["age"]] = row
     for source, days in by_source.items():
+        if source == closed:
+            continue
         series = list(days.values())[-7:]
         if len(series) < 4:
             continue
@@ -534,7 +555,8 @@ def analyze(records, feedback, now, lang="zh"):
     now = now.astimezone(UTC)
     zh = lang != "en"
     groups = _active(records, now)
-    reports = {topic: _self_reports(rows) for topic, rows in groups.items()}
+    closed = {topic: resolved_waits(rows) for topic, rows in groups.items()}
+    reports = {topic: _self_reports(rows, closed[topic]) for topic, rows in groups.items()}
     leads = list(_drift(groups, reports, zh))
     for lead in leads:
         # A change of focus replaces the generic question about the same priority.
@@ -544,5 +566,5 @@ def analyze(records, feedback, now, lang="zh"):
         leads.extend(_verification(rows, zh))
         leads.extend(_personal(rows, reports[topic], zh))
         leads.extend(_trend(list(_activity(rows)), zh))
-        leads.extend(_absence(rows, zh))
+        leads.extend(_absence(rows, zh, closed[topic]))
     return _rank(leads, feedback, now)

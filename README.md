@@ -38,6 +38,8 @@ Enabling mobile insights lets paired editors inspect evidence and authorize loca
 
 [Start here and review privacy settings](docs/stream.md) · [Live model checks](examples/check_stream_live.py) · [Three-project integration test](examples/check_stream_bridges.py)
 
+**Development branch · Who actually needs to act?** A concert pianist drops out. Singers who chose live accompaniment need a backing track by Thursday noon. Singers who already uploaded a valid track can keep it. [See how a single local model reviews the same notice for two different people](docs/stream.md#how-a-single-review-works).
+
 ## Share decisions across agents
 
 Use MCP, CLI or JSON Lines to keep the current project decision, handoff and test results available to the next agent. Personal records stay separate. Pair a phone over a private network to preview and dispatch work on your computer.

@@ -156,10 +156,11 @@ def test_backup_does_not_transfer_file_grants(tmp_path, app, source):
         assert not stream.allowed(restored, False)
 
 
-def reply(batch, model, port, lang):
+def reply(batch, model, port, lang, before_answer=None):
     return {
         "decision": "review",
-        "evidence": [batch[0]["id"]],
+        "scope": "linked",
+        "evidence": [batch[0]["id"], batch[-1]["id"]],
         "intent": "准备验收",
         "reason": "条件有变化",
         "next_step": "核查",
@@ -251,7 +252,7 @@ def test_review_uses_localized_instructions_and_separate_evidence(monkeypatch):
     )
     batch = [{"id": 27, "text": "验收资料已归档"}]
     for lang in ("zh", "en"):
-        assert stream_model._ask(batch, "fixture", 13579, lang) == {"decision": "quiet"}
+        assert stream_model._request(batch, "fixture", 13579, lang) == {"decision": "quiet"}
     for request, expected in zip(requests, ("简体中文", "English"), strict=True):
         system, user = request["messages"]
         assert system["role"] == "system" and expected in system["content"]
@@ -278,3 +279,25 @@ def test_model_selects_recent_records_then_presents_in_time_order():
     batch = stream_model.selection(records)
     assert [r["id"] for r in batch] == [63, 66, 67, 68, 69, 70]
     assert "source" not in batch[0]
+
+
+def test_consent_revoked_between_specialists(app, source, monkeypatch):
+    calls = []
+
+    def request(batch, *args, plan=None):
+        calls.append(plan)
+        assert plan, "disconnected evidence must not be sent a second time"
+        stream.disconnect(app, source[1])
+        return {
+            "choice": "验收",
+            "affected": "真机",
+            "exception": "",
+            "scope": "linked",
+            "evidence": plan["purpose"] + plan["change"],
+        }
+
+    monkeypatch.setattr(stream_model, "_request", request)
+    with pytest.raises(ValueError, match="changed"):
+        stream.review(app, model="fixture", port=13579)
+    assert len(calls) == 1
+    assert not stream.insights(app)
