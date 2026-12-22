@@ -16,30 +16,48 @@ Expand evidence before acting. Incorrect closes a hypothesis and lowers the rank
 
 ## Local model review
 
-The default path uses local rules. For optional review, run a trusted loopback server supporting OpenAI-compatible Chat Completions and structured JSON Schema. Substitute the model name and port actually configured.
+**Unreleased development branch.** Use [uv](https://docs.astral.sh/uv/) from this checkout for the new commands below. The v3.0.0 installers predate these changes. Start with connected sources in a standalone personal space. Keep topic names consistent across sources.
 
 ```sh
-contextdock --lang en stream review --model Qwen3-30B-A3B-Instruct-2507 --port 18763
-contextdock --lang en stream list
+uv run --locked contextdock stream sync
+uv run --locked contextdock stream perspective
+uv run --locked contextdock stream perspective --topic Atlas
 ```
 
-For continuous review use `contextdock --lang en stream run --model Qwen3-30B-A3B-Instruct-2507 --port 18763`. This grants the current process access to candidates from every connected source. The model receives up to six excerpts with IDs, versions, dates, kinds, titles, topics, evidence roles and the first 260 characters of each body. The history covers the last 180 days. A goal may also bring in an upcoming calendar entry with the same topic in the next 48 hours, marked as scheduled. All other future records stay out. A gap within the same source, topic and title may add the number of dates, typical interval and days since the last entry. Requests go to the chosen 127.0.0.1 port without account keys or browser credentials. Check that your server does not forward requests. Matching input is cached for up to 24 hours. Use `review --force` to reconsider. A model can recommend silence. Model-only suggestions cannot send alerts or approve plans. Local rule checks remain independent.
+`perspective` reads the last authorized snapshot locally. Use a topic from the unfiltered output. It shows the latest statement, the source IDs for goals, tradeoffs, premises, concerns, expectations and revisions, and the records behind local measurements. Journal statements (`personal`) take precedence over indirect first-person reports (`reported`). A tie at the latest timestamp sets `ambiguous`. This view uses phrase matching, calls no model and saves no inferred preferences. Sync or disconnect a source to change the underlying snapshot.
+
+### Optional inference
+
+Run a trusted local server with OpenAI-compatible Chat Completions and strict JSON Schema support. Replace the sample model ID and port with the server's exact values. The service must return that model ID. Check that it does not forward data.
+
+```sh
+uv run --locked contextdock --lang en stream review --model Qwen3-4B-Instruct-2507 --port 18767
+uv run --locked contextdock --lang en stream list
+```
+
+Replace `review` with `run` for foreground monitoring, or add `--force` to `review` to bypass the 24-hour cache for identical inputs. A review can use all connected sources. The app posts to `http://127.0.0.1:18767/v1/chat/completions` at the chosen port without account credentials. Each request can include up to six excerpts of 260 body characters each, metadata and local summaries. The window covers 180 days and can include same-topic calendar events in the next 48 hours marked as scheduled. No model tools are available. Model suggestions alone cannot send alerts or authorize actions. Local rules run independently.
 
 ## How a single review works
 
-Use the same project name in your notes, mail subjects and calendar entries. For example, a note that says “I am waiting for the Atlas approval letter” can be matched to a later confirmation about that same item.
+**Replay a ¥480,000 decision** with the server above. These commands create two new files. The demo uses ten synthetic sources in a temporary space, independent of your journal.
 
-1. **Frame the decision locally.** Group records into the latest purpose, earlier evidence, new observations, scheduled events and receipts. Prefer a direct statement over an unverified report. Skip inference without a purpose and a matching observation or upcoming event. One review can miss concurrent decisions.
-2. **Check who is affected.** The first request identifies the user's choice, changed requirements and exceptions. It cannot propose an action. Unrelated, resolved and uncertain decisions stop here. Local checks require references to the current purpose and new evidence. They also check some explicit audiences and exemptions. For instance, a singer who already uploaded a valid backing track may be exempt from a new deadline. Literal checks in English and Chinese can miss paraphrases, mixed choices and conditional exceptions.
-3. **Prepare one next step.** Only supported cases receive a second request to the same local model. The app rechecks the connected snapshot first. This request includes selected original excerpts, current changes, scheduled events and receipts. The first model response stays out of the next prompt. The writer can still abstain. Neither request has tools. The second call adds latency. This describes the development branch. Released v3.0.0 packages predate this change.
-4. For a stable series of at least five dates with two missing intervals, a cited gap uses locally calculated timing. Its supporting records remain available to inspect. Missing entries cannot establish what happened offline. This calculation is independent of the regular [absence cards](stream-mind.md).
-5. To close a wait, enter a direct confirmation in the personal journal, such as “I received the Atlas approval letter.” The two statements, topic, item and single mail source must match. Imports, model findings, ambiguous paraphrases, concurrent waits and multiple mailboxes cannot silently close the item. Removing a confirmation can restore the cue.
+```sh
+uv run --locked python -m contextdock.contract_demo --model Qwen3-4B-Instruct-2507 --port 18767 --report contract.json
+uv run --locked python examples/personas/contract_report.py contract.json contract.html
+```
 
-Run `python examples/check_stream_scope.py --model MODEL --port PORT --report results.json` for eight synthetic cases in temporary workspaces. The model sees no labels. Mismatches keep their reports and cause a nonzero exit. Inspect the suggestions as well as the classifications.
+Open the Chinese HTML offline. On day 145, expand the evidence behind a possible warning about a nonrefundable annual contract. Trial usage rose 44%, hosted preference fell from 20 to 8 of the same 24 customers, and the weekly conversion list has a 21-day gap. Missing updates cannot establish lost sales. Switch to day 146 when the buyer chooses monthly billing and cancels the annual deal, then day 149 when a report says the list was reposted elsewhere. The live check expects one card, then silence twice, with unchanged reruns deduplicated. A mismatch returns exit code 1 and retains the JSON. Omit both model flags for statistics only.
 
-Append `--cases examples/stream_decision_cases.json` to compare three pairs. The notices within each pair stay the same. The decision depends on whether a sealed transcript is essential, which building had its service restored, or whether actual attendance exceeds an inclusive limit.
+**One decision per review.** The app groups evidence by purpose, changes, schedules and receipts. It can stop locally for insufficient evidence or explicit completion. Other decisions can be missed. Two paths use the same local model.
 
-Some voluntary offers trigger a stricter check of whether the user depends on the offer. The app checks for contradictions between the verdict and the proposed action. It also checks some explicit headcount limits and can quote a single time-bound obligation to preserve the original terms. These checks have limited coverage of paraphrases and compound exceptions. Compare the reports’ raw model responses in `stages` with the final `actual` and `insight`. Use only synthetic data with this script because its reports contain input excerpts and model responses.
+- **Structured decisions.** For eligible notices a single request extracts the qualifying condition and actual choice, then selects one of up to two recent notices or zero for silence. Local checks cover some exemptions, optional services and numeric limits. The card quotes the chosen notice. For a pending commitment with measurable changes, one yes/no request asks whether the premise warrants review. The app assembles the card from original terms and local measurements.
+- **Open questions.** First check applicability and exceptions. Only a supported link proceeds. The app checks the snapshot again, then asks the same model for one reversible next step using selected excerpts, including relevant changes, schedules and receipts. The first answer stays out of the second prompt. Either stage can choose silence.
+
+**Limits.** Literal English and Chinese checks can miss paraphrases or complex exceptions. A direct journal confirmation can close a single matching wait, such as receiving the Atlas approval letter. Ambiguous waits or multiple mailboxes may stay open. Removing confirmation can restore the cue.
+
+Measurements use same-topic observations before excerpt selection. Put JSON such as `{"entity":"Atlas","fields":{"deployment":"hosted"}}` or `{"metric":"usage","value":1440,"unit":"hours"}` inside each record's `text`. Comparisons require at least three matched entities across two periods, or three dates for a single source and unit. Detected forwards are skipped. Same-day conflicts suppress the affected series. A stable recurring title in one source needs at least five dates and two elapsed intervals for a gap. See also [rule-based absence cards](stream-mind.md).
+
+[Run 100 paired scenarios and verify a saved run offline](../examples/personas/README.md). For a smaller smoke test use `uv run --locked python examples/check_stream_scope.py --model MODEL --port PORT --report results.json`. Add `--cases examples/stream_decision_cases.json` for three alternate pairs. Inspect `calls`, `actual` and `insight` together. Use synthetic data only because reports include inputs and outputs.
 
 ## Phones and privacy
 

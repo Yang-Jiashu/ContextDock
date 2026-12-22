@@ -38,7 +38,19 @@ Enabling mobile insights lets paired editors inspect evidence and authorize loca
 
 [Start here and review privacy settings](docs/stream.md) · [Live model checks](examples/check_stream_live.py) · [Three-project integration test](examples/check_stream_bridges.py)
 
-**Development branch · Who actually needs to act?** A concert pianist drops out. Singers who chose live accompaniment need a backing track by Thursday noon. Singers who already uploaded a valid track can keep it. [See how a single local model reviews the same notice for two different people](docs/stream.md#how-a-single-review-works).
+## Would you sign a ¥480,000 contract?
+
+**Unreleased · source checkout only.** Trial usage rose 44%. Yet just 8 of the same 24 customers now prefer hosted service, down from 20. The weekly conversion report has no new entry in 21 days. You said keeping cash mattered more than the annual discount. Would one month buy time to verify demand?
+
+Replay this synthetic decision with a trusted local Qwen3 server. Use its exact model ID and port. Open `contract.html` offline to inspect the evidence, switch to the day you cancel the annual contract and see what happens when the missing report turns up. A second run changes one personal entry to test whether the same market shift matters when buying compute for internal training.
+
+```sh
+uv run --locked python -m contextdock.contract_demo --model Qwen3-4B-Instruct-2507 --port 18767 --report contract.json
+uv run --locked python -m contextdock.contract_demo --purpose internal --model Qwen3-4B-Instruct-2507 --port 18767 --report internal.json
+uv run --locked python examples/personas/contract_report.py contract.json contract.html --compare internal.json
+```
+
+[Setup and review logic](docs/stream.md#how-a-single-review-works) · [100 paired scenarios and offline audit](examples/personas/README.md). The replay is in Chinese. Omit `--model` and `--port` for local statistics only.
 
 ## Share decisions across agents
 

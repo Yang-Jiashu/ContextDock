@@ -22,6 +22,13 @@ def run_case(case, model, port):
     original = stream_model._ask
     request = stream_model._request
     raw["stages"] = []
+    raw["calls"] = []
+    complete = stream_model._complete
+
+    def record(name, endpoint, prompt, data, schema, limit):
+        answer = complete(name, endpoint, prompt, data, schema, limit)
+        raw["calls"].append({"input": data, "output": answer})
+        return answer
 
     def capture(rows, *args, plan=None):
         answer = request(rows, *args, plan=plan)
@@ -59,6 +66,7 @@ def run_case(case, model, port):
         with (
             patch.object(stream_model, "_ask", trace),
             patch.object(stream_model, "_request", capture),
+            patch.object(stream_model, "_complete", record),
         ):
             result = stream.review(store, model=model, port=port, lang="zh")
         suggestion = result["insight"]

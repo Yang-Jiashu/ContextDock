@@ -99,58 +99,111 @@ def closed_commitment(cue, terms):
     }
 
 
-def completed_step(goal, notice):
-    """Conservative veto of a proposal already fulfilled after this instruction.
+_INSTRUCTION = re.compile(
+    r"必须|务必|(?<![无不免])(?:须|需要|需)|(?<!申)请(?:务必)?|应当|应于|要在|得在|要求"
+)
+_DEADLINE = re.compile(
+    r"^(?:最晚|最迟|截止)?(?:在|于)?(?:[本今明早昨晚周星期下年月日天一二三四五六七八九十"
+    r"零两点时分午上下\d:./-]|开门|关门|闭馆|下班|截止){1,20}(?:之)?前"
+)
+_UNSETTLED = re.compile(
+    r"但|还要|还需|仍|未|不|没|待|准备|打算|失败|退回|驳回|撤回|改回|旧|上次|上周|"
+    r"上月|上个|上回|去年|此前|之前|曾经|另|如果|还差|尚|明天|下周|计划|模板|草稿|"
+    r"部分|一半|仅|只|稍后|再说|可能|似乎|撤销|作废|失效|等候|模拟|[?？]"
+)
+# The receipt may end with a confirmation, not a second unexamined predicate.
+_CONFIRMATION = re.compile(
+    r"(?:并且?|也)?(?:我)?(?:已经|已)?(?:"
+    r"(?:收到|拿到)了?[^,。;!]{0,20}(?:回执|确认(?:短信|邮件|函)?|凭证)|"
+    r"[^,。;!等需将再要]{0,12}(?:已受理|已生效|已通过|已确认|确认生效|核对无误|设置成功)|"
+    r"确认(?:过|无误|了)?|核对过了?)"
+)
+_SETTING = re.compile(
+    r"(?:(?:把|将)(.{2,32}?)(?:调整?|设置?|设定|改)|(?:调整|设置|设定|更改)(.{2,32}?))"
+    r"(?:到|为|至|成)了?(.+)"
+)
+_LABEL = re.compile(
+    r"[甲乙丙丁东西南北一二三四五六七八九十a-z0-9]+(?:组|区|座|站|版|楼|馆|班|队|号)|v[0-9]+"
+)
 
-    A bare 'done', a future plan or evidence from a different named version
-    cannot stand in for a matching receipt.
-    """
-    from datetime import datetime
 
-    if datetime.fromisoformat(goal["at"]) <= datetime.fromisoformat(notice["at"]):
-        return False
-    text = goal["text"].removeprefix("user · ").strip()
-    if not re.match(r"我(?:已|刚刚|刚才|刚|办完)|i (?:have |already )", text, re.IGNORECASE):
-        return False
-    if re.search(
-        r"但|还要|还需|仍|未|不|没|待|准备|打算|失败|退回|旧|上次|去年|另|如果|还差|尚|明天|下周|将|计划|模板|草稿|[?？]|"
-        r"\b(not|still|old|previous|failed|denied|another|but|if|missing|tomorrow|next|draft)\b",
-        text,
-        re.IGNORECASE,
-    ):
-        return False
-    notice_text = notice["text"].casefold()
-    if re.search(r"同时|另须|还须|并须|另需|还需|并需|以及|或需|[、]|\band\b", notice_text):
-        return False
-    # Compare named conditions before accepting even a repeated verb phrase.
-    labels = r"(?:[甲乙丙丁东西南北一二三四五六七八九十a-z0-9]+(?:组|区|座|站|版|楼|馆|班|队|号)|v[0-9]+)"
-    named = set(re.findall(labels, text))
-    if named and not named <= set(re.findall(labels, notice_text)):
-        return False
-    event = re.match(
-        r"我已(?:经)?(?:按要求|按通知|在[^，。]{1,8}上)?([^，,。；;！!]{4,36})(?:[，。；,;！!]|$)",
-        text,
-    )
-    if event and re.search(re.escape(event[1]) + r"(?=[，。；,;！!]|$)", notice_text):
-        return True
-    # Require the whole predicate including its object, up to the following
-    # boundary. Shared nouns or a future step alone do not prove fulfilment.
-    parts = re.split(r"[，；,。;！!]", notice_text)
-    actions = []
-    for part in parts:
+def _single_instruction(text, receipt):
+    """Keep the entire object and any restrictions in the affirmative clause."""
+    if re.search(r"同时|另须|还须|并须|另需|还需|并需|以及|或需|[、]|\band\b", text):
+        return None
+    steps = []
+    for part in re.split(r"[,。;!\n]", text):
+        part = part.strip()
         if re.search(r"不必|无需|不用|免于|不需要|不得|取消|撤销", part):
             continue
-        match = re.search(
-            r"(?:必须|务必|须|需要|请|最晚|需|只得|要在|应当|应于|限于|方可|要求|截止|得在|前)"
-            r"(?:[^，；,。;！!]{0,25}前)?(?:先|自行|在线|重新)?([一-龥a-z0-9 -]{4,40})$",
-            part,
-        )
-        if match:
-            actions.append(match[1].strip())
-    if len(actions) != 1:
+        marker = _INSTRUCTION.search(part)
+        if not marker and not _DEADLINE.match(part):
+            # An unmarked continuation could be another required step.
+            if steps and part and not re.search(r"照常|照旧|沿用|不受影响|保持不变", part):
+                return None
+            continue
+        action = _DEADLINE.sub("", part[marker.end() :] if marker else part)
+        action = re.sub(r"^(?:先|自行|在线)", "", action)
+        if action:
+            # A label from an unrelated clause cannot validate this receipt.
+            if not set(_LABEL.findall(receipt)) <= set(_LABEL.findall(part)):
+                return None
+            steps.append(action)
+    return steps[0] if len(steps) == 1 else None
+
+
+def _predicate(text):
+    """Compare whole predicates, including any destination value and unit.
+
+    Chinese 把/将 moves the object ahead of the verb. Allow the result marker
+    to move with the verb, without matching an arbitrary substring of the noun.
+    """
+    text = re.sub(r"(?:成功|完毕)?了?$", "", text)
+    setting = _SETTING.fullmatch(text)
+    if setting:
+        return "设置", setting[1] or setting[2], setting[3]
+    if text.startswith(("把", "将")) and not text.endswith(("调好", "办妥")):
+        text = text.removesuffix("好")
+    front = re.fullmatch(r"(?:把|将)(.{2,40}?)([一-龥]{2})", text)
+    if front:
+        verb, item = front[2], front[1]
+    else:
+        verb, item = text[:2], text[2:].removeprefix("了")
+    verb = {"递交": "提交", "上交": "提交", "调好": "调整", "办妥": "办理"}.get(verb, verb)
+    return verb, item, ""
+
+
+def completed_step(goal, notice):
+    """Only a later first-person receipt for the same single step can veto review."""
+    from datetime import datetime
+    from unicodedata import normalize
+
+    if (
+        goal.get("role") not in (None, "personal", "reported")
+        or notice.get("role") not in (None, "observation")
+        or goal.get("truncated")
+        or notice.get("truncated")
+        or goal.get("topic", "").casefold() != notice.get("topic", "").casefold()
+        or datetime.fromisoformat(goal["at"]) <= datetime.fromisoformat(notice["at"])
+    ):
         return False
-    item = actions[0]
-    return bool(re.search(re.escape(item) + r"(?:了|完毕|成功)?(?=$|[，；,。;！!])", text))
+    text = normalize("NFKC", goal["text"].removeprefix("user · ")).strip().casefold()
+    speaker = re.match(r"我(?:已经|已|刚刚|刚才|刚|(?=办完))(?:按要求|按通知)?", text)
+    if not speaker or _UNSETTLED.search(text):
+        return False
+    # Never borrow the requested action from a later clause or a quotation.
+    clauses = re.split(
+        r"[,。;!\n]+|(?<=[^,。;!\n])(?=并确认)", text[speaker.end() :].rstrip(",。;!")
+    )
+    if any(not _CONFIRMATION.fullmatch(c.strip()) for c in clauses[1:]):
+        return False
+    instruction = _single_instruction(normalize("NFKC", notice["text"]).casefold(), text)
+    if not instruction or len(instruction) < 4:
+        return False
+    event = clauses[0].strip()
+    if not instruction.startswith(("在", "到", "向", "通过")):
+        event = re.sub(r"^在(?:系统|平台|网站|手机)上", "", event)
+    return _predicate(instruction) == _predicate(event)
 
 
 def explain(records, now, *, topic=None):

@@ -38,7 +38,19 @@ contextdock --lang zh personal --open
 
 [三分钟上手与隐私边界](docs/stream.zh-CN.md) · [真实模型复核](docs/stream.zh-CN.md#让本机模型复核) · [跨项目联测脚本](examples/check_stream_bridges.py)
 
-**开发版 · 同一条通知，该提醒谁？** 歌会的钢琴老师临时缺席。选了现场伴奏的歌手需要在周四中午前准备伴奏音频。已经上传有效文件的人可以沿用原件，小渡会保持安静。[查看同一个模型如何分步复核](docs/stream.zh-CN.md#同一个模型怎样判断要不要提醒)。
+## 试用量涨了 44%，这笔 48 万元年约该签吗？
+
+**开发分支 · 尚未发版。** 回访同一批 24 家客户，偏好云端托管的从 20 家降到 8 家。原本每周更新的转付费签回清单，已经 21 天没动了。你之前说过，宁可错过折扣，也要留足现金。签下不可退款的年约前，值得先比较月付方案，核实真实需求。
+
+这是合成案例。在源码根目录运行以下命令，模型名和端口换成本机可信服务的实际配置。离线打开 `contract.html`，展开原文，再切到取消年约、清单补发的两天，看小渡是否还会打扰你。第二次运行只改一条记录，把采购用途换成内部训练，检查同样的市场变化还值不值得提醒。
+
+```sh
+uv run --locked python -m contextdock.contract_demo --model Qwen3-4B-Instruct-2507 --port 18767 --report contract.json
+uv run --locked python -m contextdock.contract_demo --purpose internal --model Qwen3-4B-Instruct-2507 --port 18767 --report internal.json
+uv run --locked python examples/personas/contract_report.py contract.json contract.html --compare internal.json
+```
+
+去掉 `--model` 和 `--port` 可只看本机统计。[运行条件与判断逻辑](docs/stream.zh-CN.md#同一个模型怎样判断要不要提醒) · [100 组对照测试与离线核验](examples/personas/README.md)
 
 ## 多 Agent 共用同一份项目决定
 

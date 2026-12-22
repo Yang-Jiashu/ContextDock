@@ -2,6 +2,7 @@
 
 import json
 import re
+from contextvars import ContextVar
 from datetime import UTC, datetime
 
 import httpx
@@ -9,13 +10,18 @@ import httpx
 from . import personal, stream_advice, stream_review
 
 # Changing the prompt, schema or selector invalidates old decisions, including quiet ones.
-REVIEW_VERSION = 14
+REVIEW_VERSION = 15
+
+
+# A replay may advance the evidence window without re-dating any records.
+# This only affects selection in the calling context, never permissions or TTLs.
+_replay_at = ContextVar("replay_at", default=None)
 
 
 def selection(records, *, now=None):
     from .stream_focus import select
 
-    return select(records, now or datetime.now(UTC))
+    return select(records, now or _replay_at.get() or datetime.now(UTC))
 
 
 def feedback_identity(batch):

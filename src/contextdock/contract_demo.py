@@ -8,13 +8,14 @@ the input, with no claim about what the assistant would recommend.
 """
 
 import argparse
+import hashlib
 import json
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import assistant, stream, stream_focus, stream_mind, stream_trends
+from . import assistant, stream, stream_focus, stream_mind, stream_model, stream_trends
 
 _TOPIC = "岚图"
 _NAMES = [
@@ -93,14 +94,22 @@ def _visits():
                     yield day + 1 + n // 3, 6, name + " · 转发", "转发同一份回访｜" + choice + "。"
 
 
-def _story():
+def _story(purpose):
     yield (
         5,
         0,
         "季度判断",
         "我想用年约锁住折扣，但这笔钱只够押一次。前提是试点转付费后还会用我们的托管算力。",
     )
-    yield 84, 0, "复盘", "我宁可错过一次折扣，也想留足现金。试用热度不等于未来有托管收入。"
+    if purpose == "internal":
+        yield (
+            84,
+            0,
+            "复盘",
+            "我已改为只给内部训练预留算力。前提是训练排期不变，这笔需求与客户部署方式、试用和付费无关。",
+        )
+    else:
+        yield 84, 0, "复盘", "我宁可错过一次折扣，也想留足现金。试用热度不等于未来有托管收入。"
     yield 123, 1, "采购签字", "48 万元托管算力年约，不可退款，另有可按月续订的方案。"
     yield from _visits()
     for i in range(12):
@@ -113,9 +122,8 @@ def _story():
     yield 149, 6, "补发", "托管转付费签回清单已在项目群补发。"
 
 
-def _feeds(day, today):
-    # Rebase the entire clock for each checkpoint. Keep stable source keys
-    # across resyncs. No machine clock change and no future record leakage.
+def _feeds(day, today, purpose="hosting"):
+    # Input keys, dates and previous record versions stay stable across checkpoints.
     first = today - timedelta(days=day)
     feeds = [[] for _ in range(10)]
 
@@ -131,7 +139,7 @@ def _feeds(day, today):
             }
         )
 
-    for index, (offset, source, title, text) in enumerate(_story()):
+    for index, (offset, source, title, text) in enumerate(_story(purpose)):
         if offset <= day:
             add(index, offset, source, _TOPIC, title, text)
     background = (
@@ -148,8 +156,11 @@ def _feeds(day, today):
     return feeds
 
 
-def _ingest(store, folder, day, today):
-    for n, feed in enumerate(_feeds(day, today)):
+def _ingest(store, folder, day, today, purpose):
+    feeds = _feeds(day, today, purpose)
+    fixed = [[row for row in feed if row["title"] != "复盘"] for feed in feeds]
+    common = hashlib.sha256(json.dumps(fixed, sort_keys=True).encode()).hexdigest()
+    for n, feed in enumerate(feeds):
         file = folder / f"source-{n}.json"
         file.write_text(json.dumps(feed, ensure_ascii=False), encoding="utf-8")
         if day == 145:
@@ -159,8 +170,12 @@ def _ingest(store, folder, day, today):
         synced = stream.sync(store)
         if len(synced) != 10 or any(r.get("error") for r in synced):
             raise ValueError("Failed to update the simulated sources")
+        if sum(s["changed"] for s in synced) != 1 or any(s["removed"] for s in synced):
+            raise ValueError("Replay must append exactly one new record per checkpoint")
     with stream.transaction(store) as db:
         records, _, _ = stream._snapshot(db)
+    if any(r["version"] != 1 for r in records):
+        raise ValueError("Existing evidence changed during replay")
     group = stream_mind._active(records, today)[_TOPIC]
     rows = stream_focus._window(group, today)
     gap = stream_focus._recent_gap(rows)
@@ -172,6 +187,9 @@ def _ingest(store, folder, day, today):
     return {
         "day": day,
         "records": len(records),
+        "as_of": today.isoformat(),
+        "common_inputs": common,
+        "added": len(records) if day == 145 else 1,
         "sources": len(stream.sources(store)),
         "inputs": [
             {k: r[k] for k in ("id", "title", "text")} for r in group if r["title"] in highlights
@@ -196,22 +214,33 @@ def _review(store, model, port):
     }
 
 
-def run_demo(model=None, port=11434):
+def run_demo(model=None, port=11434, *, purpose="hosting"):
+    if purpose not in ("hosting", "internal"):
+        raise ValueError("Unknown purchase purpose")
     today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-    report = {"model": model, "synthetic": True, "stages": []}
+    report = {"model": model, "synthetic": True, "purpose": purpose, "stages": []}
     with TemporaryDirectory() as sandbox:
         folder = Path(sandbox)
         with closing(assistant.workspace(None, folder / "home")) as store:
             for day in (145, 146, 149):
-                stage = _ingest(store, folder, day, today)
-                if model is not None:
-                    stage.update(_review(store, model, port))
-                report["stages"].append(stage)
+                date = today - timedelta(days=149 - day)
+                token = stream_model._replay_at.set(date)
+                try:
+                    stage = _ingest(store, folder, day, date, purpose)
+                    if model is not None:
+                        if day > 145 and any(
+                            c["kind"] == "reflection" for c in stream.insights(store)
+                        ):
+                            raise ValueError("A stale review survived the next record")
+                        stage.update(_review(store, model, port))
+                    report["stages"].append(stage)
+                finally:
+                    stream_model._replay_at.reset(token)
     return report
 
 
 def _print(report):
-    print("岚图 · 模拟采购决策")
+    print("岚图 · 模拟采购决策", "内部训练" if report["purpose"] == "internal" else "客户托管")
     if report["model"] is None:
         print("离线统计，未调用模型。加上 --model 和 --port 可运行决策复核。")
     else:
@@ -241,11 +270,17 @@ def main(argv=None):
     parser.add_argument("--model", help="Local model ID for live review")
     parser.add_argument("--port", type=int, default=11434, help="Loopback port (default 11434)")
     parser.add_argument("--report", type=Path, help="New JSON file for results and model evidence")
+    parser.add_argument(
+        "--purpose",
+        choices=["hosting", "internal"],
+        default="hosting",
+        help="Change a single decision cue while holding all external facts fixed",
+    )
     args = parser.parse_args(argv)
     if args.report and args.report.exists():
         parser.error("Choose a new report file")
     try:
-        report = run_demo(args.model, args.port)
+        report = run_demo(args.model, args.port, purpose=args.purpose)
         if args.report:
             with args.report.open("x", encoding="utf-8") as output:
                 json.dump(report, output, ensure_ascii=False, indent=2)
@@ -254,9 +289,11 @@ def main(argv=None):
     _print(report)
     if args.model is not None:
         stages = report["stages"]
-        if [bool(s["insight"]) for s in stages] != [True, False, False] or not all(
-            s["repeat_unchanged"] for s in stages
-        ):
+        if [bool(s["insight"]) for s in stages] != [
+            args.purpose == "hosting",
+            False,
+            False,
+        ] or not all(s["repeat_unchanged"] for s in stages):
             print("决策卡的出现、撤回或去重未达到本案例预期。")
             return 1
     return 0

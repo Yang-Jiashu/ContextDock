@@ -1,0 +1,189 @@
+"""Bounded arithmetic hints for explicit, single-record relations."""
+
+import re
+from fractions import Fraction
+
+from .thresholds import _numeral
+
+_WIDTH = str.maketrans("０１２３４５６７８９，：．／＋－", "0123456789,:./+-")
+_NUM = r"(?:[0-9]{1,8}|[零一二两三四五六七八九十百]{1,4})"
+_VALUE = rf"(?:[0-9]{{1,8}}\.[0-9]{{1,4}}|{_NUM})"
+_UNIT = r"个人|人|个|件|台|套|条|份|张|箱|次|项|页|座|元|分钟|小时|秒|天|米|厘米|毫米|公里|千克|公斤|克|升|毫升|kg|km|cm|mm|min|mL"
+# Only join operands inside one explicit relation. Keep comma-linked labels
+# with their quantity and avoid splitting grouped digits such as 1,500.
+_CLAUSE = re.compile(
+    r"[。；;\n]|\.(?![0-9])|,(?! *(?:其中|实测|实际|实付|实到|现有|已用|有|[0-9零一二两三四五六七八九十百]))"
+)
+_DIGIT = r"[零〇一二两三四五六七八九十百千万亿几半]"
+# Do not silently consume an earlier operand when a longer expression fails.
+_LABEL = rf"(?:(?!{_DIGIT}(?:{_UNIT}|点|时))[\u4e00-\u9fffA-Za-z :]){{0,72}}?(?<!{_DIGIT})"
+_TAIL = r"(?![几半多余左右点分])(?!.*[零〇一二两三四五六七八九十百千万亿])[\u4e00-\u9fff ]{0,50}"
+_REVISED = re.compile(
+    r"更正|修订|改为|改成|取消|作废|原定|版本|旧版|新版|延期|推迟|调整|延后|延至|移至|"
+    r"\b(?:moved|delayed|changed|revised|version|was|old|new|updated|cancelled)\b",
+    re.IGNORECASE,
+)
+_UNCERTAIN = re.compile(
+    r"约|近|估计|大概|可能|假设|如果|不(?!合格)|未(?!通过|完成|到场)|至少|最多|至多|多于|超过|低于|高于|"
+    r"改|暂定|待定|或|分别|第|每|提前|中午|傍晚|夜里|比分|时间码|片段|四舍五入|"
+    r"\b(?:about|around|not|if|over|under|at least|at most|score|approximately)\b",
+    re.IGNORECASE,
+)
+_RATIO = re.compile(
+    rf"{_LABEL}(?:"
+    rf"(?:率|比例|占比|占|\b(?:ratio|rate|share))(?:为|是|:| is )? *(?P<n>{_NUM}) */ *(?P<d>{_NUM})"
+    rf"|(?P<den>{_NUM})分之(?P<num>{_NUM})"
+    rf"|(?P<part>{_NUM}) out of (?P<all>{_NUM}))",
+    re.IGNORECASE,
+)
+_AMOUNT = rf"(?P<a>{_VALUE}) *(?P<u>{_UNIT})"
+_OTHER = rf"(?P<b>{_VALUE}) *(?P=u)"
+_PAIR = re.compile(rf"{_LABEL}{_AMOUNT} *(?P<op>加上?|再加|减去?|扣除|[+]) *{_OTHER}")
+# Only the matched number/unit span is quoted. Free text is never forwarded.
+_PART = re.compile(
+    rf"{_LABEL}(?P<span>(?P<a>{_NUM}) *(?P<u>{_UNIT}) *(?:中有?|, *其中有?) *{_OTHER}){_TAIL}"
+)
+_DURATION = re.compile(
+    rf"{_LABEL}(?<![点分])(?<!小时)(?P<span>(?P<a>{_VALUE}) *(?P<u>个?小时|分钟)){_TAIL}"
+)
+# An unlabeled pair of quantities with identical units is not a comparison.
+_COMPARE = re.compile(
+    rf"{_LABEL}(?:上限|下限|限额|预算|容量|标准)(?:为|是|:)? *{_AMOUNT} *, *"
+    rf"(?:实测|实际|实付|实到|现有|已用)(?:为|是|有|:)? *{_OTHER}"
+)
+_PM = ("下午", "晚上", "今晚", "明晚")
+_TIME = rf"(上午|凌晨|{'|'.join(_PM)})? *({_NUM})(?::([0-9]{{2}})|[点时](?:({_NUM})分|(半))?)"
+_RANGE = re.compile(rf"{_LABEL}{_TIME} *(?:到|至|[-–—~]|to) *(次日|翌日)?{_TIME}{_TAIL}")
+
+
+def _int(raw):
+    if raw.isascii():
+        return int(raw)
+    if raw == "百":
+        return 100
+    if raw == "零":
+        return 0
+    if raw == "两":
+        return 2
+    if "百" not in raw:
+        return _numeral(raw)
+    head, tail = raw.replace("两百", "二百").split("百")
+    if len(head) != 1 or head == "十":
+        raise ValueError
+    hundreds = _numeral(head) * 100
+    if not tail:
+        return hundreds
+    if re.fullmatch("零[一二三四五六七八九]", tail):
+        return hundreds + _numeral(tail[1:])
+    if not re.fullmatch("[一二三四五六七八九]十[一二三四五六七八九]?", tail):
+        raise ValueError
+    return hundreds + _numeral(tail)
+
+
+def _decimal(value):
+    # All input decimals have at most four places. Never round a threshold.
+    whole, rest = divmod(int(value * 10_000), 10_000)
+    return f"{whole}.{rest:04d}".rstrip("0").rstrip(".")
+
+
+def _percent(n, d, unit=""):
+    if not 0 <= n <= d or not d:
+        return
+    ratio = f"{n}{unit}/{d}{unit}"
+    percent = Fraction(n * 100, d)
+    if (percent * 10_000).denominator != 1:
+        return f"{_decimal(percent)}% < {ratio} < {_decimal(percent + Fraction(1, 10_000))}%"
+    return f"{ratio} = {_decimal(percent)}%"
+
+
+def _clock(period, hour, mins, words, half):
+    h = _int(hour)
+    m = 30 if half else _int(mins or words or "0")
+    if h >= 24 or m >= 60 or (period and h >= 12):
+        raise ValueError
+    if period in _PM:
+        if not h:
+            raise ValueError
+        h += 12
+    return h * 60 + m, f"{h:02d}:{m:02d}"
+
+
+def _value(raw):
+    return Fraction(raw) if "." in raw else _int(raw)
+
+
+def _measure(raw):
+    text = raw.translate(_WIDTH)
+    if _UNCERTAIN.search(text):
+        return
+    if match := _PART.fullmatch(text):
+        hint = _percent(_int(match["b"]), _int(match["a"]), match["u"])
+        if hint:
+            start, stop = match.span("span")
+            return f"{raw[start:stop]} → {hint}"
+        return
+    if (match := _DURATION.fullmatch(text)) and not re.search(
+        r"小时|分钟", text[: match.start("span")]
+    ):
+        unit = "秒" if match["u"] == "分钟" else "分钟"
+        start, stop = match.span("span")
+        return f"{raw[start:stop]} = {_decimal(_value(match['a']) * 60)}{unit}"
+    if match := _RATIO.fullmatch(text):
+        n = match["n"] or match["num"] or match["part"]
+        d = match["d"] or match["den"] or match["all"]
+        return _percent(_int(n), _int(d))
+    if match := _RANGE.fullmatch(text):
+        start, left = _clock(*match.groups()[:5])
+        period = match[7]
+        if period in _PM and not match[1] and not match[6]:
+            return
+        if not period and not match[6] and match[1] in _PM:
+            period = match[1]
+        end, right = _clock(period, *match.groups()[7:])
+        if match[6]:
+            end += 1440
+            right = "次日" + right
+        if 0 < end - start <= 1440:
+            return f"{left}–{right} = {end - start}分钟"
+        return
+
+    match = _COMPARE.fullmatch(text) or _PAIR.fullmatch(text)
+    if not match:
+        return
+    a, b = map(_value, match.group("a", "b"))
+    u = match["u"]
+    if (u in "人个件台套条份张箱次项页座" or u == "个人") and (
+        a.denominator > 1 or b.denominator > 1
+    ):
+        return
+    left, right = f"{_decimal(a)}{u}", f"{_decimal(b)}{u}"
+    if match.re is _COMPARE:
+        op = "<" if a < b else ">" if a > b else "="
+        return f"{left} {op} {right}"
+    if match["op"] in ("减", "减去", "扣除"):
+        if a >= b:
+            return f"{left} - {right} = {_decimal(a - b)}{u}"
+        return
+    return f"{left} + {right} = {_decimal(a + b)}{u}"
+
+
+def summarize(texts: list[str]) -> list[str]:
+    """Return arithmetic only. Brackets index the original input from one."""
+    hints = []
+    for index, raw in enumerate(texts, 1):
+        if not raw or len(raw) > 600 or _REVISED.search(raw):
+            continue
+        # Width conversion preserves offsets in the original evidence.
+        start = 0
+        for boundary in _CLAUSE.finditer(raw.translate(_WIDTH) + "。"):
+            clause = raw[start : boundary.start()].strip()
+            start = boundary.end()
+            try:
+                hint = _measure(clause)
+            except ValueError:
+                continue
+            if hint:
+                hints.append(f"[{index}] {hint}")
+                if len(hints) == 8:
+                    return hints
+    return hints
