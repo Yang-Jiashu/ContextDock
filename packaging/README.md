@@ -16,7 +16,7 @@ Each platform publishes its artifact after its own tests and packaging checks pa
 | --- | --- | --- |
 | Linux x64 | `ubuntu-22.04` | `contextdock-linux-x86_64` |
 | Windows x64 | `windows-2022` | `contextdock-windows-x86_64.exe` |
-| macOS Apple silicon | `macos-15` | `contextdock-macos-arm64` |
+| macOS Apple silicon | `macos-26` | `contextdock-macos-arm64` |
 | macOS Intel | `macos-15-intel` | `contextdock-macos-x86_64` |
 
 Each artifact includes `LICENSES.txt` with the project notice and license, Python license and dependency notices. The standalone executable also prints this file with `--licenses`. Keep the notices when redistributing the binary.
