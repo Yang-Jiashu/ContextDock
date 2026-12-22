@@ -409,3 +409,58 @@ def test_receipt_must_not_waive_a_second_step():
 def test_confirmed_receipt_does_not_cover_a_pending_confirmation():
     update = "我已提交验收报告，等主办方确认。"
     assert check(["验收人须提交验收报告。"], update, update, "提交验收报告", prior="我负责验收。")
+
+
+def test_follow_original_schedule_is_not_a_remedy():
+    assert not check(
+        ["预约人须补办手续，其他人按原排期。"], "我是新访客。", "无需更改", "其他人按原排期"
+    )
+
+
+def test_confirmed_same_recipient_is_grounded_in_raw_event_even_with_paraphrase():
+    assert not check(
+        ["参赛者须提交参赛声明，其余人员按原计划。"],
+        "我已为小梅提交参赛声明，组委会确认收件。",
+        "小梅的声明已交到组委会。",
+        "提交参赛声明",
+        prior="我只替小梅填表。",
+    )
+
+
+def test_timing_and_counterfactual_are_checked_when_relevant():
+    evidence = {}
+    check(
+        ["首次入场时无证须办临时证。"], "我可以接受先办证。", "无证", "办临时证", capture=evidence
+    )
+    assert len(evidence["data"]["核对提示"]) == 2
+
+
+def test_exempt_last_person_cannot_waive_the_first_persons_duty():
+    assert check(
+        [POLICY], "我和姐姐要带弟弟参观。", "弟弟符合须办条件；姐姐有工牌，不适用。", "申请通行证"
+    )
+
+
+def test_self_exemption_can_still_block_a_companions_quoted_requirement():
+    assert not check(
+        [POLICY], "我是员工，弟弟是访客。", "弟弟符合须办条件；我有工牌，不适用。", "申请通行证"
+    )
+
+
+def test_permission_is_not_an_additional_obligation_after_a_receipt():
+    assert not check(
+        ["晚到的访客须申请电子凭证。提前到场可在大厅领票。"],
+        "我已申请电子凭证，短信收到了。",
+        "尚未领票",
+        "在大厅领票",
+        prior="我晚上才到。",
+    )
+
+
+def test_only_permitted_route_with_a_required_action_is_not_optional():
+    assert check(
+        ["访客只可在大厅办证，进场必须出示证件。"],
+        "我要作为访客进场。",
+        "尚未办证",
+        "在大厅办证",
+    )

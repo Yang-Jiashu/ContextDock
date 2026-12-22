@@ -42,7 +42,20 @@ def positive_quote(quote, text):
             suffix = _CONTRAST.split(clause[hit.end() :])[0].lstrip()
             if _NEGATED.search(prefix + fragment) or _WITHDRAWN.match(suffix):
                 continue
-            if re.search(r"凭.{1,24}直接(?:进|入|用|通)|照旧|照常|维持原|沿用原", fragment):
+            # A permitted way of proceeding does not create an outstanding
+            # obligation. Keep mandatory language such as "只能" and "须".
+            if re.search(
+                r"(?<![只仅不许])可(?:以)?(?:在|到|前往|直接|照常|照旧)|\b(?:may|can) (?:still |also )?",
+                prefix + fragment,
+            ) and not re.search(
+                r"必须|务必|(?<![无不])(?:须|需)|只能|仅可|只可|方可|才可|\b(?:must|required|only)\b",
+                prefix + fragment,
+            ):
+                continue
+            if re.search(
+                r"凭.{1,24}直接(?:进|入|用|通)|照旧|照常|维持原|沿用原|按原(?:安排|排班|计划|流程|排期)$",
+                fragment,
+            ):
                 continue
             if re.fullmatch(r".{1,35}(?:公布|发布|确认|说明)(?:了)?", clause) and not re.search(
                 r"须|请|务必|需要|应当|之前|前确认", clause
@@ -79,7 +92,19 @@ def superseded(quote, latest):
 
 def exempt_choice(text):
     """An explicit conclusion about this user can veto a conflicting notice index."""
-    last = _BREAK.split(_normalize(text).rstrip("。;.!?"))[-1].strip()
+    parts = _BREAK.split(_normalize(text).rstrip("。;.!?"))
+    last = parts[-1].strip()
+    # Do not let an exemption for the final person cancel a separately
+    # established obligation. An explicit self-exemption still wins.
+    if (
+        len(parts) > 1
+        and not re.search(r"本人|我|当事人|\bi\b", last)
+        and any(
+            re.search(r"符合(?:须办|办理|补办)条件|(?:仍|因而|故)(?:须|需)|\bmust\b", clause)
+            for clause in parts[:-1]
+        )
+    ):
+        return False
     if re.search(r"同伴|同行者|其他人|他人|对方|\b(?:companion|others)\b", last) and not re.search(
         r"(?:本人|我|当事人)(?:无需|不用|无须)", last
     ):
@@ -101,8 +126,8 @@ def confirmed_receipt(plan, update, notice, choice):
     """Do not ask again for a verbatim, acknowledged step.
 
     This post-check uses a named recipient only if the earlier plan was
-    exclusive. The same predicate must occur in the receipt, notice and
-    model's fact extraction. Unsettled records always need semantic review.
+    exclusive. The same predicate must occur in both original records.
+    A model paraphrase cannot override a named, confirmed step. Unsettled records always need semantic review.
     """
     from .stream_perspective import _UNSETTLED, _single_instruction
 
@@ -122,14 +147,14 @@ def confirmed_receipt(plan, update, notice, choice):
     if not match:
         return False
     event = match[1]
-    if event not in _normalize(choice):
-        return False
     # Match the entire action, not an arbitrary suffix of a requested object.
     action = _single_instruction(_normalize(notice), update)
     if not action or len(action) < 4:
         return False
     if event == action:
-        return not re.search(r"每位|各自|分别|逐人|每人|逐个", notice)
+        return event in _normalize(choice) and not re.search(
+            r"每位|各自|分别|逐人|每人|逐个", notice
+        )
     if not event.startswith("为") or not event.endswith(action):
         return False
     recipient = event[1 : -len(action)]
