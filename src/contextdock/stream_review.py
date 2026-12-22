@@ -154,7 +154,7 @@ def prepare(batch):
 # Explicitly limited audiences need evidence for that audience. It is cheaper to
 # abstain than to ask a second model to invent the missing connection.
 _AUDIENCE = re.compile(
-    r"(?:只给|仅给|仅面向|只面向|仅限于|仅供|专供|\b(?:only|exclusively) for (?:the )?)"
+    r"(?:(?<![这那哪每两几一二三四五六七八九十0-9])只给|仅给|仅面向|只面向|仅限于|仅供|专供|\b(?:only|exclusively) for (?:the )?)"
     r"([^，。；！？,.!?;\n]{2,80})(?=[，。；！？,.!?;\n]|$)",
     re.IGNORECASE,
 )

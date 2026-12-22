@@ -751,3 +751,51 @@ def test_fee_check_cannot_assume_a_manual_intervention_is_automatic():
     user = fake_row(4, "我收到的账单少十元。", "personal", 3, 1)
     assert _resolve(complete, "stub", 12345, "zh", records, user) == records[0]
     assert len(set(calls)) == 2
+
+
+def test_classifier_does_not_limit_the_audience():
+    from contextdock.stream_review import _supported_audience
+
+    notice = [{"title": "场地", "text": "入室使用须换为安全灯。"}]
+    assert _supported_audience("我给室内送红灯，蓝色那只给门外。", notice)
+    assert _supported_audience("我拿这只给小组。", notice)
+    assert not _supported_audience("我只给小组。", notice)
+    assert not _supported_audience("此次展览仅给内部人员。", notice)
+
+
+def test_age_evidence_is_tied_to_earlier_speaker_and_age_limited_rule():
+    from contextdock.stream_decision import _age_record
+
+    earlier = fake_row(1, "我准备带五岁的侄女去游泳。", "reported", 1, 21)
+    current = fake_row(2, "我和侄女改坐游艇。", "reported", 3, 21)
+    facts = [fake_row(3, "六岁以下须换儿童票。", "observation", 5, 23)]
+    assert _age_record(current, earlier, facts)
+    for changes in (
+        {"source": 59},
+        {"role": "personal"},
+        {"truncated": True},
+        {"at": current["at"]},
+    ):
+        assert not _age_record(current, earlier | changes, facts)
+    assert not _age_record(current, earlier, [facts[0] | {"text": "入场前请签到。"}])
+
+
+def test_exemption_for_unused_option_needs_fresh_confirmation():
+    from contextdock.stream_decision import _resolve
+
+    offers = [fake_row(1, "缺配件的请补齐配件。", "observation", 3, 1)]
+    cue = fake_row(2, "我带灰箱，黄箱留给室友。", "personal", 2, 3)
+    calls = []
+
+    def answer(model, port, prompt, data, schema, limit):
+        calls.append(prompt)
+        return {
+            "适用条件": "携带的物品缺配件",
+            "本人情况": "灰箱缺配件。黄箱自留，不适用。" if len(calls) == 1 else "灰箱缺配件",
+            "裁定": "须办",
+            "通知编号": 1,
+            "办理原文": "补齐配件",
+        }
+
+    assert _resolve(answer, "stub", 12345, "zh", offers, cue) == offers[0]
+    assert len(set(calls)) == 2
