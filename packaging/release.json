@@ -1,6 +1,15 @@
 {
-  "tag": "v2.4.0",
-  "ci": [50885442947],
-  "android": [50885442976],
-  "ios": [50885442993]
+  "tag": "v3.0.0",
+  "ci": [
+    50976172023
+  ],
+  "android": [
+    50976171990
+  ],
+  "ios": [
+    50976171981
+  ],
+  "target": "f723b1cd1b88a70d928eec8561c5bc768c3b3412",
+  "title": "ContextDock 3.0.0 · 留意变化，少打扰你 | Personal insights and approved actions",
+  "notes": "**周五要发布，验收要求却变了。** 小渡把新旧两条原文放在一起，在「今天」提醒你缺什么。你可以纠正它，或者先看一遍要生成的内容，再批准它把后续工作准备好。\n\n[中文上手](https://github.com/Yang-Jiashu/ContextDock/blob/v3.0.0/docs/stream.zh-CN.md) · [English guide](https://github.com/Yang-Jiashu/ContextDock/blob/v3.0.0/docs/stream.md) · [下载和升级](https://github.com/Yang-Jiashu/ContextDock/blob/v3.0.0/README.zh-CN.md#下载) · [PR #9](https://github.com/Yang-Jiashu/ContextDock/pull/9)\n\n## 3.0 新增\n\n- **持续核对**　仅轮询已授权的资料。关联 DocThinker 的决定版本、WorkplaceThinker 的工作原文和 LongHorizonOS 的任务状态。可用独立脚本读取 IMAP、iCalendar 和 GitHub。\n- **理解你关心的事**　从自己的目标和陈述里找出期待、顾虑与假设。每条推测都可查证、纠正和保存。\n- **发现变化和缺席**　比较过去两个 56 天时段的趋势，留意判断冲突、优先项变化和该出现却没出现的更新。\n- **减少打扰**　今天页突出一条洞察。可推迟、拒绝或反馈。主动洞察提醒默认关闭，开启后每 24 小时最多一轮。任务完成通知另算。\n- **批准后继续**　可交给另一位 Agent 复核，或确认计划后生成简报、日历文件、邮件草稿与待办。能在重启后核验并继续。不会自动发信或修改外部日历。\n\n先备份个人空间和共享项目。启动独立个人空间，打开 **今天 → 洞察 → 连接我的记录**。也可解压源码后运行 `uv run python examples/stream_demo.py --serve` 在临时空间体验。\n\n**使用边界**　轮询需电脑和服务在线。来源缓存、授权、反馈和计划保存在本机未加密的独立个人空间，不随备份迁移。加密库和项目附属空间暂不启用该功能。模型复核需单独配置可信的本机端点。\n\n## Personal insights and approved actions\n\nConnect selected sources, see the evidence behind a change, and decide when ContextDock should stay quiet. Approve a local plan to prepare a brief, calendar file, unsent draft and to-do. Reopening the service verifies completed steps before resuming. New insights are available in the desktop and paired mobile web UI. Phone access and local model review are opt-in. Back up before upgrading and reconnect sources after migration. The local source cache, approvals, feedback and plans are unencrypted and excluded from portable backups.\n\n## 安装与验证 · Builds and verification\n\n- Windows x64, macOS Apple Silicon / Intel, Linux x64, Python wheel, starter kit and source. Check `SHA256SUMS` and [signing status](https://github.com/Yang-Jiashu/ContextDock/blob/v3.0.0/docs/signing.md) before installing. GitHub build provenance was created and verified for all four desktop binaries. Windows and macOS builds have no publisher signature or Apple notarization.\n- Windows 和 macOS 本次未配置发行者证书，macOS 未公证。四款桌面程序已通过 GitHub 构建来源验证。手机端使用[配对网页](https://github.com/Yang-Jiashu/ContextDock/blob/v3.0.0/docs/phone-check.zh-CN.md)体验新洞察与 Web Push。Android APK 使用临时测试签名，升级前需卸载旧测试版。iOS 提供模拟器包和未签名 IPA，真机需要自行签名和配置描述文件。\n- The Android test APK uses an ephemeral key. The iPhone device archive requires provisioning and signing. Native companions do not yet show the new insights panel. Browser and build checks do not certify physical device delivery over cellular networks.\n- 三个模型各跑三轮，使用合成资料和真实本地推理。Qwen3-30B-A3B-Instruct-2507、DeepSeek-R1-Distill-Qwen-32B、DeepSeek-V2-Lite-Chat 都引用了修订后的决定，事项解决后保持安静。各自通过四步获批计划的跨进程核验。使用量化权重，R1 为蒸馏版，未使用 671B 完整模型。可复跑[模型验收](https://github.com/Yang-Jiashu/ContextDock/blob/v3.0.0/examples/check_stream_live.py)和[三项目联测](https://github.com/Yang-Jiashu/ContextDock/blob/v3.0.0/examples/check_stream_bridges.py)。\n- [Desktop, CLI and web checks](https://github.com/Yang-Jiashu/ContextDock/actions/runs/50976172023) · [Android build](https://github.com/Yang-Jiashu/ContextDock/actions/runs/50976171990) · [iPhone builds](https://github.com/Yang-Jiashu/ContextDock/actions/runs/50976171981)\n"
 }
