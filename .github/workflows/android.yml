@@ -2,6 +2,11 @@ name: Android companion preview
 
 on:
   workflow_dispatch:
+    inputs:
+      publisher:
+        description: Build an APK signed by the configured publisher on main
+        type: boolean
+        default: false
   pull_request:
     paths:
       - mobile/android/**
@@ -44,9 +49,39 @@ jobs:
           python mobile/android/tests/check.py
       - name: Build, align and verify a single-use test signature
         run: bash mobile/android/build.sh
+      - name: Verify repeatable signing and reject mismatched certificates
+        run: python mobile/android/tests/signing.py
       - uses: actions/upload-artifact@v4
         with:
           name: ContextDock-Android-Preview
           path: mobile/android/build/ContextDock-2.4.0-android-test.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  publisher:
+    if: github.event_name == 'workflow_dispatch' && inputs.publisher && github.repository == 'Yang-Jiashu/ContextDock' && github.ref == 'refs/heads/main'
+    needs: preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Sign release APK with the pinned publisher identity
+        env:
+          CD_ANDROID_KEYSTORE_B64: ${{ secrets.CD_ANDROID_KEYSTORE_B64 }}
+          CD_ANDROID_STORE_PASSWORD: ${{ secrets.CD_ANDROID_STORE_PASSWORD }}
+          CD_ANDROID_KEY_PASSWORD: ${{ secrets.CD_ANDROID_KEY_PASSWORD }}
+          CD_ANDROID_KEY_ALIAS: ${{ secrets.CD_ANDROID_KEY_ALIAS }}
+          CD_ANDROID_CERT_SHA256: ${{ secrets.CD_ANDROID_CERT_SHA256 }}
+        run: bash mobile/android/build.sh --release
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ContextDock-Android-Publisher
+          path: mobile/android/build/ContextDock-*-android-release.apk
           if-no-files-found: error
           retention-days: 7

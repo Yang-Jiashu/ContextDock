@@ -56,3 +56,11 @@ Hardware-backed Windows keys require a separate provider integration. Leave the 
 Windows uses SignTool with SHA-256 and an RFC 3161 timestamp, then verifies the signer and timestamp. macOS uses a temporary keychain and PyInstaller's hardened runtime signing for the launcher and embedded libraries. CI checks the signature, submits a temporary ZIP to Apple and requires both acceptance and a successful Gatekeeper assessment.
 
 The pipeline recomputes checksums after signing, runs native smoke tests and checks all four digests again before requesting GitHub provenance in a separate job. Verification failures for issued bundles fail CI. Check each platform's signing log and the provenance summary before describing a release as signed, notarized or attested.
+
+## Enforce signatures on new builds
+
+Set the GitHub Actions repository variable `CD_REQUIRE_PUBLISHER_SIGNATURE` to `true` to fail trusted Windows and macOS builds when the platform credentials are absent. Configure both platforms first. This opt-in leaves existing release downloads unchanged.
+
+- [Android](../mobile/android/README.md) supports a durable keystore and pinned certificate. To build on GitHub, configure the documented `CD_ANDROID_*` secrets using the Base64 keystore option, manually run **Android companion preview** on main and select **publisher**. Download the separate publisher artifact. The default preview uses a throwaway key.
+- [iPhone](../mobile/ios/README.md) supports a private Ad Hoc build on a trusted Mac with an Apple Distribution identity and a provisioning profile for registered devices. Keep the IPA private because the profile contains device identifiers. CI only checks the unsigned build.
+- [Test dispatch and Web Push](phone-field.md) separately on cellular devices.

@@ -231,7 +231,7 @@ contextdock --agent qa context snapshot
 2. 电脑点「显示配对码」。十分钟内给每台设备输入不同的十位码。「手机可操作」会授予整个空间的读写权限。可在电脑[撤销单台设备或生成新码](docs/devices.zh-CN.md)。
 3. 在网页设置里开启通知，关闭手机 Wi-Fi，用流量刷新页面并测试锁屏提醒。默认会话 24 小时，服务重启或过期后需重新配对并开启通知。
 
-[配对指南](docs/desktop.zh-CN.md) · [项目任务和完成推送](docs/remote.zh-CN.md) · [Android 测试版](mobile/android/README.md) · [iPhone 客户端源码](mobile/ios/README.md)
+[配对指南](docs/desktop.zh-CN.md) · [项目任务和完成推送](docs/remote.zh-CN.md) · [双真机蜂窝网络与锁屏验收](docs/phone-field.zh-CN.md) · [Android 测试版](mobile/android/README.md) · [iPhone 客户端源码](mobile/ios/README.md)
 
 ## 让多个 Agent 接手同一个项目
 

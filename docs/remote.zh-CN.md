@@ -1,6 +1,6 @@
 # 用手机管理电脑上的 Agent
 
-[English](remote.md) · [扫码快速入门](../README.zh-CN.md#手机远程管理) · [选择执行器与自定义 API](providers.zh-CN.md)
+[English](remote.md) · [扫码快速入门](../README.zh-CN.md#手机远程管理) · [选择执行器与自定义 API](providers.zh-CN.md) · [双真机蜂窝网络与锁屏验收](phone-field.zh-CN.md)
 
 电脑负责保存记录和运行 Agent。手机通过私有 HTTPS 连接这一台电脑上的一个项目。外出前，在电脑旁完成配对和通知测试，再关掉手机 Wi-Fi，用移动数据刷新一次页面，确认可以访问。
 

@@ -99,6 +99,47 @@ contextdock personal --remote --adapter "摘录=$PWD/examples/stdio_agent.py"
 - 前台同步服务会消耗流量和电量。断网、省电限制、移除最近任务、强制停止、会话到期等可能延迟或丢失通知。Android 15 及以上对后台运行的数据同步前台服务有时间限制，通常每 24 小时累计 6 小时。
 - 需要扫码、项目看板或浏览器 Web Push 时，使用[网页版](../../README.zh-CN.md)，并给浏览器分配独立配对码。
 
+## 用固定密钥签发 Android 安装包
+
+测试版的应用 ID 为 `io.github.yangjiashu.contextdock`，每次使用新证书。正式版使用 `io.github.yangjiashu.contextdock.release`，与已发布的测试版可以并存。首次切换需重新配对，请在旧版关闭提醒并断开配对，以免收到两份提醒。后续直接分发的正式 APK 只有沿用相同应用 ID、相同签名密钥并递增 `versionCode` 才能正常覆盖升级。若通过 Google Play 分发，请另行核对 Play 应用签名证书和上传证书。
+
+在自己控制的安全电脑上操作。**已有正式签名密钥请直接沿用，跳过生成步骤。** 首次建立签名身份时，从下面的 Linux 命令启动交互式 `keytool`。按提示输入密码和发布者资料。请把密钥库和密码分开做受保护的离线备份，勿将私钥、密码或其 Base64 编码写进仓库、聊天或日志。
+
+```sh
+(
+  set -eu
+  umask 077
+  store="$HOME/.local/share/contextdock-signing/android-release.p12"
+  mkdir -p "$(dirname "$store")"
+  test ! -e "$store"
+  keytool -genkeypair -storetype PKCS12 -keystore "$store" \
+    -alias contextdock-release -keyalg RSA -keysize 3072 -validity 10000
+)
+```
+
+以下命令从项目根目录在 Bash 中运行。已有密钥库请替换路径和别名。首次用 `keytool -list` 核对发布者并保存签名证书的 SHA-256 指纹。之后请使用已保存的指纹，避免误换证书。该指纹与下载文件的 SHA-256 不同。
+
+```bash
+(
+  set +x
+  set -eu
+  export CD_ANDROID_KEYSTORE_PATH="$HOME/.local/share/contextdock-signing/android-release.p12"
+  export CD_ANDROID_KEY_ALIAS=contextdock-release
+  keytool -list -v -keystore "$CD_ANDROID_KEYSTORE_PATH" -alias "$CD_ANDROID_KEY_ALIAS"
+  read -rp '预期的签名证书 SHA-256 指纹（可含冒号） ' CD_ANDROID_CERT_SHA256
+  read -rsp '密钥库密码 ' CD_ANDROID_STORE_PASSWORD
+  printf '\n'
+  read -rsp '私钥密码（相同时直接回车） ' CD_ANDROID_KEY_PASSWORD
+  printf '\n'
+  export CD_ANDROID_CERT_SHA256 CD_ANDROID_STORE_PASSWORD CD_ANDROID_KEY_PASSWORD
+  bash mobile/android/build.sh --release
+)
+```
+
+生成 `mobile/android/build/ContextDock-2.4.0-android-release.apk`。交付前可用 Android SDK 的 `apksigner verify --verbose --print-certs` 检查 APK 的唯一签名者，并再次比对证书指纹。只使用当前构建成功后的文件。
+
+受信任的自动构建可以使用密钥库的单行 Base64 值 `CD_ANDROID_KEYSTORE_B64` 替代本地绝对路径 `CD_ANDROID_KEYSTORE_PATH`，两者只提供一项。其余变量相同。`--release` 不会生成密钥。缺少发布者配置、密码或指纹不匹配、签名验证失败时，构建会中止。只有在未传入发布凭据时才能构建默认测试版。
+
 ## Build and verify
 
 The app uses Java and Android platform APIs. There is no WebView, analytics library, or bundled model SDK. The [Android workflow](../../.github/workflows/android.yml) produces a preview artifact only. For a local Linux build, use JDK 17 or 21, Bash, OpenSSL, zip, coreutils and an installed Android SDK with platform 35 and Build Tools 35.0.0. Set `ANDROID_HOME` to the SDK root. Individual paths can be set with `ANDROID_JAR` and `ANDROID_BUILD_TOOLS`.
@@ -109,7 +150,9 @@ bash build.sh
 sha256sum build/ContextDock-2.4.0-android-test.apk
 ```
 
-The script generates a temporary test key, signs the APK, verifies the signature and ZIP alignment, and checks the signed package ID, version code and version name. It deletes the key on exit. Every build has a different signature and hash. **Uninstall the previous preview before installing another build.** This is a sideloaded test package. A production release requires a stable, separately managed signing key.
+In preview mode the script generates a temporary test key, signs the APK, verifies the signature and ZIP alignment, and checks the signed package ID, version code and version name. It deletes the key on exit. Every build has a different signature and hash. **Uninstall the previous preview before installing another build.** This is a sideloaded test package. Run `bash build.sh --release` with a persistent, privately backed-up publisher key to build the separate `io.github.yangjiashu.contextdock.release` app. Use the same signing identity and a higher version code for updates. Provide an absolute `CD_ANDROID_KEYSTORE_PATH` or a single line of `CD_ANDROID_KEYSTORE_B64`, plus `CD_ANDROID_KEY_ALIAS`, `CD_ANDROID_STORE_PASSWORD` and the independently recorded SHA-256 certificate fingerprint `CD_ANDROID_CERT_SHA256`. Set `CD_ANDROID_KEY_PASSWORD` only when different from the store password.
+
+From the repo root, `python mobile/android/tests/signing.py` exercises both keystore inputs with a disposable test key in a temporary project. It checks signer continuity, rejection of bad credentials and the separation of preview and release package identities. It does not install, upload or retain an APK.
 
 ## Run the local protocol tests
 

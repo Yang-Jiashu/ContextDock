@@ -315,6 +315,38 @@ async function check(payload, tag, hash, expected) {
   await check({todo_id:5},"contextdock-todo-5","#todo=5",{todo:5});
   await check({task_id:12},"contextdock-task-12","#task=12",{task:12});
   await check({todo_id:"oops"},"contextdock-test","",undefined);
+
+  // Mobile browsers may discard background windows while handling a tap.
+  const target={task:7,scope};
+  const click=()=> {
+    let promise;
+    handlers.notificationclick({
+      notification:{data:target,close:()=>{}},waitUntil:p=>promise=p
+    });
+    return promise;
+  };
+  const focused=[],received=[];
+  const client=url=>({url,focus:async()=>focused.push(url),postMessage:m=>received.push(m)});
+  const stale={...client("https://example.test/"),focus:async()=>{throw Error("discarded")}};
+  const live=client("https://example.test/board");
+  let options;
+  self.clients.matchAll=async args=>{
+    options=args;
+    return [client("https://other.test/"),client("https://example.test/icon.png"),stale,live];
+  };
+  url=null;
+  await click();
+  assert.deepEqual(options,{type:"window"});
+  assert.deepEqual(focused,[live.url]);
+  assert.deepEqual(received,[target]);
+  assert.equal(url,null);
+  for (const match of [async()=>[stale],async()=>{throw Error("unavailable")}]) {
+    self.clients.matchAll=match;
+    url=null;
+    await click();
+    assert.equal(url,"https://example.test/#task=7&scope="+scope);
+  }
+  assert.deepEqual(received,[target]);
 })().catch(err=>{console.error(err); process.exitCode=1;});
 """,
             str(script),

@@ -1,4 +1,4 @@
-"""Package the two products of the iPhone build. No signing credentials are used."""
+"""Shared iPhone packaging checks and the public, unsigned preview entry point."""
 
 import os
 import plistlib
@@ -12,12 +12,14 @@ IOS = Path(__file__).resolve().parent
 BUILD = IOS / "build"
 
 
-def package(app: Path, out: Path, version: str, *, device: bool) -> str:
+def validate_product(
+    app: Path, version: str, *, device: bool, bundle_id: str = "org.contextdock.personal"
+) -> str:
     """Reject mixed device and simulator builds before publishing either artifact."""
     info = plistlib.loads((app / "Info.plist").read_bytes())
     expected = {
         "CFBundleExecutable": "ContextDock",
-        "CFBundleIdentifier": "org.contextdock.personal",
+        "CFBundleIdentifier": bundle_id,
         "CFBundlePackageType": "APPL",
         "CFBundleShortVersionString": version,
         "CFBundleSupportedPlatforms": ["iPhoneOS" if device else "iPhoneSimulator"],
@@ -28,14 +30,16 @@ def package(app: Path, out: Path, version: str, *, device: bool) -> str:
     number = info.get("CFBundleVersion", "")
     if not number.isdecimal():
         raise ValueError(f"Invalid build number in {app}")
-    if (app / "embedded.mobileprovision").exists() or (app / "_CodeSignature").exists():
-        raise ValueError("Rebuild without signing or an embedded provisioning profile")
     executable = app / "ContextDock"
     if not os.access(executable, os.X_OK) or not (app / "Assets.car").is_file():
         raise ValueError(f"Incomplete app in {app}")
     arches = ["arm64"] if device else ["arm64", "x86_64"]
     subprocess.run(["xcrun", "lipo", executable, "-verify_arch", *arches], check=True)
 
+    return number
+
+
+def archive_product(app: Path, out: Path, *, device: bool) -> None:
     prefix = "Payload/ContextDock.app" if device else "ContextDock.app"
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
         for path in sorted(app.rglob("*")):
@@ -47,6 +51,15 @@ def package(app: Path, out: Path, version: str, *, device: bool) -> str:
         binary = archive.getinfo(prefix + "/ContextDock")
         if not (binary.external_attr >> 16) & stat.S_IXUSR or archive.testzip():
             raise ValueError(f"Invalid app archive at {out}")
+
+
+def package(app: Path, out: Path, version: str, *, device: bool) -> str:
+    """Keep the public preview free of signing identities and device identifiers."""
+    if (app / "embedded.mobileprovision").exists() or (app / "_CodeSignature").exists():
+        raise ValueError("Rebuild without signing or an embedded provisioning profile")
+    number = validate_product(app, version, device=device)
+    archive_product(app, out, device=device)
+    arches = ["arm64"] if device else ["arm64", "x86_64"]
     print(f"Verified {out.name} · {version} ({number}) · {', '.join(arches)}")
     return number
 

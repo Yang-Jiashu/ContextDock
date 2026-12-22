@@ -222,7 +222,7 @@ In the web app on your computer or paired phone, open **Graph**, select a record
 2. Select **Show codes** on the computer. Enter a different ten-digit code on each device within ten minutes. Pair only devices you trust. Full access includes the entire space. [Revoke a device or rotate codes](docs/devices.md) on the computer.
 3. In the web app settings, enable alerts. Turn off Wi-Fi and send a test over cellular. Check the lock screen. Sessions default to 24 hours. Pair again and re-enable alerts after a restart or expiry.
 
-[Pairing guide](docs/desktop.md) · [Project tasks and Web Push](docs/remote.md) · [Android test client](mobile/android/README.md) · [iPhone source project](mobile/ios/README.md)
+[Pairing guide](docs/desktop.md) · [Project tasks and Web Push](docs/remote.md) · [Two-phone field test](docs/phone-field.md) · [Android test client](mobile/android/README.md) · [iPhone source project](mobile/ios/README.md)
 
 ## Share a project across agents
 

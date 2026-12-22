@@ -115,6 +115,35 @@ open ContextDock.xcodeproj
 
 [`iPhone companion` 工作流](../../.github/workflows/ios.yml)分别编译真机和模拟器目标。打包脚本 `package.py` 通过 `Info.plist` 核对平台和版本，用 `lipo` 检查真机的 arm64 架构和模拟器的 arm64、x86_64 架构，并验证压缩包的完整性和主程序执行权限。工作流保留两个构建产物 `ContextDock-iOS-Device` 和 `ContextDock-iOS-Simulator`。
 
+## 在 Mac 私下签发 Ad Hoc 安装包
+
+适用于有 Apple Developer Program 分发权限的团队。需要 Xcode 16 或更新版本、XcodeGen、Python 3.11+ 和项目依赖。先在 Apple 开发者后台选择与本应用对应的明确 App ID，注册目标 iPhone，创建包含该设备和 Apple Distribution 证书的 **Ad Hoc** 描述文件。通配 App ID、开发描述文件和 App Store 描述文件无法用于此命令。
+
+在仓库根目录运行无凭据构建检查。此命令使用临时目录构建真机架构的 Release 目标，不安装应用，不产生可分发的 IPA。运行时请清除下表所列签名变量。
+
+```sh
+python mobile/ios/sign_adhoc.py --check-build
+```
+
+签名时请在受信任的隔离 Mac 中使用秘密管理器为签名进程提供下列环境变量。不要把证书、密码、私钥、描述文件或设备标识放进聊天、源码、Shell 历史、公共日志或公开仓库的构建产物中。Base64 只是编码，不提供保密性。
+
+| 变量 | 内容 |
+| --- | --- |
+| `CD_IOS_P12_B64` | 包含 Apple Distribution 证书及对应私钥的加密 PKCS#12 文件的单行 Base64 |
+| `CD_IOS_P12_PASSWORD` | 上述文件的密码 |
+| `CD_IOS_PROFILE_B64` | Apple 签发的 Ad Hoc 描述文件的单行 Base64 |
+| `CD_IOS_TEAM_ID` | 开发团队标识 |
+| `CD_IOS_BUNDLE_ID` | 与描述文件匹配的应用标识，不含团队前缀 |
+| `CD_IOS_DEVICE_UDID` | 可选。设置后，额外核对指定 iPhone 是否在描述文件的注册设备列表中 |
+
+```sh
+python mobile/ios/sign_adhoc.py
+```
+
+脚本使用临时钥匙串，恢复原有搜索列表并清除本次临时安装的描述文件。请勿并行使用同一 Mac 用户的钥匙串执行其他签名任务。签名失败不会降级为未签名包。脚本核对描述文件有效期、团队、应用标识、设备列表、签名证书、应用权限和 arm64 平台，最终输出 `mobile/ios/build/ContextDock-<版本>-ios-adhoc.ipa`。如该路径已有安装包，请先自行归档。
+
+**只向授权测试者私下交付。** IPA 中的描述文件包含注册设备标识。不要上传到公开发布页。连接已注册的 iPhone 后，通过 Xcode 的 Devices and Simulators 安装该 IPA。验签与安装均不能证明锁屏推送已经送达。原生客户端只提供本机待办提醒，电脑任务完成的远程推送仍需按本页开头的步骤另行配对主屏幕网页版。
+
 ## 本地协议测试
 
 使用 Swift 6.1 工具链及 Python 3.11+。在仓库根目录激活虚拟环境后执行以下命令。

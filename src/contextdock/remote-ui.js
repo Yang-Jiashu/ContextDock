@@ -129,18 +129,32 @@ function pushCapability() {
   }
   if (!window.isSecureContext || !phone.pushKey || !navigator.serviceWorker ||
       !window.PushManager || !window.Notification) return "remoteUnsupported";
-  if (Notification.permission==="denied") return "remoteBlocked";
+  if (Notification.permission==="denied" || (phone.subscribed && Notification.permission!=="granted")) {
+    return "remoteBlocked";
+  }
   return "";
 }
 
 let remotePush={};
+function applicationKey() {
+  const raw=phone.pushKey.replace(/-/g,"+").replace(/_/g,"/");
+  return Uint8Array.from(atob(raw),c=>c.charCodeAt(0));
+}
+
+function matchesKey(subscription,key) {
+  const previous=new Uint8Array(subscription.options?.applicationServerKey || []);
+  return previous.length===key.length && previous.every((value,i)=>value===key[i]);
+}
+
 // A 304 can carry the answer. The local switch may have changed twice since
 // that board snapshot, and a test can invalidate the server subscription.
 function reconcilePush(receipt) {
   const state=remotePush;
   if (!phone.connected || state.busy || receipt!==state.receipt) return;
   const subscribed=board.phone.subscribed===true;
-  if (phone.subscribed===subscribed) return;
+  // System permission can change while the app is in the background, even
+  // when the server still has the same subscription and returns a 304.
+  if (phone.subscribed===subscribed) return pushControls();
   if (phone.subscribed && !subscribed) {
     clearTimeout(state.timer);
     state.notice="remoteRenew";
@@ -151,6 +165,14 @@ function reconcilePush(receipt) {
     state.notice="";
     state.error=false;
     state.renew=false;
+    // Keep only a tab-local reference. Another tab may replace this endpoint
+    // between a 410 and the user's next enable tap.
+    if (!pushCapability()) preparePush().then(async registration=>{
+      const sub=await registration?.pushManager.getSubscription();
+      if (state===remotePush && !state.busy && phone.subscribed && state.receipt===receipt) {
+        state.endpoint=sub && matchesKey(sub,applicationKey()) ? sub.endpoint : undefined;
+      }
+    }).catch(()=>{});
   }
   phone.subscribed=subscribed;
   pushControls();
@@ -183,6 +205,19 @@ function preparePush() {
   return remotePush.registration;
 }
 
+async function verifyPushScope() {
+  // A sleeping tab may wake after another workspace has paired on this URL.
+  // Validate the current page before removing a subscription with a different key.
+  const headers=localHeaders();
+  if (phone.tag) headers["If-None-Match"]=phone.tag;
+  const response=await fetch("/api/board",{
+    cache:"no-store",headers,credentials:"same-origin",redirect:"error",signal:AbortSignal.timeout(9000)
+  });
+  if (response.status===412) changedService();
+  if (response.status===401) lockPhone();
+  if (!response.ok && response.status!==304) throw Error();
+}
+
 async function changePush(test) {
   const state=remotePush;
   if (state.busy || !phone.connected) return;
@@ -204,7 +239,10 @@ async function changePush(test) {
       try {
         const registration=await navigator.serviceWorker.getRegistration("/");
         const existing=await registration?.pushManager.getSubscription();
-        if (state===remotePush) await existing?.unsubscribe();
+        if (state===remotePush && existing && existing.endpoint===state.endpoint &&
+            matchesKey(existing,applicationKey())) {
+          await existing.unsubscribe();
+        }
       } catch {}
     } else {
       const permission=Notification.permission==="granted"?"granted":await Notification.requestPermission();
@@ -217,15 +255,22 @@ async function changePush(test) {
         preparePush(),new Promise(resolve=>setTimeout(()=>resolve(null),10000))
       ]);
       if (!registration) throw Error();
-      const encoded=phone.pushKey.replace(/-/g,"+").replace(/_/g,"/");
-      const key=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+      const key=applicationKey();
       let subscription=await registration.pushManager.getSubscription();
       if (state!==remotePush) return;
       // Replace an expired browser endpoint only on an explicit enable tap.
       // A restarted server may also have generated a new VAPID key.
       if (subscription) {
-        const previous=new Uint8Array(subscription.options?.applicationServerKey || []);
-        if (state.renew || previous.length!==key.length || !previous.every((value,i)=>value===key[i])) {
+        if (!matchesKey(subscription,key)) {
+          await verifyPushScope();
+          if (state!==remotePush) return;
+          // Another tab may have refreshed the endpoint during the scope check.
+          subscription=await registration.pushManager.getSubscription();
+        }
+        if (state!==remotePush) return;
+        if (subscription && (!matchesKey(subscription,key) ||
+            (state.renew && subscription.endpoint===state.endpoint) ||
+            (subscription.expirationTime!=null && subscription.expirationTime<=Date.now()))) {
           await subscription.unsubscribe();
           subscription=null;
         }
@@ -235,6 +280,7 @@ async function changePush(test) {
       if (state!==remotePush) return;
       await sendRemote("/api/push/subscribe",{subscription:subscription.toJSON(),lang});
       if (state!==remotePush) return;
+      state.endpoint=subscription.endpoint;
       phone.subscribed=true;
       state.renew=false;
       state.notice="remoteEnabled";

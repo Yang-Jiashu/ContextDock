@@ -182,7 +182,7 @@ jobs:
       - name: Test personal data, backup safeguards, import, search and scheduling
         run: >-
           python -m pytest -q --durations=5 -o faulthandler_timeout=8
-          tests/test_desktop.py tests/test_maintenance.py tests/test_updates.py tests/test_signing.py tests/test_vault.py
+          tests/test_desktop.py tests/test_maintenance.py tests/test_updates.py tests/test_signing.py tests/test_ios_signing.py tests/test_vault.py
           tests/test_relay.py tests/test_devices.py tests/test_phone_setup.py tests/test_release_150.py tests/test_updates_staging.py
           tests/test_assistant.py tests/test_personal.py tests/test_personal_observer.py
           tests/test_attention.py tests/test_attention_api.py tests/test_attention_links.py
@@ -238,12 +238,14 @@ jobs:
       - name: Build Windows executable and check Authenticode when configured
         if: runner.os == 'Windows' && steps.source.outputs.trusted == 'yes'
         env:
+          CD_REQUIRE_PUBLISHER_SIGNATURE: ${{ vars.CD_REQUIRE_PUBLISHER_SIGNATURE }}
           CD_WINDOWS_PFX_B64: ${{ secrets.CD_WINDOWS_PFX_B64 }}
           CD_WINDOWS_PFX_PASSWORD: ${{ secrets.CD_WINDOWS_PFX_PASSWORD }}
         run: python packaging/sign_native.py
       - name: Build macOS executable and notarize when configured
         if: runner.os == 'macOS' && steps.source.outputs.trusted == 'yes'
         env:
+          CD_REQUIRE_PUBLISHER_SIGNATURE: ${{ vars.CD_REQUIRE_PUBLISHER_SIGNATURE }}
           CD_MAC_P12_B64: ${{ secrets.CD_MAC_P12_B64 }}
           CD_MAC_P12_PASSWORD: ${{ secrets.CD_MAC_P12_PASSWORD }}
           CD_APPLE_API_KEY_B64: ${{ secrets.CD_APPLE_API_KEY_B64 }}

@@ -3,3 +3,7 @@ build/
 *.xcuserstate
 ContextDock-Simulator.zip
 .DS_Store
+*.p12
+*.p8
+*.mobileprovision
+*.ipa

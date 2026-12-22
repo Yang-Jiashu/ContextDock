@@ -18,3 +18,10 @@ htmlcov/
 .vscode/
 opencode.json
 *.contextdock.json
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.p8
+*.mobileprovision
+phone-field*.json

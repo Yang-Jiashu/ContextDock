@@ -56,3 +56,11 @@ Windows 需核对发布者及有效时间戳。macOS 需核对 Developer ID Appl
 Windows 使用 SignTool、SHA-256 和 RFC 3161 时间戳，并验证签名证书及时间戳。macOS 使用临时钥匙串和 PyInstaller 强化运行时签名，覆盖启动器及内嵌库。验证签名后，CI 将临时 ZIP 提交给 Apple 公证，等待通过后再检查 Gatekeeper。
 
 签名后重新计算摘要并执行原生程序冒烟测试，独立任务再次核验四个文件的摘要，再申请 GitHub 构建证明。已签发的证明验证失败会阻止 CI 通过。发布前逐项核对各平台的签名日志和构建证明摘要，仅声明实际通过的项目。
+
+## 要求新构建必须签名
+
+配置好 Windows 和 macOS 两套凭据后，将 GitHub Actions 仓库变量 `CD_REQUIRE_PUBLISHER_SIGNATURE` 设为 `true`。开启后，受信任构建只要缺少对应平台的发布者凭据就会失败。此设置不会更改已经发布的下载文件。
+
+- [安卓](../mobile/android/README.md)支持长期密钥库和证书指纹校验。使用 Base64 密钥库方案设置文档中的 `CD_ANDROID_*` Actions Secrets，在 main 手动运行 **Android companion preview** 并勾选 **publisher**，下载单独的正式签名构建产物。默认预览包仍使用一次性密钥。
+- [iPhone](../mobile/ios/README.md) 支持在受信任的 Mac 上用 Apple Distribution 身份和已登记设备的描述文件生成私有 Ad Hoc 包。描述文件包含设备标识，IPA 请勿公开上传。CI 只检查未签名的构建。
+- [蜂窝网络派发与锁屏推送](phone-field.zh-CN.md)需单独用真机验收。
