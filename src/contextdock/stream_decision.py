@@ -533,6 +533,13 @@ def _resolve(complete, model, port, lang, facts, goal, *, previous=None, report=
         and not receipt
         and result[labels[2]] in (verdicts[1], verdicts[3])
         and not result[labels[3]]
+        # Establishing who would act cannot undo an already satisfied
+        # minimum. Do not retry on role alone when the count is settled.
+        and not (
+            result[labels[2]] == verdicts[1]
+            and re.search(r"未满.{1,6}次", notices)
+            and re.search(r"(?:合计|累计|共)已(?:满|达到).{1,6}次[。.!！]?$", result[labels[1]])
+        )
         and re.search(
             r"由.{1,8}(?:员|专人|负责人|经办人|机构|部门)|员(?:在|应|须|负责)|纠正|纠错|复核|更正",
             notices,
@@ -575,10 +582,16 @@ def _resolve(complete, model, port, lang, facts, goal, *, previous=None, report=
         and not receipt
         and result[labels[2]] == verdicts[0]
         and result[labels[3]]
+        and result[labels[4]]
         and not re.search(r"[。！？；].", result[labels[4]])
         and (
             re.search(r"由.{1,14}统一|以后由|另核|分别出表|课后由|结束后由", result[labels[4]])
-            or re.search("确定以后由|确定后由|统一办理", candidates[result[labels[3]] - 1]["text"])
+            # A routine follow-up can qualify the quoted action only if it
+            # precedes or contains it. Keep independent earlier duties.
+            or re.search(
+                "确定以后由|确定后由|统一办理",
+                candidates[result[labels[3]] - 1]["text"].partition(result[labels[4]])[0],
+            )
         )
     ):
         result = extract(_CHANGED_STEP)

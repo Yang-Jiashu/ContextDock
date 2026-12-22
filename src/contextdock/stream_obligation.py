@@ -232,8 +232,15 @@ def shared_directive(first, second, notice):
     if len(a) < 2 or len(b) < 2:
         return None
     lead, longer = sorted((a[0].strip(), b[0].strip()), key=len)
-    if lead != longer and not (longer.endswith(lead) and re.match("请|必须|务必|应当", lead)):
-        return None
+    if longer != lead:
+        # A quotation may omit the condition, or just the imperative marker.
+        # Neither response may omit part of the verb or change the object.
+        marker = r"(?:请|必须|务必|应当)"
+        if not (
+            (longer.endswith(lead) and re.match(marker, lead))
+            or re.fullmatch(marker + re.escape(lead), longer)
+        ):
+            return None
     if not lead or text.count(lead) != 1 or _REVOKE.search(text) or _NEGATED.search(text):
         return None
     before, _, after = text.partition(lead)

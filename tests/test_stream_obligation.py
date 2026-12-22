@@ -934,3 +934,53 @@ def test_post_action_total_requires_independent_confirmation(total, confirmed, e
     decision = _resolve(answer, "stub", 12345, "zh", [rule], receipt, previous=prior)
     assert bool(decision) is expected
     assert len(set(prompts)) == len(prompts) == (2 if total == "185" else 1)
+
+
+def test_mandatory_verb_survives_a_later_routine_procedure():
+    from contextdock.stream_decision import _resolve
+
+    goal = fake_row(1, "我想下午去取仪器。", "personal", 2, 1)
+    rule = fake_row(2, "下午取仪器请改约时段。确定后由管理员发放。", "observation", 3, 5)
+    responses = []
+
+    def answer(model, port, prompt, data, schema, limit):
+        responses.append(prompt)
+        return {
+            "适用条件": "下午取用需要改约",
+            "本人情况": "本人下午来取",
+            "裁定": "须办",
+            "通知编号": 1,
+            "办理原文": "改约时段",
+        }
+
+    assert _resolve(answer, "stub", 12345, "zh", [rule], goal) == rule
+    assert len(responses) == 1
+
+
+def test_common_action_when_one_review_includes_the_imperative_marker():
+    from contextdock.stream_obligation import shared_directive
+
+    text = "请改约时段。确定后由管理员发放。"
+    assert shared_directive(text, text[1:], text) == "改约时段"
+    assert shared_directive(text, text[2:], text) is None
+
+
+def test_satisfied_minimum_is_not_a_duty_just_because_the_user_is_the_reviewer():
+    from contextdock.stream_decision import _resolve
+
+    goal = fake_row(1, "我验收了第二次演练。", "personal", 2, 1)
+    rule = fake_row(2, "复核员须为演练未满两次的班组安排补训。", "observation", 3, 5)
+    responses = []
+
+    def answer(model, port, prompt, data, schema, limit):
+        responses.append(prompt)
+        return {
+            "适用条件": "演练未满两次才补训",
+            "本人情况": "本人已验收，合计已满两次。",
+            "裁定": "照旧",
+            "通知编号": 0,
+            "办理原文": "",
+        }
+
+    assert not _resolve(answer, "stub", 12345, "zh", [rule], goal)
+    assert len(responses) == 1
