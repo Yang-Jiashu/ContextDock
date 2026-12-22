@@ -9,7 +9,7 @@ import httpx
 from . import personal, stream_advice, stream_review
 
 # Changing the prompt, schema or selector invalidates old decisions, including quiet ones.
-REVIEW_VERSION = 10
+REVIEW_VERSION = 12
 
 
 def selection(records, *, now=None):
@@ -171,6 +171,8 @@ def _ask(batch, model, port, lang, before_answer=None):
     refs = stream_review.check(analysis, rows, analyst=True)
     if analysis["scope"] != "linked":
         return quiet(analysis["scope"], sorted(refs))
+    if stream_advice.excludes_user(analysis["affected"]):
+        return quiet("unknown", sorted(refs))
     # The decision owner comes from the planner, never from a model's guess.
     # An analyst may use all four slots for observations. Supply the original
     # question to the writer too, but never silently replace a cited older goal.

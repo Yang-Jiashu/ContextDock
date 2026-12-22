@@ -89,3 +89,23 @@ def direct_requirement(plan, cited, step, lang):
     if lang == "en":
         return title, f"The record says “{goal}”", f"The notice says “{required[0]}”"
     return title, f"原记录写道「{goal}」", f"通知原文为「{required[0]}」"
+
+
+# The scope verdict and its account of who is affected are independent fields.
+# A direct exemption for this user cannot justify soliciting an action.
+_EXEMPT = re.compile(
+    r"(?:^|[，,。；;])\s*(?:但|而|不过)?(?:本人|你|用户|当事人)"
+    r"(?:(?:因|已|自|用|持|选择|属于)[^，,。；;！？?]{0,24})?(?:不受影响|无需行动|无需处理)[。!！.]?$|"
+    r"(?:^|[.,;])\s*(?:but )?(?:you are|the user is|this user is) (?:unaffected|not affected)\.?$",
+    re.IGNORECASE,
+)
+_QUALIFIED = re.compile(
+    r"如果|若|假如|除非|只要|可能|未必|不一定|并非|部分|仍须|仍需|还要|另外|[？?]|"
+    r"\b(?:if|unless|possibly|only|partially|must|also|still)\b",
+    re.IGNORECASE,
+)
+
+
+def excludes_user(affected):
+    """Reject a self-contradictory positive even when there is no explicit exception field."""
+    return bool(_EXEMPT.search(affected.strip()) and not _QUALIFIED.search(affected))

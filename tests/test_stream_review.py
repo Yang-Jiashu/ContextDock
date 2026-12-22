@@ -218,3 +218,32 @@ def test_voluntary_activities_require_checking_user_dependency(offer, mandatory,
     voluntary = stream_review.analyst_prompt(lang, [row(2, offer)])
     assert voluntary != default and offer not in voluntary
     assert stream_review.analyst_prompt(lang, [row(2, offer), row(3, mandatory)]) == default
+
+
+@pytest.mark.parametrize(
+    "affected",
+    [
+        "流程变更，但本人自备材料不受影响",
+        "仅影响首次申请者，用户不受影响。",
+        "The user is unaffected.",
+    ],
+)
+def test_explicit_exemption_overrides_contradictory_scope(affected, monkeypatch):
+    def request(batch, *args, plan=None):
+        assert plan is not None, "No advice for an explicitly exempt user"
+        return analysis(affected=affected)
+
+    monkeypatch.setattr(stream_model, "_request", request)
+    assert stream_model.infer(sample(), "fixture", 13579, "zh") is None
+
+
+@pytest.mark.parametrize(
+    "backup", ["我留了自行车位作为备选。", "I added the parking pass just in case."]
+)
+def test_secondary_goal_is_reconsidered_after_correction(backup):
+    earlier = row(1, backup, "personal")
+    change = row(2, "登记时间提前到周五。")
+    assert stream_review.optional_offer([earlier, change])
+    updated = row(3, "现在我只能骑车来。", "personal")
+    assert not stream_review.optional_offer([earlier, change, updated])
+    assert not stream_review.optional_offer([earlier, row(2, "所有人必须登记。")])

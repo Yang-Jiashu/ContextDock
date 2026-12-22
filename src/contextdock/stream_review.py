@@ -8,8 +8,8 @@ import re
 
 from .stream_questions import decompose
 
-# An optional benefit and a universal requirement have different burdens of
-# proof. Only observations can mark an offer. A user's own wish is not a policy.
+# An offer can be optional by its terms, or explicitly secondary to the
+# user's purpose. Both trigger closer examination, never automatic silence.
 _OFFER = re.compile(
     r"自愿|按需|可选项|如需|若想|有意者|有需要的|希望.{0,14}的[可请]|"
     r"想要的|想参加的|有兴趣的|可自行选择|可以选择|"
@@ -24,11 +24,22 @@ _GENERAL = re.compile(
 )
 
 
+_SECONDARY = re.compile(
+    r"备用(?:方案|选项|的)?|备选|可有可无|顺便|顺手|不强求|可以放弃|可放弃|不是必需|只是为了|"
+    r"\b(?:as a backup|just in case|nice to have|can do without|optional for me)\b",
+    re.IGNORECASE,
+)
+
+
 def optional_offer(rows):
     facts = [r["text"] for r in rows if r.get("role") == "observation"]
-    return any(_OFFER.search(text) for text in facts) and not any(
-        _GENERAL.search(text) for text in facts
-    )
+    if any(_GENERAL.search(text) for text in facts):
+        return False
+    if any(_OFFER.search(text) for text in facts):
+        return True
+    # prepare() retains only one topic and authority level, oldest first.
+    cue = next((r for r in reversed(rows) if r.get("role") in {"personal", "reported"}), None)
+    return bool(cue and _SECONDARY.search(cue["text"]))
 
 
 def analyst_prompt(lang, rows=()):

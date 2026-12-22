@@ -93,3 +93,21 @@ def test_no_other_audience_deadline_or_clipped_date(notice, step):
     cue = {"id": 1, "text": "我在甲组。"}
     fact = {"id": 2, "title": "Update", "text": notice}
     assert direct_requirement(plan, [cue, fact], step, "zh") is None
+
+
+@pytest.mark.parametrize(
+    "affected",
+    [
+        "本人需重新申请，已持证者不受影响。",
+        "如果先申请，本人不受影响。",
+        "本人自备的行李不受影响，但还要补票。",
+        "用户可能不受影响。",
+        "本人只有部分事项不受影响。",
+        "Others are unaffected.",
+        "If approved, the user is unaffected.",
+    ],
+)
+def test_conditional_or_other_person_exception_is_not_a_veto(affected):
+    from contextdock.stream_advice import excludes_user
+
+    assert not excludes_user(affected)
