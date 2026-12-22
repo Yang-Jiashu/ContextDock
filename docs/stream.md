@@ -39,7 +39,7 @@ Run `python examples/check_stream_scope.py --model MODEL --port PORT --report re
 
 Append `--cases examples/stream_decision_cases.json` to compare three pairs. The notices within each pair stay the same. The decision depends on whether a sealed transcript is essential, which building had its service restored, or whether actual attendance exceeds an inclusive limit.
 
-The app checks for contradictions between the verdict and the proposed action. It also checks some explicit headcount limits and can quote a single time-bound obligation to preserve the original terms. These checks have limited coverage of paraphrases and compound exceptions. Compare the reports’ raw model responses in `stages` with the final `actual` and `insight`. Use only synthetic data with this script because its reports contain input excerpts and model responses.
+Some voluntary offers trigger a stricter check of whether the user depends on the offer. The app checks for contradictions between the verdict and the proposed action. It also checks some explicit headcount limits and can quote a single time-bound obligation to preserve the original terms. These checks have limited coverage of paraphrases and compound exceptions. Compare the reports’ raw model responses in `stages` with the final `actual` and `insight`. Use only synthetic data with this script because its reports contain input excerpts and model responses.
 
 ## Phones and privacy
 

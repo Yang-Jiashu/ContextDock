@@ -202,3 +202,19 @@ def test_independent_writer_must_cite_the_actual_goal(monkeypatch, writer_refs, 
 
     monkeypatch.setattr(stream_model, "_request", request)
     assert bool(stream_model.infer(sample(), "fixture", 13579, "zh")) == visible
+
+
+@pytest.mark.parametrize(
+    "offer,mandatory,lang",
+    [
+        ("如需纪念册，请在周二前登记。", "所有人须在周二前签到。", "zh"),
+        ("Optional tour for anyone interested.", "Everyone must pick up a pass.", "en"),
+    ],
+)
+def test_voluntary_activities_require_checking_user_dependency(offer, mandatory, lang):
+    default = stream_review.analyst_prompt(lang)
+    assert stream_review.analyst_prompt(lang, [row(1, offer, "personal")]) == default
+    assert stream_review.analyst_prompt(lang, [row(1, offer, "scheduled")]) == default
+    voluntary = stream_review.analyst_prompt(lang, [row(2, offer)])
+    assert voluntary != default and offer not in voluntary
+    assert stream_review.analyst_prompt(lang, [row(2, offer), row(3, mandatory)]) == default

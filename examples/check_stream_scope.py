@@ -28,6 +28,7 @@ def run_case(case, model, port):
         raw["stages"].append(
             {
                 "role": "scope" if plan is not None else "answer",
+                "optional_offer": bool(plan and stream_model.stream_review.optional_offer(rows)),
                 "ids": [r["id"] for r in rows],
                 "groups": plan,
                 "result": answer,
@@ -98,6 +99,9 @@ def main():
                     "type": "synthetic",
                     "instructions": stream_model._instructions("zh"),
                     "scope_instructions": stream_model.stream_review.analyst_prompt("zh"),
+                    "optional_instructions": stream_model.stream_review.analyst_prompt(
+                        "zh", [{"role": "observation", "text": "自愿"}]
+                    ),
                     "results": results,
                 },
                 ensure_ascii=False,

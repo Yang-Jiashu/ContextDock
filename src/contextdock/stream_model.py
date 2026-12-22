@@ -9,7 +9,7 @@ import httpx
 from . import personal, stream_advice, stream_review
 
 # Changing the prompt, schema or selector invalidates old decisions, including quiet ones.
-REVIEW_VERSION = 9
+REVIEW_VERSION = 10
 
 
 def selection(records, *, now=None):
@@ -101,7 +101,7 @@ def _request(batch, model, port, lang, *, plan=None):
     ):
         raise ValueError("Choose a local model and a loopback port (1024–65535)")
     analyst = plan is not None
-    prompt = stream_review.analyst_prompt(lang) if analyst else _instructions(lang)
+    prompt = stream_review.analyst_prompt(lang, batch) if analyst else _instructions(lang)
     content = {"groups": plan, "records": batch} if analyst else batch
     payload = {
         "model": model,
