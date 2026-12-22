@@ -74,3 +74,22 @@ def test_quote_deadline_instead_of_repeating_a_question(notice_text, step, lang)
     assert not direct_requirement(plan, [goal, dict(notice, text=notice_text * 2)], step, lang)
     assert not direct_requirement(plan, [goal, dict(notice, text=notice_text[:-1])], step, lang)
     assert not direct_requirement(plan, [goal, dict(notice, cadence={})], step, lang)
+
+
+@pytest.mark.parametrize(
+    "notice,step",
+    [
+        ("甲组请更换入口。乙组须在周五前更换入口。", "按通知更换入口。"),
+        ("甲组请更换入口，乙组须在周五前更换入口。", "确认是否已确认更换入口。"),
+        ("家长须在周五前预约。", "确认是否已经确认缴费。"),
+        ("Parents must confirm attendance by Jan. 30.", "Verify attendance."),
+        ("Parents must confirm attendance by Friday. Staff should", "Verify attendance."),
+    ],
+)
+def test_no_other_audience_deadline_or_clipped_date(notice, step):
+    from contextdock.stream_advice import direct_requirement
+
+    plan = {"purpose": [1], "change": [2]}
+    cue = {"id": 1, "text": "我在甲组。"}
+    fact = {"id": 2, "title": "Update", "text": notice}
+    assert direct_requirement(plan, [cue, fact], step, "zh") is None

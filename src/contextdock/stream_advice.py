@@ -44,9 +44,9 @@ def no_action(reason, step):
 # Avoid a circular "check whether you have checked". Where the proposed
 # step matches a single deadline, quote the obligation instead of letting
 # a paraphrase turn a conditional outcome into a completed event.
-_CIRCULAR = re.compile(
-    r"(确认|核对|复核|检查|核实).{0,8}(?:是否|有无).{0,52}\1|"
-    r"\b(check|confirm|verify)\b.{0,16}\b(?:if|whether)\b.{0,65}\b\2(?:ed)?\b",
+_DIRECTIVE = re.compile(
+    r"(?<!申)请|(?<![无不])(?:须|需)|务必|应当|"
+    r"\b(?:must|please|required|should|needs? to)\b",
     re.IGNORECASE,
 )
 _DUTY = re.compile(
@@ -62,15 +62,22 @@ def direct_requirement(plan, cited, step, lang):
     if len(changes) != 1 or "cadence" in changes[0]:
         return None
     fact = changes[0]
+    # Do not borrow a different group's deadline or truncate an abbreviated
+    # date, a decimal or a sentence cut off by the selector's excerpt bound.
+    text = fact["text"].strip()
+    if (
+        len(_DIRECTIVE.findall(text)) != 1
+        or "." in text[:-1]
+        or not text.endswith(("。", "！", ".", "!"))
+    ):
+        return None
     clauses = re.findall(r"[^。！？.!?\n]+[。！？.!?]", fact["text"])
     required = [s.strip() for s in clauses if _DUTY.search(s)]
     if len(required) != 1 or len(required[0]) > 160:
         return None
     # Do not pick an unrelated instruction merely because it has a date.
     shared = re.findall(r"(?=([一-龥]{4}))|([a-z]{5,})", step.casefold())
-    if not _CIRCULAR.search(step) and not any(
-        (zh or en) in required[0].casefold() for zh, en in shared
-    ):
+    if not any((zh or en) in required[0].casefold() for zh, en in shared):
         return None
     cue = next(r for r in cited if r["id"] in plan["purpose"])
     goal = cue["text"].removeprefix("user · ").strip()

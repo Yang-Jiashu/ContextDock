@@ -214,8 +214,12 @@ def select(records, now):
         terms = set().union(
             *(_terms(r) for r in priority if r and r["role"] in ("personal", "reported"))
         )
-        latest = (r for r in rows if r["dt"] == rows[0]["dt"])
-        priority.append(max(latest, key=lambda r: len(_terms(r) & terms)))
+        # Reserve a slot before optional history fills the window. A correction
+        # need not use any of the change keywords to invalidate an old plan.
+        observed = [r for r in rows if r["role"] in {"observation", "receipt"}]
+        if observed:
+            latest = (r for r in observed if r["dt"] == observed[0]["dt"])
+            priority.insert(1, max(latest, key=lambda r: len(_terms(r) & terms)))
     else:
         priority = []
         rows = sorted(

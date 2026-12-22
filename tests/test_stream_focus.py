@@ -280,3 +280,20 @@ def test_exception_does_not_apply_to_unrelated_observation(monkeypatch):
     assert stream_model.infer(batch, "mock", 12000, "en") is None
     monkeypatch.setattr(stream_model, "_ask", lambda *args: proposal(1, 3))
     assert stream_model.infer(batch, "mock", 12000, "en") is None
+
+
+def test_correction_without_change_keyword_invalidates_a_full_decision_window():
+    rows = [
+        item(1, 99, "我想申请秋季活动。"),
+        item(2, 90, "我想参加这次活动。"),
+        item(3, 60, "本周签字，租金不退。", title="场地签字"),
+        item(4, 20, "入场还缺材料。"),
+        item(5, -1, "秋季活动", kind="calendar"),
+        *gap(),
+    ]
+    before = pack(rows)
+    assert len(before) == 6
+    revised = pack([*rows, item(31, 1, "名额已为你留好。")])
+    assert len(revised) == 6 and revised != before
+    assert {2, 5, 31} <= {r["id"] for r in revised}
+    assert 31 in stream_model.stream_review.prepare(revised)[0]["change"]

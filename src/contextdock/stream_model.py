@@ -9,7 +9,7 @@ import httpx
 from . import personal, stream_advice, stream_review
 
 # Changing the prompt, schema or selector invalidates old decisions, including quiet ones.
-REVIEW_VERSION = 8
+REVIEW_VERSION = 9
 
 
 def selection(records, *, now=None):
