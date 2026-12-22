@@ -219,3 +219,62 @@ def test_cli_session(tmp_path, capsys):
     assert call("show", key)["records"]
     call("feedback", key, "done")
     assert key not in [i["key"] for i in call("list")["insights"]]
+
+
+def test_review_uses_localized_instructions_and_separate_evidence(monkeypatch):
+    import httpx
+
+    requests = []
+    client = httpx.Client
+
+    def handle(request):
+        requests.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            stream=httpx.ByteStream(
+                json.dumps(
+                    {
+                        "model": "fixture",
+                        "choices": [
+                            {
+                                "finish_reason": "stop",
+                                "message": {"content": '{"decision":"quiet"}'},
+                            }
+                        ],
+                    }
+                ).encode()
+            ),
+        )
+
+    monkeypatch.setattr(
+        httpx, "Client", lambda **kw: client(transport=httpx.MockTransport(handle), **kw)
+    )
+    batch = [{"id": 27, "text": "验收资料已归档"}]
+    for lang in ("zh", "en"):
+        assert stream_model._ask(batch, "fixture", 13579, lang) == {"decision": "quiet"}
+    for request, expected in zip(requests, ("简体中文", "English"), strict=True):
+        system, user = request["messages"]
+        assert system["role"] == "system" and expected in system["content"]
+        assert "验收资料" not in system["content"]
+        assert user["role"] == "user" and json.loads(user["content"]) == batch
+        assert all(word in system["content"] for word in ("quiet", "review", "evidence"))
+
+
+def test_model_selects_recent_records_then_presents_in_time_order():
+    now = datetime.now(UTC)
+    records = [
+        {
+            "id": 70 - i,
+            "source": 2 if i == 7 else 1,
+            "version": 1,
+            "kind": "jsonl",
+            "title": "launch",
+            "text": str(i),
+            "topic": "policy",
+            "at": (now - timedelta(days=i)).isoformat(),
+        }
+        for i in range(8)
+    ]
+    batch = stream_model.selection(records)
+    assert [r["id"] for r in batch] == [63, 66, 67, 68, 69, 70]
+    assert "source" not in batch[0]

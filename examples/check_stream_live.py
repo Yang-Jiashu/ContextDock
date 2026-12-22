@@ -107,6 +107,8 @@ def run(args, root):
         if answer:
             item = cli("show", answer["key"])
             check({r["id"] for r in item["records"]} == set(answer["evidence"]), "unbound evidence")
+            policy_ids = {r["id"] for r in item["records"] if r["source"] == source}
+            check(policy_ids.intersection(answer["cited_ids"]), "current decision not cited")
         return answer
 
     cards = cli("list")["insights"]
