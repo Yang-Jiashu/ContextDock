@@ -158,3 +158,12 @@ def within_limit(cue: str, change: str, step: str) -> bool:
         return actual <= limit == _count(rule["above"])
     except ValueError:
         return False
+
+
+def exempt(cue: str, change: str) -> bool:
+    """Validate a single unambiguous rule before any paraphrase by a model."""
+    if len(change) > 600:
+        return False
+    text = change.translate(_WIDTH).casefold().strip().removesuffix(".")
+    rule = _RULE_ZH.search(text) if "人" in cue else _RULE_EN.fullmatch(text)
+    return bool(rule and within_limit(cue, change, rule["action"]))

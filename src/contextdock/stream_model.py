@@ -9,7 +9,7 @@ import httpx
 from . import personal, stream_advice, stream_review
 
 # Changing the prompt, schema or selector invalidates old decisions, including quiet ones.
-REVIEW_VERSION = 12
+REVIEW_VERSION = 14
 
 
 def selection(records, *, now=None):
@@ -93,6 +93,15 @@ def _instructions(lang):
 
 
 def _request(batch, model, port, lang, *, plan=None):
+    analyst = plan is not None
+    prompt = stream_review.analyst_prompt(lang, batch) if analyst else _instructions(lang)
+    content = {"groups": plan, "records": batch} if analyst else batch
+    return _complete(
+        model, port, prompt, content, _schema(batch, analyst=analyst), 320 if analyst else 480
+    )
+
+
+def _complete(model, port, prompt, content, schema, limit):
     if (
         type(port) is not int
         or not 1024 <= port <= 65535
@@ -100,9 +109,6 @@ def _request(batch, model, port, lang, *, plan=None):
         or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._/@:-]{0,159}", model)
     ):
         raise ValueError("Choose a local model and a loopback port (1024–65535)")
-    analyst = plan is not None
-    prompt = stream_review.analyst_prompt(lang, batch) if analyst else _instructions(lang)
-    content = {"groups": plan, "records": batch} if analyst else batch
     payload = {
         "model": model,
         "messages": [
@@ -110,14 +116,14 @@ def _request(batch, model, port, lang, *, plan=None):
             {"role": "user", "content": json.dumps(content, ensure_ascii=False)},
         ],
         "temperature": 0,
-        "max_tokens": 320 if analyst else 480,
+        "max_tokens": limit,
         "stream": False,
         "response_format": {
             "type": "json_schema",
             "json_schema": {
                 "name": "observation",
                 "strict": True,
-                "schema": _schema(batch, analyst=analyst),
+                "schema": schema,
             },
         },
     }
@@ -167,6 +173,11 @@ def _ask(batch, model, port, lang, before_answer=None):
 
     if not plan["purpose"] or not (plan["change"] or plan["schedule"]):
         return quiet("unknown", [batch[-1]["id"]])
+    from .stream_decision import assess
+
+    direct = assess(rows, plan, lang, model, port, _complete)
+    if direct is not None:
+        return direct
     analysis = _request(rows, model, port, lang, plan=plan)
     refs = stream_review.check(analysis, rows, analyst=True)
     if analysis["scope"] != "linked":
@@ -184,6 +195,8 @@ def _ask(batch, model, port, lang, before_answer=None):
     # Independent recheck against the source excerpts. No generated interpretation,
     # suggestion or hidden prompt from the analyst is forwarded to the writer.
     context = refs.union(plan["change"], plan["schedule"], plan["resolution"])
+    for row in rows:
+        context.update(row.get("perspective", {}).get("anchors", []))
     selected = stream_review.subset(rows, context)
     if before_answer is not None:
         before_answer()
@@ -234,12 +247,27 @@ def infer(batch, model, port, lang, *, before_answer=None):
             return None
     ids = sorted(refs)
     cited = [records[i] for i in ids]
-    alternative = stream_advice.direct_requirement(plan, cited, raw["next_step"], lang)
+    # A source quotation is already scoped. Do not strip its exception clause.
+    quoted = raw["next_step"].startswith(("通知原文 · ", "Notice · ", "原条款「", "Terms: “"))
+    alternative = (
+        None if quoted else stream_advice.direct_requirement(plan, cited, raw["next_step"], lang)
+    )
     title, reason, step = alternative or (
         raw["intent"],
         _reason(raw, cited, lang),
         raw["next_step"],
     )
+    trends = next((r["trends"] for r in cited if r.get("trends")), [])
+    if trends:
+        facts = " ".join(t["summary"] for t in trends)
+        if facts not in reason:
+            reason = (facts + " " + reason)[:600]
+        preference = next((r for r in cited if r.get("perspective")), None)
+        if preference:
+            label = "取舍线索" if lang == "zh" else "Current cue"
+            snippet = preference["text"]
+            if len(snippet) + len(reason) + 18 <= 600:
+                reason = f"{label} · {snippet} " + reason
     lineage = {i for row in batch for i, _ in row.get("_support", ())}
     return {
         "key": _hash(["reflection", REVIEW_VERSION, model, raw, batch]),

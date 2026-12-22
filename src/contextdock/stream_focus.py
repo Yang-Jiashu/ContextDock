@@ -11,10 +11,13 @@ from itertools import pairwise
 from statistics import median
 
 from . import stream_mind as mind
+from . import stream_perspective
 from .stream_resolution import is_owner, resolved_mail_source, resolved_waits
 
 _LIMIT = 6
-_FIRST = re.compile(r"^(?:我(?!们)|i\b|my\b)", re.IGNORECASE)
+_FIRST = re.compile(
+    r"^(?:我(?!们|校|区|院|市|省|镇|司|馆|方|县|国|局|部|店|单位)|i\b|my\b)", re.IGNORECASE
+)
 _CHOICE = re.compile(
     r"截止|定稿|签字|签约|不可退|到期|审批|前提|条件|取决于|依赖|预算|"
     r"\b(?:deadline|decide|due|renewal|expires?|depends?|nonrefundable|budget|approval)\b",
@@ -163,7 +166,11 @@ def _candidate(rows):
     # must not disappear behind six recent but unrelated feeds.
     first = next((r for r in reversed(cues) if r["role"] == focus["role"]), focus)
     gap = _recent_gap(present)
-    priority = [focus, appointment, change, decision, first, gap]
+    # Avoid losing a binding commitment behind routine changes. A later
+    # correction and the immediately preceding viewpoint both matter.
+    previous = next((r for r in cues if r["role"] == focus["role"] and r is not focus), None)
+    pinned = stream_perspective.anchors(present)
+    priority = [focus, appointment, *pinned, gap, change, decision, previous, first]
     return score, priority, present
 
 
@@ -227,9 +234,11 @@ def select(records, now):
             key=lambda r: (r["dt"], r["id"]),
             reverse=True,
         )
-    return [
+    pack = [
         {k: r[k] for k in ("id", "version", "at", "kind", "topic", "title", "role")}
         | {"text": r["text"][:260]}
+        | ({"truncated": True} if len(r["text"]) > 260 else {})
         | {k: r[k] for k in ("cadence", "_support") if k in r}
         for r in _take(priority, rows)
     ]
+    return stream_perspective.attach(pack, rows) if best else pack

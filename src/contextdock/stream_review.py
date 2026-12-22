@@ -173,3 +173,23 @@ def _supported_audience(cue, observations):
     # Use literal phrases only. No inference from the common project name.
     words = set(re.findall(r"(?=([一-龥]{3}))|([a-z0-9_-]{4,})", target))
     return any((zh or en) in evidence for zh, en in words)
+
+
+def secondary_only(text):
+    """A volunteered backup loses priority after an explicit contrary preference."""
+    if not _SECONDARY.search(text) or re.search(
+        r"依赖|靠|前提|必须|一定要|少不了|仍需|还要|改为|需要|不能放弃|取决于|"
+        r"\b(?:need|must|rely|depend|required|essential|instead)\b",
+        text,
+        re.IGNORECASE,
+    ):
+        return False
+    # Require a separate explicit waiver or a later statement of preference.
+    return bool(
+        re.search(
+            r"可有可无|可以放弃|用不上就|不强求|(?:顺手|顺便)[^。]{1,48}。[人我她他]*更喜欢|"
+            r"\b(?:can do without|can let it lapse|don't mind losing)\b",
+            text,
+            re.IGNORECASE,
+        )
+    )
