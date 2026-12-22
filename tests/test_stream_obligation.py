@@ -905,3 +905,32 @@ def test_long_quotes_can_start_at_the_shared_verb_or_its_condition():
     assert shared_directive(text, short, text) == "请带水壶"
     assert shared_directive(short, text, text) == "请带水壶"
     assert shared_directive(text, short[1:], text) is None
+
+
+@pytest.mark.parametrize(
+    ("total", "confirmed", "expected"),
+    [("185", True, True), ("185", False, False), ("180", False, False)],
+)
+def test_post_action_total_requires_independent_confirmation(total, confirmed, expected):
+    from contextdock.stream_decision import _resolve
+
+    prior = fake_row(1, "我计划预约训练场。", "personal", 1, 1)
+    rule = fake_row(2, "同一周训练多于三小时请退订超出部分。", "observation", 2, 2)
+    receipt = fake_row(3, f"我已退订一刻钟，系统确认本周合计{total}分钟。", "personal", 3, 1)
+    prompts = []
+
+    def answer(model, port, prompt, data, schema, limit):
+        assert f"现值{total}分钟" in data["回执数值核对"]
+        prompts.append(prompt)
+        owed = total == "185" and (len(prompts) == 1 or confirmed)
+        return {
+            "适用条件": "本周限三小时",
+            "本人情况": "本周已退订后仍超出5分钟" if owed else "已达标或口径不符",
+            "裁定": "须办" if owed else "不明",
+            "通知编号": int(owed),
+            "办理原文": "退订超出部分" if owed else "",
+        }
+
+    decision = _resolve(answer, "stub", 12345, "zh", [rule], receipt, previous=prior)
+    assert bool(decision) is expected
+    assert len(set(prompts)) == len(prompts) == (2 if total == "185" else 1)
