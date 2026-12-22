@@ -4,12 +4,14 @@ name: iPhone companion
   push:
     paths:
       - mobile/ios/**
+      - packaging/sign_native.py
       - src/contextdock/**
       - pyproject.toml
       - .github/workflows/ios.yml
   pull_request:
     paths:
       - mobile/ios/**
+      - packaging/sign_native.py
       - src/contextdock/**
       - pyproject.toml
       - .github/workflows/ios.yml
@@ -50,6 +52,8 @@ jobs:
             ONLY_ACTIVE_ARCH=NO ARCHS=arm64 build
       - name: Check each platform, version and architecture before packaging
         run: python mobile/ios/package.py
+      - name: Check the Ad Hoc device build without signing credentials
+        run: python mobile/ios/sign_adhoc.py --check-build
       - uses: actions/upload-artifact@v6
         with:
           name: ContextDock-iOS-Device

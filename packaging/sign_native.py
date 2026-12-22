@@ -56,7 +56,7 @@ def decode(value):
 
 
 @contextmanager
-def keychain(folder, config):
+def keychain(folder, config, *, identity_prefix="Developer ID Application"):
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.serialization import pkcs12
 
@@ -97,9 +97,11 @@ def keychain(folder, config):
         )
         run(tool, "list-keychains", "-d", "user", "-s", path, *previous)
         identities = run(tool, "find-identity", "-v", "-p", "codesigning", path)
-        matches = re.findall(r'([A-Fa-f0-9]{40}) "Developer ID Application: ', identities)
+        matches = re.findall(
+            r'([A-Fa-f0-9]{40}) "' + re.escape(identity_prefix) + r": ", identities
+        )
         if len(matches) != 1:
-            raise ValueError("Expected a single valid Developer ID Application identity")
+            raise ValueError(f"Expected a single valid {identity_prefix} identity")
         yield matches[0]
     finally:
         try:
@@ -178,6 +180,14 @@ def checksum(binary):
 def main():
     config = credentials(sys.platform)
     if not config:
+        if os.environ.get("CD_REQUIRE_PUBLISHER_SIGNATURE", "").strip().lower() not in (
+            "",
+            "false",
+            "0",
+        ):
+            raise ValueError(
+                "A publisher signature is required. No publisher credentials configured."
+            )
         print(
             "::warning::No publisher credentials configured. Building without a publisher signature."
         )

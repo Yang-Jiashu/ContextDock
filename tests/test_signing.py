@@ -39,6 +39,7 @@ MAC_CONFIG = dict(
 
 @pytest.fixture(autouse=True)
 def isolated(monkeypatch):
+    monkeypatch.delenv("CD_REQUIRE_PUBLISHER_SIGNATURE", raising=False)
     for name in WINDOWS + MAC:
         monkeypatch.delenv(name, raising=False)
 
@@ -208,3 +209,15 @@ def test_keychain_rewrap_and_cleanup_on_build_failure(monkeypatch, tmp_path):
         raise RuntimeError("build failed")
     assert calls[-2] == ("list-keychains", "-d", "user", "-s", "existing keychain")
     assert calls[-1] == ("delete-keychain", str(tmp_path / "build.keychain-db"))
+
+
+@pytest.mark.parametrize("platform", ["win32", "darwin"])
+@pytest.mark.parametrize("value", ["true", "1", "yes", "invalid"])
+def test_release_requires_publisher_credentials_before_build(monkeypatch, platform, value):
+    monkeypatch.setattr(signing, "sys", SimpleNamespace(platform=platform))
+    monkeypatch.setenv("CD_REQUIRE_PUBLISHER_SIGNATURE", value)
+    monkeypatch.setitem(
+        sys.modules, "freeze", SimpleNamespace(build=lambda: pytest.fail("unsigned"))
+    )
+    with pytest.raises(ValueError, match="publisher signature is required"):
+        signing.main()

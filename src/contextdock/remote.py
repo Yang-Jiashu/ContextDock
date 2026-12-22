@@ -831,6 +831,7 @@ def serve_remote(
     on_ready=None,
     ollama_model=None,
     provider_connections=None,
+    sender=None,
 ):
     """Keep the loopback backend and the private proxy in the same foreground lifetime."""
     from contextlib import nullcontext
@@ -853,6 +854,7 @@ def serve_remote(
         edit=edit,
         hours=hours,
         devices=devices,
+        sender=sender,
         personal=personal,
         local=local,
         lang=lang,

@@ -40,7 +40,10 @@ class Recorder:
         self.outcome = "sent"
 
     def send(self, subscription, payload, *, ttl=300):
-        assert subscription["endpoint"] == "https://fcm.googleapis.com/fcm/send/synthetic"
+        assert subscription["endpoint"] in {
+            "https://fcm.googleapis.com/fcm/send/synthetic",
+            "https://fcm.googleapis.com/fcm/send/replacement",
+        }
         self.messages.put(payload)
         return self.outcome
 
@@ -62,10 +65,11 @@ MOCK = """
     async subscribe(options) {
       if (!options.userVisibleOnly || options.applicationServerKey?.byteLength!==65)
         throw Error("Invalid Web Push options");
+      const endpoint="https://fcm.googleapis.com/fcm/send/"+(this.nextEndpoint || "synthetic");
       this.current={
-        options,
+        options, endpoint, expirationTime:null,
         unsubscribe: async () => {this.current=null; return true;},
-        toJSON: () => ({endpoint:"https://fcm.googleapis.com/fcm/send/synthetic",
+        toJSON: () => ({endpoint,
           keys:{p256dh:"PUBLIC_KEY",auth:"AAAAAAAAAAAAAAAAAAAAAA"}})
       };
       return this.current;
@@ -168,12 +172,30 @@ def check_push_recovery(page: Page, sender: Recorder) -> None:
     expect(toggle).to_have_attribute("aria-pressed", "false")
     page.locator("#refresh").tap()
     expect(page.locator("#refresh")).to_be_enabled()
+    page.evaluate(
+        """async () => {
+          const manager=(await navigator.serviceWorker.ready).pushManager;
+          const raw=phone.pushKey.replace(/-/g,"+").replace(/_/g,"/");
+          const key=Uint8Array.from(atob(raw),c=>c.charCodeAt(0));
+          window.expired=await manager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+          window.expired.expirationTime=Date.now()-1000;
+        }"""
+    )
     toggle.tap()
     expect(test).to_be_visible()
-    page.evaluate(
-        "async () => {window.oldPush=await (await navigator.serviceWorker.ready)"
-        ".pushManager.getSubscription();}"
+    assert page.evaluate(
+        """async () => {
+          window.oldPush=await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+          return window.expired!==window.oldPush;
+        }"""
     )
+    # An unchanged server snapshot does not guarantee OS permission.
+    page.evaluate("async () => {Notification.permission='default'; await refresh();}")
+    expect(test).to_be_disabled()
+    expect(toggle).to_be_enabled()
+    expect(page.locator("#push-status")).to_contain_text("Allow notifications")
+    page.evaluate("async () => {Notification.permission='granted'; await refresh();}")
+    expect(test).to_be_enabled()
     sender.outcome = "gone"
     with page.expect_response("**/api/push/test") as response:
         test.tap()
@@ -196,6 +218,48 @@ def check_push_recovery(page: Page, sender: Recorder) -> None:
     sender.outcome = "sent"
     test.tap()
     expect(page.locator("#push-status")).to_contain_text("Test sent")
+
+    # A different tab may renew the subscription before this tab sees the 410.
+    page.evaluate(
+        """async () => {
+          const manager=(await navigator.serviceWorker.ready).pushManager;
+          manager.nextEndpoint="replacement";
+          window.live=await manager.subscribe((await manager.getSubscription()).options);
+        }"""
+    )
+    sender.outcome = "gone"
+    test.tap()
+    expect(toggle).to_have_attribute("aria-pressed", "false")
+    sender.outcome = "sent"
+    toggle.tap()
+    expect(test).to_be_visible()
+    assert page.evaluate(
+        "async () => window.live === await (await navigator.serviceWorker.ready)"
+        ".pushManager.getSubscription()"
+    )
+    # An explicit disable must not revoke an unrelated browser subscription.
+    page.evaluate(
+        """async () => {
+          const manager=(await navigator.serviceWorker.ready).pushManager;
+          manager.nextEndpoint="synthetic";
+          window.other=await manager.subscribe({
+            userVisibleOnly:true,applicationServerKey:new Uint8Array(65)
+          });
+        }"""
+    )
+    toggle.tap()
+    expect(toggle).to_have_attribute("aria-pressed", "false")
+    assert page.evaluate(
+        "async () => window.other === await (await navigator.serviceWorker.ready)"
+        ".pushManager.getSubscription()"
+    )
+    # The new server is current, so explicitly enabling must handle its rotated key.
+    toggle.tap()
+    expect(test).to_be_visible()
+    assert page.evaluate(
+        "async () => window.other !== await (await navigator.serviceWorker.ready)"
+        ".pushManager.getSubscription()"
+    )
 
 
 def loopback_device(browser, locale, width, height=780):
@@ -307,8 +371,9 @@ def verify_workspace_switch(browser, origin, proxy, root):
     for project, label in ((alpha, "Alpha"), (beta, "Beta")):
         project.handoff(NOTE, task_title=label + " task")
     with loopback_device(browser, "en-US", 390, 844) as context:
+        sender = Recorder()
         with (
-            make_remote_server(alpha, origin=origin, edit=True, sender=Recorder()) as old,
+            make_remote_server(alpha, origin=origin, edit=True, sender=sender) as old,
             running(old),
         ):
             proxy.backend_port = old.server_port
@@ -323,6 +388,12 @@ def verify_workspace_switch(browser, origin, proxy, root):
             sleeping.goto(origin + "/")
             expect(sleeping.locator("#project")).to_have_text("Alpha")
             sleeping.route("**/api/board", lambda route: route.abort("internetdisconnected"))
+            stale = context.new_page()
+            stale.add_init_script("(" + MOCK.replace("PUBLIC_KEY", sender.public_key) + ")()")
+            stale.goto(origin + "/")
+            expect(stale.locator("#project")).to_have_text("Alpha")
+            assert stale.evaluate("navigator.serviceWorker.ready.then(r => !!r.active)")
+            stale.route("**/api/board", lambda route: route.abort("internetdisconnected"))
         with (
             make_remote_server(beta, origin=origin, edit=True, sender=Recorder()) as fresh,
             running(fresh),
@@ -331,6 +402,27 @@ def verify_workspace_switch(browser, origin, proxy, root):
             second = context.new_page()
             pair(second, origin + "/", fresh.codes[0])
             expect(second.locator("#project")).to_have_text("Beta")
+            # Alpha must never unsubscribe Beta's valid browser endpoint.
+            stale.bring_to_front()
+            stale.evaluate(
+                """async key => {
+                  const manager=(await navigator.serviceWorker.ready).pushManager;
+                  const raw=key.replace(/-/g,"+").replace(/_/g,"/");
+                  window.betaPush=await manager.subscribe({
+                    applicationServerKey:Uint8Array.from(atob(raw),c=>c.charCodeAt(0)),
+                    userVisibleOnly:true
+                  });
+                }""",
+                second.evaluate("phone.pushKey"),
+            )
+            stale.unroute("**/api/board")
+            stale.evaluate("changePush(false)")
+            expect(stale.locator("#pair-notice")).to_contain_text("service changed")
+            assert stale.evaluate(
+                "async () => window.betaPush === await (await navigator.serviceWorker.ready)"
+                ".pushManager.getSubscription()"
+            )
+            stale.close()
             # An already-open modal must fail even before the next poll.
             first.bring_to_front()
             with first.expect_response("**/api/task") as response:

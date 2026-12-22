@@ -40,10 +40,19 @@ self.addEventListener("notificationclick",event=>{
   if (target && validScope(scope)) target.scope=scope;
   if (target) url.hash=new URLSearchParams(target).toString();
   event.waitUntil((async()=>{
-    const tabs=await self.clients.matchAll({type:"window",includeUncontrolled:true});
-    const tab=tabs.find(c=>new URL(c.url).origin===url.origin);
-    if (!tab) return self.clients.openWindow(url.href);
-    await tab.focus();
-    if (target) tab.postMessage(target);
+    // Only a controlled app page can accept the worker's scoped message.
+    // A mobile browser can discard a background tab after matchAll().
+    let tabs=[];
+    try { tabs=await self.clients.matchAll({type:"window"}); } catch {}
+    for (const tab of tabs) {
+      try {
+        const page=new URL(tab.url);
+        if (page.origin!==url.origin || !["/","/board"].includes(page.pathname)) continue;
+        await tab.focus();
+        if (target) tab.postMessage(target);
+        return;
+      } catch {} // Try the next live tab before opening the original deep link.
+    }
+    return self.clients.openWindow(url.href);
   })());
 });
