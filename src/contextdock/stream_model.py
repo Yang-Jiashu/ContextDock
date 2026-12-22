@@ -10,7 +10,7 @@ import httpx
 from . import personal, stream_advice, stream_review
 
 # Changing the prompt, schema or selector invalidates old decisions, including quiet ones.
-REVIEW_VERSION = 15
+REVIEW_VERSION = 16
 
 
 # A replay may advance the evidence window without re-dating any records.

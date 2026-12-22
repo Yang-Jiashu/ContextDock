@@ -247,6 +247,8 @@ def _resolve(complete, model, port, lang, facts, goal):
     n = result[labels[2]]
     if not n or not all(result[k].strip() for k in labels[:2]):
         return None
+    if stream_measure.contradicts_arithmetic(result[labels[1]]):
+        return None
     selected = candidates[n - 1]
     if _later(goal, selected) and stream_perspective.completed_step(goal, selected):
         return None

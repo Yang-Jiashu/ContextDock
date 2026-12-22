@@ -187,3 +187,33 @@ def summarize(texts: list[str]) -> list[str]:
                 if len(hints) == 8:
                     return hints
     return hints
+
+
+# Check literal numerical claims only. In particular, do not parse the final
+# operand of an addition as if it were the whole left-hand side.
+_RELATION = re.compile(
+    rf"(?<![.0-9,，零〇一二两三四五六七八九十百千万亿])(?P<a>{_VALUE}) *(?P<u>{_UNIT}|%|瓦|千瓦) *"
+    rf"(?P<op><=|>=|[<>=≤≥]) *(?P<b>{_VALUE}) *(?P=u)(?![a-zA-Z0-9/每钟厘毫千])"
+)
+
+
+def contradicts_arithmetic(text: str) -> bool:
+    """Reject an impossible literal comparison, never infer a duty by inversion."""
+    if re.search(r"[-＋+×÷*/−]|并非|不是|错误示例|反例|不成立", text):
+        return False
+    for m in _RELATION.finditer(text):
+        try:
+            a, b = (_value(m[k]) for k in ("a", "b"))
+        except ValueError:
+            continue
+        if not {
+            "<": a < b,
+            ">": a > b,
+            "=": a == b,
+            "<=": a <= b,
+            "≤": a <= b,
+            ">=": a >= b,
+            "≥": a >= b,
+        }[m["op"]]:
+            return True
+    return False

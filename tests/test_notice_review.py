@@ -57,3 +57,22 @@ def test_cannot_revive_superseded_notice():
     facts = [row("承租人请交门禁卡押金。"), row("前一条通知作废，门禁改为免押金。")]
     result, _ = resolve(facts, row("我要到物业交接。"), 1, "承租人")
     assert result is None
+
+
+@pytest.mark.parametrize(
+    "claim,expected",
+    [
+        ("实测48秒 > 90秒，时间不够", False),
+        ("出席比例7.5% ≤ 7%", False),
+        ("最大六人 < 六人", False),
+        ("总功率300瓦 = 450瓦", False),
+        ("时长75分钟 >= 60分钟", True),
+        ("1小时 > 15分钟", True),
+        ("预计45分钟 + 25分钟 > 60分钟", True),
+        ("估算1,090秒 > 100秒", True),
+    ],
+)
+def test_impossible_comparison_is_not_a_reason_to_interrupt(claim, expected):
+    notice = row("请补充材料。")
+    suggestion, _ = resolve([notice], row("我会参加。"), 1, claim)
+    assert bool(suggestion) is expected
