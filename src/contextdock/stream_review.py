@@ -140,7 +140,7 @@ def supported(batch, plan, refs):
     facts = [r for r in batch if r["id"] == focus or r.get("role", "observation") == "observation"]
     factual_ids = refs.intersection(r["id"] for r in facts)
     return (
-        _supported_audience(cue, subset(batch, current))
+        _supported_audience(cue, subset(batch, current), facts, subset(facts, refs))
         and not restored(facts, cue, sorted(factual_ids))
         and not unchanged_option(facts, cue, sorted(factual_ids))
     )
@@ -160,7 +160,7 @@ _AUDIENCE = re.compile(
 )
 
 
-def _supported_audience(cue, observations):
+def _supported_audience(cue, observations, facts=(), cited=()):
     if re.search(r"不只|不仅|并非|假如|如果|[?？]|\b(?:not|if)\b", cue, re.IGNORECASE):
         return True
     targets = _AUDIENCE.findall(cue.casefold())
@@ -169,6 +169,46 @@ def _supported_audience(cue, observations):
     target = targets[0].strip()
     evidence = "\n".join(r["title"] + " " + r["text"] for r in observations).casefold()
     if target and target in evidence:
+        return True
+    # A separate, explicitly selected subject can have a different audience.
+    chosen = re.search(
+        r"(?:只|仅)(?:选|拍|用|展出|展示|申报|提交|评估|报送|送检)([^，。；]{2,12}?)(?:的|参加|[，。；])",
+        cue,
+    )
+    other = re.search(r"[，。；]([^，。；]{2,12}?)只给", cue)
+    if (
+        chosen
+        and other
+        and chosen[1] != other[1]
+        and any(
+            chosen[1] in r["text"] and other[1] in r["text"] and r.get("role") == "observation"
+            for r in facts
+        )
+    ):
+        return True
+    # A trailing assignment of a separate resource to a collaborator is
+    # not a restriction on the author's own work. Require direct support
+    # in the cited rule for that work, independent of the delegated item.
+    if other and re.match(r"(?:搭档|同伴|同事|队友|助手|其他人|别人)", target):
+        own = cue[: other.start()]
+        if own.startswith("我") and any(
+            other[1] in r["text"] and r.get("role") == "observation" for r in facts
+        ):
+            own_terms = set(re.findall(r"(?=([一-龥]{2}))", own))
+            if any(
+                r.get("role") == "observation"
+                and len(own_terms.intersection(re.findall(r"(?=([一-龥]{2}))", r["text"]))) >= 2
+                for r in cited
+            ):
+                return True
+    # "只给某件物品单独…" can select one item for a per-item policy.
+    # Require the item in the facts AND an explicit per-item rule now.
+    item = re.search(r"只给([^，。；]{2,18}?)单独", cue)
+    if (
+        item
+        and re.search(r"单件|每件|逐件|按件", evidence)
+        and any(item[1] in r["text"] and r.get("role") == "observation" for r in facts)
+    ):
         return True
     # Use literal phrases only. No inference from the common project name.
     words = set(re.findall(r"(?=([一-龥]{3}))|([a-z0-9_-]{4,})", target))

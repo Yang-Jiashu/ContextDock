@@ -152,6 +152,14 @@ def test_frozen_personas_and_notice_positions():
         assert len({c[key] for c in new}) == len(new)
         assert {c[key] for c in old}.isdisjoint(c[key] for c in new)
     assert sum(c["action"] in c["updates"][0] for c in new) == 38
+    confirm = [base / name for name in ("confirm-life.jsonl", "confirm-work.jsonl")]
+    for path in confirm:
+        assert EVALUATOR.digest(path.read_bytes()) == AUDIT["SEALED"][path.name]
+    sealed = EVALUATOR.load(confirm)
+    assert len(sealed) == 100
+    assert sum(c["action"] in c["updates"][0] for c in sealed) == 48
+    for key in ("persona", "topic", "active", "passive", "closed"):
+        assert len({c[key] for c in old + new + sealed}) == 300
 
 
 def test_release_cannot_trade_hits_for_quiet(monkeypatch):

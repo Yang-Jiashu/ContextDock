@@ -170,7 +170,28 @@ def _candidate(rows):
     # correction and the immediately preceding viewpoint both matter.
     previous = next((r for r in cues if r["role"] == focus["role"] and r is not focus), None)
     pinned = stream_perspective.anchors(present)
-    priority = [focus, appointment, *pinned, gap, change, decision, previous, first]
+    # A completion should displace an obsolete plan, not the policy it
+    # fulfilled. Keep both candidate notices and their supporting facts.
+    context = []
+    if re.match(
+        r"我(?:已|刚|办完|把.{1,50}(?:办好|交完|提交|签收)了)|i(?:['’]ve | have | already )",
+        focus["text"].removeprefix("user · ").strip(),
+        re.IGNORECASE,
+    ):
+        owner = next(
+            (
+                r
+                for r in cues
+                if r is not focus
+                and r["role"] == focus["role"]
+                and (focus["role"] == "personal" or r.get("source") == focus.get("source"))
+            ),
+            None,
+        )
+        facts = [r for r in present if r["role"] == "observation"]
+        if owner and facts and focus["dt"] > facts[0]["dt"]:
+            context = [owner, *facts[:4]]
+    priority = [focus, appointment, *pinned, gap, *context, change, decision, previous, first]
     return score, priority, present
 
 

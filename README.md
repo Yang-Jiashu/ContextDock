@@ -50,7 +50,7 @@ uv run --locked python -m contextdock.contract_demo --purpose internal --model Q
 uv run --locked python examples/personas/contract_report.py contract.json contract.html --compare internal.json
 ```
 
-[Setup and review logic](docs/stream.md#how-a-single-review-works) · [100 regression pairs, 100 new pairs and offline replay](examples/personas/README.md). The replay is in Chinese. Omit `--model` and `--port` for local statistics only.
+[Setup and review logic](docs/stream.md#how-a-single-review-works) · [100 regression pairs, two sets of 100 new pairs and offline replay](examples/personas/README.md). The replay is in Chinese. Omit `--model` and `--port` for local statistics only.
 
 ### Same school notice, different family plans
 

@@ -529,3 +529,112 @@ def test_conditional_remedy_requires_check_before_counting_it_as_done(cue, expec
 
     assert not _resolve(complete, "stub", 12345, "zh", records, fake_row(4, cue, "personal", 2, 1))
     assert len(calls) == expected
+
+
+@pytest.mark.parametrize(
+    ("notice", "quote"),
+    [
+        ("单独签到才抵一次。", "单独签到才抵一次"),
+        ("未满期的维持初表。", "维持初表"),
+        ("过检的由系统自动归档。", "自动归档"),
+    ],
+)
+def test_accounting_rules_and_automatic_results_are_not_user_actions(notice, quote):
+    assert not check(["场地开放。", notice], "我负责办理。", "已受理", quote)
+
+
+def test_separate_destination_does_not_limit_the_entire_audience():
+    from contextdock.stream_review import _supported_audience
+
+    facts = [{"role": "observation", "text": "西厅和东厅都已布展。"}]
+    news = [{"title": "场地通知", "text": "参展作品一律要登记。"}]
+    cue = "我只选西厅的作品参加展览，东厅只给同事看。"
+    assert _supported_audience(cue, news, facts)
+    assert not _supported_audience("展览只给同事看。", news, facts)
+
+
+def test_a_separately_selected_item_requires_current_per_item_terms():
+    from contextdock.stream_review import _supported_audience
+
+    facts = [{"role": "observation", "text": "甲包是超重包裹。"}]
+    cue = "我只给甲包单独申请称重。"
+    news = [{"title": "行李", "text": "单件超重须补款。"}]
+    assert _supported_audience(cue, news, facts)
+    assert not _supported_audience(cue, news, [])
+    assert not _supported_audience(cue, [dict(news[0], text="团体须报备。")], facts)
+
+
+def test_receipt_requires_agreement_before_reopening():
+    from contextdock.stream_decision import _resolve
+
+    records = [
+        fake_row(1, "受理方式变更。", "observation", 3, 1),
+        fake_row(2, "佩戴者须提交照片。", "observation", 4, 1),
+    ]
+    calls = []
+
+    def complete(model, port, prompt, data, schema, limit):
+        calls.append((prompt, data.copy()))
+        return {
+            "适用条件": "提交照片",
+            "本人情况": "佩戴者提交照片",
+            "裁定": "须办" if len(calls) == 1 else "已办",
+            "通知编号": 2 if len(calls) == 1 else 0,
+            "办理原文": "提交照片" if len(calls) == 1 else "",
+        }
+
+    goal = fake_row(3, "我已提交照片，上传成功。", "personal", 5, 1)
+    prior = fake_row(4, "我要佩戴铭牌。", "personal", 1, 1)
+    assert not _resolve(complete, "stub", 12345, "zh", records, goal, previous=prior)
+    assert len(calls) == 2 and calls[0][0] != calls[1][0] and calls[0][1] == calls[1][1]
+
+
+def test_delegated_resource_does_not_override_authors_separate_duty():
+    from contextdock.stream_review import _supported_audience
+
+    facts = [{"role": "observation", "text": "白皮书和登记表均在资料库。"}]
+    cue = "我负责报告的引用核对，白皮书只给队友准备答辩用。"
+    latest = [{"title": "会场", "text": "会场位置不变。"}]
+    evidence = [{"role": "observation", "text": "报告引用必须标页码。"}]
+    assert _supported_audience(cue, latest, facts, evidence)
+    assert not _supported_audience(cue, latest, facts, [])
+
+
+def test_preserving_a_previous_service_may_require_new_action():
+    quote = "要沿用原报名资格，须在周末前重新确认。"
+    assert check([quote], "我仍然需要报名资格。", "未确认", quote)
+    assert not check([quote], "我要另行报名。", "另行报名", "沿用原报名资格")
+
+
+def test_planned_work_is_not_proof_of_completion():
+    from contextdock.stream_decision import _resolve
+
+    records = [
+        fake_row(1, "下周可以分开交货。", "observation", 3, 1),
+        fake_row(2, "超出库容须申请分批交货。", "observation", 4, 1),
+    ]
+    calls = []
+
+    def complete(model, port, prompt, data, schema, limit):
+        calls.append((prompt, data.copy()))
+        return {
+            "适用条件": "超出库容",
+            "本人情况": "超出两箱",
+            "裁定": "已办" if len(calls) == 1 else "须办",
+            "通知编号": 0 if len(calls) == 1 else 2,
+            "办理原文": "" if len(calls) == 1 else "申请分批交货",
+        }
+
+    goal = fake_row(3, "我的货超出库容两箱。", "personal", 2, 1)
+    assert _resolve(complete, "stub", 12345, "zh", records, goal) == records[-1]
+    assert len(calls) == 2 and calls[0][0] != calls[1][0] and calls[0][1] == calls[1][1]
+
+
+def test_unconditional_path_after_verification_does_not_create_an_extra_duty():
+    assert not check(
+        ["凭证须经审核。", "核准后直接通行。"],
+        "我已提交凭证，审核通过。",
+        "本人可直接通行",
+        "直接通行",
+        prior="我要过闸。",
+    )

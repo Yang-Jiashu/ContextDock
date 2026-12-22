@@ -1,4 +1,4 @@
-"""Replay the three required cohorts and evaluate the 3.1 decision gate offline."""
+"""Replay the five required cohorts and evaluate the 3.1 decision gate offline."""
 
 import argparse
 import json
@@ -7,7 +7,8 @@ from pathlib import Path
 from audit import HERE, audit, check, evaluator, read, same
 
 PREVIOUS = ("second-life.jsonl", "second-pro.jsonl")
-FRESH = ("holdout-life.jsonl", "holdout-work.jsonl")
+RETEST = ("holdout-life.jsonl", "holdout-work.jsonl")
+FRESH = ("confirm-life.jsonl", "confirm-work.jsonl")
 # Original Qwen3-4B decision.3 run. These are row indices in the frozen
 # regression fixtures only. They are never supplied to a model.
 PRIOR_MISSES = {54, 63, 69, 88}
@@ -50,16 +51,21 @@ def cohort(directory, model, names):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--regression", type=Path, required=True)
+    parser.add_argument("--retest3", type=Path, required=True)
+    parser.add_argument("--retest4", type=Path, required=True)
     parser.add_argument("--qwen3", type=Path, required=True)
     parser.add_argument("--qwen4", type=Path, required=True)
     args = parser.parse_args()
     old = evaluator.load([HERE / name for name in PREVIOUS])
+    retest = evaluator.load([HERE / name for name in RETEST])
     new = evaluator.load([HERE / name for name in FRESH])
     for key in ("persona", "topic", "active", "passive", "closed"):
-        check(len({c[key] for c in new}) == len(new), f"duplicate {key}")
-        check({c[key] for c in old}.isdisjoint(c[key] for c in new), f"reused {key}")
+        combined = old + retest + new
+        check(len({c[key] for c in combined}) == len(combined), f"duplicate {key}")
     suites = [
         ("regression", args.regression, "qwen3.8-flash", PREVIOUS),
+        ("retest3", args.retest3, "qwen3.8-flash", RETEST),
+        ("retest4", args.retest4, "qwen4-35b-a3b", RETEST),
         ("qwen3", args.qwen3, "qwen3.8-flash", FRESH),
         ("qwen4", args.qwen4, "qwen4-35b-a3b", FRESH),
     ]

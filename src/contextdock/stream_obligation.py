@@ -52,10 +52,24 @@ def positive_quote(quote, text):
                 prefix + fragment,
             ):
                 continue
+            # A leading condition may mention keeping an old arrangement,
+            # while the final clause requires an action to retain it.
+            end = _CONTRAST.split(fragment)[-1]
+            actionable = end if re.match(r"(?:须|必须|需|请|务必)", end) else fragment
             if re.search(
-                r"凭.{1,24}直接(?:进|入|用|通)|照旧|照常|维持原|沿用原|按原(?:安排|排班|计划|流程|排期)$",
-                fragment,
+                r"凭.{1,24}直接(?:进|入|用|通)|照旧|照常|维持(?:原|现|初)|沿用原|保持原|按原(?:安排|排班|计划|流程|排期)$",
+                actionable,
             ):
+                continue
+            if re.search(
+                r"(?:核准|验收|达标|合格|符合|通过|无误)(?:者|的|后)?(?:可)?直接", prefix + fragment
+            ):
+                continue
+            if re.search(r"由.{1,14}自动", prefix + fragment) and not re.search(
+                r"须|请|务必|需要|应当", prefix + fragment
+            ):
+                continue
+            if re.search(r"(?:才抵|仅算|计作|计为|折合|抵扣).{1,8}(?:次|分|天|份|小时)$", fragment):
                 continue
             if re.fullmatch(r".{1,35}(?:公布|发布|确认|说明)(?:了)?", clause) and not re.search(
                 r"须|请|务必|需要|应当|之前|前确认", clause

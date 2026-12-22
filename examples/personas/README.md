@@ -49,17 +49,19 @@ Wait for evaluation to finish. The metrics file updates during the run. The audi
 
 ## 3.1 发布复核 · Release check
 
-以 `second-life` 和 `second-pro` 为旧题，用两份独立编写的 `holdout` 文件评估新场景。新题在首次模型测试前封存，38 组目标动作出现在第一条通知，62 组出现在第二条。现在题目已公开，后续使用按回归测试计。下面的端口分别指向两个独立、可信、只处理合成数据的测试服务。复现发布设置时，在服务端启用思考、预算 2,048、最大输出 3,072、温度 0，并保留严格结构化输出。模型版本和服务端配置会影响结果。
+以 `second-life` 和 `second-pro` 为旧题，用两份独立编写的 `holdout` 文件评估新场景。新题在首次模型测试前封存，38 组目标动作出现在第一条通知，62 组出现在第二条。首轮未达标后，保留这批作为复测集，并在下一次测试前独立编写和封存两份新的 `confirm` 文件。第二批的动作分别位于第 1 条和第 2 条通知的有 48 和 52 组。目标通知较长、等长、较短的分别为 51、1、48 组。工作类的通知绝对长度仍可能提供线索，引用得分无法单独衡量语义理解。现在题目已公开，后续使用按回归测试计。下面的端口分别指向两个独立、可信、只处理合成数据的测试服务。复现发布设置时，在服务端启用思考、预算 2,048、最大输出 3,072、温度 0，并保留严格结构化输出。模型版本和服务端配置会影响结果。
 
-The holdout contains 100 new pairs, shared across models. Its two files and the original regression set are pinned in `audit.py`. Use the source checkout and two trusted, separately configured benchmark endpoints. The recorded tests used thinking enabled, a 2,048-token thinking budget, a 3,072-token output cap, temperature 0 and strict structured output. The public fixtures are now regression data.
+The holdout contains 100 new pairs, shared across models. After the first run missed the thresholds, the team retained these pairs for regression testing and wrote a second independent set of 100 pairs in the `confirm` files. All six files are pinned in `audit.py`. Use the source checkout and two trusted, separately configured benchmark endpoints. The recorded tests used thinking enabled, a 2,048-token thinking budget, a 3,072-token output cap, temperature 0 and strict structured output. The public fixtures are now regression data.
 
 ```sh
 uv run --locked python examples/personas/evaluate.py --model qwen3.8-flash --port 18767 --out regression
-uv run --locked python examples/personas/evaluate.py --model qwen3.8-flash --port 18767 --cases examples/personas/holdout-life.jsonl examples/personas/holdout-work.jsonl --out new3
-uv run --locked python examples/personas/evaluate.py --model qwen4-35b-a3b --port 18768 --cases examples/personas/holdout-life.jsonl examples/personas/holdout-work.jsonl --out new4
-uv run --locked python examples/personas/release_check.py --regression regression --qwen3 new3 --qwen4 new4
+uv run --locked python examples/personas/evaluate.py --model qwen3.8-flash --port 18767 --cases examples/personas/holdout-life.jsonl examples/personas/holdout-work.jsonl --out retest3
+uv run --locked python examples/personas/evaluate.py --model qwen4-35b-a3b --port 18768 --cases examples/personas/holdout-life.jsonl examples/personas/holdout-work.jsonl --out retest4
+uv run --locked python examples/personas/evaluate.py --model qwen3.8-flash --port 18767 --cases examples/personas/confirm-life.jsonl examples/personas/confirm-work.jsonl --out new3
+uv run --locked python examples/personas/evaluate.py --model qwen4-35b-a3b --port 18768 --cases examples/personas/confirm-life.jsonl examples/personas/confirm-work.jsonl --out new4
+uv run --locked python examples/personas/release_check.py --regression regression --retest3 retest3 --retest4 retest4 --qwen3 new3 --qwen4 new4
 ```
 
-发布检查沿用上表并加严两项。旧题保留同推理设置下原程序的全部 100 次正例命中。两种模型各自的新题命中率须达到 96%。每组单独检查正反两人和引用，三份结果分别过线，不能取平均抵消。详见[误报复盘](../../docs/decision-validation.zh-CN.md)。
+发布检查沿用上表并加严两项。旧题保留同推理设置下原程序的全部 100 次正例命中。两种模型各自的新题命中率须达到 96%。每组单独检查正反两人和引用，五份结果分别过线，不能取平均抵消。详见[误报复盘](../../docs/decision-validation.zh-CN.md)。
 
-The release gate requires all 100 hits from the same-settings control on the original fixtures and at least 96% hits per model on the new pairs. All three cohorts must pass independently. Run the final command on each set of recorded results together, with the original package installed. Inference is unnecessary for that command.
+The release gate requires all 100 hits from the same-settings control on the original fixtures and at least 96% hits per model on the new pairs. All five cohorts must pass independently. Run the final command on each set of recorded results together, with the original package installed. Inference is unnecessary for that command.

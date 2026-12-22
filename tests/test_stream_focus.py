@@ -297,3 +297,18 @@ def test_correction_without_change_keyword_invalidates_a_full_decision_window():
     assert len(revised) == 6 and revised != before
     assert {2, 5, 31} <= {r["id"] for r in revised}
     assert 31 in stream_model.stream_review.prepare(revised)[0]["change"]
+
+
+def test_receipt_displaces_superseded_plan_instead_of_the_operating_rule():
+    rows = [
+        item(1, 150, "我本来准备参加体验组。"),
+        item(2, 75, "成人组使用大场地。", source=2),
+        item(3, 55, "大场地有两个入口。", source=3),
+        item(4, 16, "我选择成人组。"),
+        item(5, 6, "大场地请先预约入口。", source=4),
+        item(6, 3, "开幕式在上午。", source=5),
+        item(7, 1, "我已预约东入口。"),
+    ]
+    chosen = pack(rows)
+    assert [r["id"] for r in chosen] == [2, 3, 4, 5, 6, 7]
+    assert chosen[-1]["perspective"]["prior"] == [4]

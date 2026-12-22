@@ -50,7 +50,7 @@ uv run --locked python -m contextdock.contract_demo --purpose internal --model Q
 uv run --locked python examples/personas/contract_report.py contract.json contract.html --compare internal.json
 ```
 
-去掉 `--model` 和 `--port` 可只看本机统计。[运行条件与判断逻辑](docs/stream.zh-CN.md#同一个模型怎样判断要不要提醒) · [100 组回归、100 组新场景与离线核验](examples/personas/README.md)
+去掉 `--model` 和 `--port` 可只看本机统计。[运行条件与判断逻辑](docs/stream.zh-CN.md#同一个模型怎样判断要不要提醒) · [100 组回归、两批各 100 组新场景与离线核验](examples/personas/README.md)
 
 ### 同一条校门通知，谁该收到提醒？
 
