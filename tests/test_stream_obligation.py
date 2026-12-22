@@ -638,3 +638,27 @@ def test_unconditional_path_after_verification_does_not_create_an_extra_duty():
         "直接通行",
         prior="我要过闸。",
     )
+
+
+def test_available_assistance_needs_allocation():
+    from contextdock.stream_decision import _resolve
+
+    records = [
+        fake_row(1, "隔壁有机动人员可以支援。", "observation", 3, 1),
+        fake_row(2, "人少于两名须提前申请增援。", "observation", 4, 1),
+    ]
+    calls = []
+
+    def complete(model, port, prompt, data, schema, limit):
+        calls.append((prompt, data.copy()))
+        return {
+            "适用条件": "两名",
+            "本人情况": "只有一名",
+            "裁定": "照旧" if len(calls) == 1 else "须办",
+            "通知编号": 0 if len(calls) == 1 else 2,
+            "办理原文": "" if len(calls) == 1 else "提前申请增援",
+        }
+
+    goal = fake_row(4, "我只有一名工作人员。", "personal", 2, 1)
+    assert _resolve(complete, "stub", 12345, "zh", records, goal) == records[-1]
+    assert len(calls) == 2 and calls[0][0] != calls[1][0] and calls[0][1] == calls[1][1]

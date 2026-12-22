@@ -65,3 +65,5 @@ uv run --locked python examples/personas/release_check.py --regression regressio
 发布检查沿用上表并加严两项。旧题保留同推理设置下原程序的全部 100 次正例命中。两种模型各自的新题命中率须达到 96%。每组单独检查正反两人和引用，五份结果分别过线，不能取平均抵消。详见[误报复盘](../../docs/decision-validation.zh-CN.md)。
 
 The release gate requires all 100 hits from the same-settings control on the original fixtures and at least 96% hits per model on the new pairs. All five cohorts must pass independently. Run the final command on each set of recorded results together, with the original package installed. Inference is unnecessary for that command.
+
+**首批新题勘误**　`holdout-life` 编号 013（从 0 开始）的说明误把 140 + 85 写为 205，实际为 225，超出 180 分钟共 45 分钟。回执称只转走 25 分钟，又给出最新管理方登记为 180 分钟。按最新登记应静默，但该组存在歧义。保留封存材料和原评分，另外检查两条数值一致的回执，均不计入 100 组。
