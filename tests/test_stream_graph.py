@@ -85,6 +85,11 @@ def test_live_topic_links_access_revalidation_failure_and_disconnect(tmp_path, c
     "title",
     [
         "Weekly meeting",
+        "Daily standup",
+        "Out of office",
+        "Working from home",
+        "Happy birthday",
+        "每周例行会议",
         "2026-10-10",
         "(No subject)",
         "会议通知",

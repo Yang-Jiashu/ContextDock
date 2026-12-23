@@ -43,6 +43,7 @@ TABLES = {
         decision TEXT NOT NULL, summary TEXT NOT NULL, reason TEXT NOT NULL, open INTEGER NOT NULL,
         todo_id INTEGER REFERENCES personal_todos(id), UNIQUE(intent_id,revision,scheduled))""",
         "CREATE INDEX IF NOT EXISTS secretary_open ON secretary_reviews(intent_id,open,id)",
+        "CREATE INDEX IF NOT EXISTS secretary_todo ON secretary_reviews(todo_id,id)",
     ),
 }
 _PARAMETERS = {
@@ -238,6 +239,63 @@ def acknowledge(store, ident, revision, review_id, *, now=None):
         return {"intent": intent, "acknowledged": review_id}
 
 
+def reminder_changed(db, item_id, done):
+    """Keep to-do edits and their originating review in the same transaction."""
+    if not personal._exists(db, "secretary_reviews"):
+        return
+    if done:
+        # A reminder is resolved by checking it off. Completing a to-do on a
+        # paired device cannot substitute for an explicit owner review.
+        db.execute(
+            """UPDATE secretary_reviews SET open=0 WHERE todo_id=? AND open=1
+                     AND decision='remind'""",
+            (item_id,),
+        )
+        return
+    link = db.execute(
+        "SELECT * FROM secretary_reviews WHERE todo_id=? ORDER BY id DESC LIMIT 1", (item_id,)
+    ).fetchone()
+    if not link:
+        return
+    # Undo may restore this slot only. An old checkbox cannot restart a
+    # paused, superseded or silenced schedule, or duplicate a newer reminder.
+    intent = _intent(_row(db, link["intent_id"]))
+    latest = db.execute(
+        "SELECT id FROM secretary_reviews WHERE intent_id=? ORDER BY id DESC LIMIT 1",
+        (intent["id"],),
+    ).fetchone()
+    if (
+        intent["state"] != "active"
+        or link["revision"] != intent["revision"]
+        or latest["id"] != link["id"]
+        or (link["decision"] == "review" and not link["open"])
+        or (
+            intent["policy"] == "adaptive"
+            and decide(intent, profile(db, intent["topic"], _time(None)))[0] != "remind"
+        )
+    ):
+        raise ValueError("This recurring reminder is no longer current.")
+    db.execute("UPDATE secretary_reviews SET open=1 WHERE id=?", (link["id"],))
+
+
+def _apply_preference(db, topic, now):
+    preference = profile(db, topic, now)
+    # Cancel any queued adaptive alert immediately when the decision changes.
+    # The next scheduled review still runs. Explicit reminder or owner-review
+    # policies are independent of learned preferences, even on the same topic.
+    rows = db.execute("""SELECT i.* FROM secretary_intents i JOIN secretary_reviews r
+                     ON r.intent_id=i.id WHERE i.state='active' AND r.open=1 AND r.decision='remind'""").fetchall()
+    for row in rows:
+        intent = _intent(row)
+        if (
+            intent["topic"] == topic
+            and intent["policy"] == "adaptive"
+            and decide(intent, preference)[0] == "brief"
+        ):
+            _close(db, intent["id"], now)
+    return preference
+
+
 def choose(store, topic, value, source, *, explicit=False, now=None):
     now = _time(now)
     topic = clean(topic, "topic", 120)
@@ -259,7 +317,7 @@ def choose(store, topic, value, source, *, explicit=False, now=None):
                 "INSERT INTO secretary_choices(topic,value,at,explicit,source) VALUES(?,?,?,?,?)",
                 (topic, value, now.isoformat(), int(explicit), source),
             )
-        return {"preference": profile(db, topic, now)}
+        return {"preference": _apply_preference(db, topic, now)}
 
 
 def preference(store, topic, *, now=None):
@@ -267,7 +325,7 @@ def preference(store, topic, *, now=None):
         return {"preference": profile(db, clean(topic, "topic", 120), _time(now))}
 
 
-def forget_preference(store, topic, *, source=None):
+def forget_preference(store, topic, *, source=None, now=None):
     topic = clean(topic, "topic", 120)
     with _write(store) as db:
         if source is None:
@@ -277,6 +335,8 @@ def forget_preference(store, topic, *, source=None):
                 "DELETE FROM secretary_choices WHERE topic=? AND source=?",
                 (topic, clean(source, "source", 160)),
             ).rowcount
+        if count:
+            _apply_preference(db, topic, _time(now))
         return {"deleted": count}
 
 
@@ -353,13 +413,23 @@ def _reminder_key(ident, revision, scheduled):
     return hashlib.sha256(f"secretary\x00{ident}:{revision}:{scheduled}".encode()).digest()
 
 
-def _remind(db, intent, scheduled, now):
+def _remind(db, intent, scheduled, now, previous):
     # One local reminder per outstanding review. The existing private notebook
     # and notification pipeline see this row in the same commit as the review.
-    title = clean(f"{intent['title']} · {intent['next']}"[:240], "reminder", 240)
-    key = _reminder_key(intent["id"], intent["revision"], scheduled)
     stamp = reminders._stamp(now)
     due = reminders._stamp(now + timedelta(seconds=5))
+    if previous and previous["todo_id"] is not None:
+        # Re-arm the same unfinished row for this slot. A past due_at alone
+        # would never cross the notification service's cursor a second time.
+        updated = db.execute(
+            """UPDATE personal_todos SET due_at=?,active_at=?
+                          WHERE id=? AND done=0 AND title IS NOT NULL""",
+            (due, stamp, previous["todo_id"]),
+        )
+        if updated.rowcount:
+            return previous["todo_id"]
+    title = clean(f"{intent['title']} · {intent['next']}"[:240], "reminder", 240)
+    key = _reminder_key(intent["id"], intent["revision"], scheduled)
     return db.execute(
         """INSERT INTO personal_todos(request_hash,title,due_at,created_at,active_at)
                   VALUES(?,?,?,?,?)""",
@@ -379,17 +449,14 @@ def _run(db, row, now):
     if blocked:
         decision, reason = "review", "goal_changed"
     prev = _pending(db, ident)
-    todo = None
-    if prev and prev["todo_id"] and not reminders._lookup(db, prev["todo_id"])["done"]:
-        todo = prev["todo_id"]
     if decision == "brief" or blocked:
         _close(db, ident, now)
         todo = None
-    elif todo is None:
-        todo = _remind(db, intent, scheduled, now)
-    # Advance one open review slot, retaining a complete audit trail.
-    if prev:
-        db.execute("UPDATE secretary_reviews SET open=0 WHERE id=?", (prev["id"],))
+    else:
+        todo = _remind(db, intent, scheduled, now, prev)
+        # Advance one open review slot, retaining a complete audit trail.
+        if prev:
+            db.execute("UPDATE secretary_reviews SET open=0 WHERE id=?", (prev["id"],))
     review = db.execute(
         """INSERT INTO secretary_reviews
            (intent_id,revision,at,scheduled,skipped,decision,summary,reason,open,todo_id)

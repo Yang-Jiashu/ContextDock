@@ -265,7 +265,13 @@ class Case:
         records = case_agenda._records(self.records, self.now)
         for topic in sorted(topics):
             groups[topic] = case_agenda._missed({**base, "topic": topic}, records, self.now)
-            matched = case_agenda.discover({**base, "topic": topic}, text, self.records, self.now)
+            matched = case_agenda.discover(
+                {**base, "topic": topic},
+                text,
+                self.records,
+                self.now,
+                inferred_topic="topic" not in base,
+            )
             if matched:
                 candidates.append(matched)
         if len(candidates) != 1:

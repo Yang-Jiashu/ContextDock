@@ -413,3 +413,129 @@ def test_live_evidence_changes_do_not_leave_quotes_in_backup(app, tmp_path):
     file = tmp_path / "transfer.contextdock"
     backup.create(tmp_path / "home", file)
     assert b"privateX345" not in file.read_bytes()
+
+
+@pytest.mark.parametrize("action", ["complete", "delete"])
+def test_todo_completion_closes_only_this_reminder_and_survives_restore(app, tmp_path, action):
+    from contextdock import backup
+
+    track(app, every="day", policy="remind")
+    first = review(app)
+    if action == "complete":
+        reminders.set_done(app, item_id=first["todo_id"], done=True)
+    else:
+        reminders.remove(app, item_id=first["todo_id"])
+    assert not secretary.overview(app)["reviews"][0]["open"]
+    assert not secretary.show(app, 1)["reviews"][0]["open"]
+    with pytest.raises(ValueError, match="closed"):
+        secretary.acknowledge(app, 1, 1, first["id"])
+    backup.create(tmp_path / "home", tmp_path / "snapshot")
+    backup.restore(tmp_path / "restored", tmp_path / "snapshot")
+    with closing(assistant.workspace(None, tmp_path / "restored")) as clone:
+        assert not secretary.show(clone, 1)["reviews"][0]["open"]
+        second = review(clone, START + DAY)
+        assert second["todo_id"] != first["todo_id"]
+        assert [x["id"] for x in reminders.list_items(clone) if not x["done"]] == [
+            second["todo_id"]
+        ]
+        with pytest.raises(ValueError):
+            reminders.set_done(clone, item_id=first["todo_id"], done=False)
+
+
+def test_undo_latest_reminder_reuses_one_row_and_pause_cancels_it(app):
+    track(app, every="day", policy="remind")
+    first = review(app)
+    secretary.acknowledge(app, 1, 1, first["id"])
+    reminders.set_done(app, item_id=first["todo_id"], done=False)
+    assert secretary.show(app, 1)["reviews"][0]["open"]
+    assert review(app, START + DAY)["todo_id"] == first["todo_id"]
+    assert len(reminders.list_items(app)) == 1
+    secretary.change(app, 1, 1, state="paused")
+    assert reminders.list_items(app)[0]["done"]
+    with pytest.raises(ValueError, match="no longer current"):
+        reminders.set_done(app, item_id=first["todo_id"], done=False)
+
+
+def test_todo_edits_cannot_replace_an_owner_review(app):
+    track(app, every="day", policy="review")
+    first = review(app)
+    reminders.set_done(app, item_id=first["todo_id"], done=True)
+    assert secretary.show(app, 1)["reviews"][0]["open"]
+    secretary.acknowledge(app, 1, 1, first["id"])
+    with pytest.raises(ValueError, match="no longer current"):
+        reminders.set_done(app, item_id=first["todo_id"], done=False)
+
+
+@pytest.mark.parametrize("action", ["forget", "forget_one", "quiet", "mixed"])
+def test_withdrawn_adaptive_preference_cancels_private_alert_immediately(
+    app, monkeypatch, tmp_path, action
+):
+    from test_reminders import service
+
+    from contextdock import backup
+
+    now = START
+    monkeypatch.setattr(reminders, "_now", lambda: now)
+    push, sender = service(app)
+    track(app, every="day", policy="adaptive")
+    track(app, every="day", policy="remind")
+    track(app, every="day", policy="review")
+    if action == "mixed":
+        learn(app)
+    else:
+        secretary.choose(app, "供应商", "remind", "one", explicit=True)
+    scheduled = secretary.tick(app)["reviews"]
+    item = scheduled[0]["todo_id"]
+    now += timedelta(seconds=1)
+    if action in ("forget", "forget_one"):
+        secretary.forget_preference(app, "供应商", source="one" if action == "forget_one" else None)
+    else:
+        secretary.choose(app, "供应商", "brief", "two", explicit=action == "quiet")
+    assert not secretary.show(app, 1)["reviews"][0]["open"]
+    assert not reminders.ttl_remaining(app, item)
+    now += timedelta(seconds=5)
+    push.poll()
+    assert {msg["todo_id"] for _, msg, _ in sender.messages} == {
+        s["todo_id"] for s in scheduled[1:]
+    }
+    assert not reminders.ttl_remaining(app, item)
+    backup.create(tmp_path / "home", tmp_path / "snapshot")
+    backup.restore(tmp_path / "restored", tmp_path / "snapshot")
+    with closing(assistant.workspace(None, tmp_path / "restored")) as clone:
+        with pytest.raises(ValueError, match="no longer current"):
+            reminders.set_done(clone, item_id=item, done=False)
+        assert secretary.tick(clone, now=START + DAY)["reviews"][0]["decision"] == "brief"
+
+
+def test_reused_reminder_delivers_once_for_each_new_slot_even_after_migration(
+    app, monkeypatch, tmp_path
+):
+    from test_reminders import service
+
+    from contextdock import backup
+
+    now = START
+    monkeypatch.setattr(reminders, "_now", lambda: now)
+    track(app, every="day", policy="remind")
+    push, sender = service(app)
+    item = review(app)["todo_id"]
+    now += timedelta(seconds=6)
+    push.poll()
+    assert len(sender.messages) == 1
+    backup.create(tmp_path / "home", tmp_path / "snapshot")
+    backup.restore(tmp_path / "restored", tmp_path / "snapshot")
+    with closing(assistant.workspace(None, tmp_path / "restored")) as clone:
+        push, sender = service(clone)
+        for days in (1, 2, 8):
+            now = START + DAY * days
+            current = review(clone, now)
+            assert current["todo_id"] == item
+            assert reminders.list_items(clone)[0]["due_at"] == reminders._stamp(
+                now + timedelta(seconds=5)
+            )
+            now += timedelta(seconds=6)
+            push.poll()
+            push.poll()
+        assert [msg["todo_id"] for _, msg, _ in sender.messages] == [item, item, item]
+        assert len(reminders.list_items(clone)) == 1
+    backup.create(tmp_path / "restored", tmp_path / "second")

@@ -80,7 +80,7 @@ def identify(args, deadline):
 
 
 def mail_record(message):
-    headers = {h["name"].lower(): h["value"] for h in message["payload"].get("headers", [])}
+    headers = {h["name"].lower(): h["value"] for h in message.get("payload", {}).get("headers", [])}
     title = headers.get("subject") or "(No subject)"
     topic = re.sub(r"^(?:(?:re|fw|fwd|回复|转发)\s*[:：]\s*)+", "", title, flags=re.IGNORECASE)
     return sources._record(
@@ -92,15 +92,29 @@ def mail_record(message):
     )
 
 
+def _timed(endpoint):
+    # Calendar also permits an offset-free dateTime with an explicit IANA
+    # zone. Don't guess a clock shift at a DST gap or ambiguous local hour.
+    stamp = datetime.fromisoformat(endpoint["dateTime"])
+    if stamp.utcoffset() is None:
+        if not endpoint.get("timeZone"):
+            raise ValueError("Missing calendar event time zone")
+        stamp = stamp.replace(tzinfo=ZoneInfo(endpoint["timeZone"]))
+        if stamp.utcoffset() != stamp.replace(fold=1).utcoffset():
+            raise ValueError("Ambiguous or nonexistent calendar time")
+        return stamp.isoformat()
+    return endpoint["dateTime"]
+
+
 def calendar_record(item, timezone):
     start = item["start"]
     if "dateTime" in start:
-        at = start["dateTime"]
+        at = _timed(start)
     else:
         at = datetime.fromisoformat(start["date"]).replace(tzinfo=ZoneInfo(timezone))
     title = item.get("summary") or "(Busy)"
     end = item["end"]
-    finish = end.get("dateTime") or end["date"]
+    finish = _timed(end) if "dateTime" in end else end["date"]
     return sources._record(
         sources._id("google-calendar", item["id"]),
         at,

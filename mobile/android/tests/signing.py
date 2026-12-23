@@ -26,9 +26,10 @@ def main():
         shutil.copytree(ANDROID / "res", project / "res")
         for name in ("AndroidManifest.xml", "build.sh"):
             shutil.copy2(ANDROID / name, project)
-        icon = Path("src/contextdock/icon-512.png")
-        (root / icon.parent).mkdir(parents=True)
-        shutil.copy2(ROOT / icon, root / icon)
+        artwork = Path("src/contextdock")
+        (root / artwork).mkdir(parents=True)
+        for name in ("icon-512.png", "wordmark.png"):
+            shutil.copy2(ROOT / artwork / name, root / artwork / name)
         key = root / "throwaway.p12"
         secret = secrets.token_hex(24)
         fixture = dict(env, CD_ANDROID_STORE_PASSWORD=secret, CD_ANDROID_KEY_ALIAS=ALIAS)

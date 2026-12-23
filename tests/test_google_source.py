@@ -111,3 +111,30 @@ def test_browser_flow_uses_fixed_google_hosts_and_read_only_scopes(monkeypatch, 
 def test_all_day_in_calendar_timezone():
     item = {"start": {"date": "2028-02-29"}, "end": {"date": "2028-03-01"}, "id": "two"}
     assert google_source.calendar_record(item, "Asia/Shanghai")["at"] == "2028-02-28T16:00:00Z"
+
+
+def test_calendar_local_datetime_uses_event_timezone_and_preserves_id():
+    item = {
+        "start": {"dateTime": "2026-06-26T09:00:00", "timeZone": "Asia/Shanghai"},
+        "end": {"dateTime": "2026-06-26T10:00:00", "timeZone": "Asia/Shanghai"},
+        "id": "morning",
+    }
+    row = google_source.calendar_record(item, "UTC")
+    assert row["at"] == "2026-06-26T01:00:00Z"
+    assert row["text"].endswith("10:00:00+08:00")
+    item["start"] = {"dateTime": "2026-06-26T09:00:00+08:00"}
+    assert google_source.calendar_record(item, "UTC") == row
+    item["start"] = {"dateTime": "2026-06-26T09:00:00"}
+    with pytest.raises(ValueError):
+        google_source.calendar_record(item, "UTC")
+    item["start"] = {"dateTime": "2026-11-01T01:30:00", "timeZone": "America/New_York"}
+    with pytest.raises(ValueError):
+        google_source.calendar_record(item, "UTC")
+
+
+def test_mail_without_subject_handles_absent_metadata_payload():
+    msg = {"id": "blank", "internalDate": "1782344100000", "snippet": "hello"}
+    row = google_source.mail_record(msg)
+    assert row["title"] == "(No subject)" and row["text"] == "hello"
+    assert row == google_source.mail_record({**msg, "payload": {"headers": []}})
+    assert stream_graph._topic(row["topic"]) is None

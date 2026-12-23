@@ -122,6 +122,9 @@ def set_done(store: Store, *, item_id: int, done: bool) -> dict:
         if row["title"] is None:
             raise ValueError("To-do not found")
         if bool(row["done"]) != done:
+            from .secretary import reminder_changed
+
+            reminder_changed(db, item_id, done)
             # Reopening an overdue item does not resurrect its past alarm.
             db.execute(
                 "UPDATE personal_todos SET done=?,active_at=? WHERE id=?",
@@ -132,7 +135,10 @@ def set_done(store: Store, *, item_id: int, done: bool) -> dict:
 
 def remove(store: Store, *, item_id: int) -> dict:
     with store._transaction(write=True) as db:
+        from .secretary import reminder_changed
+
         _lookup(db, item_id)
+        reminder_changed(db, item_id, True)
         db.execute("UPDATE personal_todos SET title=NULL,due_at=NULL,done=1 WHERE id=?", (item_id,))
         return {"id": item_id, "removed": True}
 

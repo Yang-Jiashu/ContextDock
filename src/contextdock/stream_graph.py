@@ -21,10 +21,11 @@ NODES = """
 _GENERIC = re.compile(
     r"\b(?:no subject|untitled|reminder|invitation|meeting|weekly|monthly|daily|update|"
     r"status|notes?|reports?|sync|team|calendar|follow up|follow-up|summary|"
+    r"out[ -]of[ -]office|working from home|happy birthday|birthday|stand[ -]?up|"
     r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|"
     r"jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun|am|pm|"
     r"january|february|march|april|may|june|july|august|september|october|november|december)\b"
-    r"|(?:无主题|未命名|提醒|邀请|通知|会议|周会|例会|晨会|同步|日报|周报|月报|工作汇报|进度|更新|日历|日程|纪要|总结|安排|星期[一二三四五六日天]|[年月日])"
+    r"|(?:每周例行|每周|例行|居家办公|生日快乐|无主题|未命名|提醒|邀请|通知|会议|周会|例会|晨会|同步|日报|周报|月报|工作汇报|进度|更新|日历|日程|纪要|总结|安排|星期[一二三四五六日天]|[年月日])"
 )
 
 

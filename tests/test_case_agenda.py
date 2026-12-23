@@ -236,6 +236,10 @@ def test_discover_matches_topic_across_sources_and_respects_latest_revision():
     assert discover(config, schedule, HISTORY, NOW) == CONFIG
     assert "event_uid" not in config
     assert discover(CONFIG, ICS, [], NOW) == CONFIG
+    assert discover(CONFIG, ICS, HISTORY, NOW, inferred_topic=True) is None
+    assert discover(CONFIG, schedule, HISTORY, NOW, inferred_topic=True) == CONFIG
+    other = {**CONFIG, "event_uid": "unrelated"}
+    assert discover(other, schedule, HISTORY, NOW, inferred_topic=True) is None
     assert discover(config, schedule, HISTORY[:2], NOW) is None
     assert discover(config, schedule, HISTORY, "2026-05-09T02:00:00Z") is None
     assert discover(config, ICS.replace("SUMMARY:提醒", "SUMMARY:乐队"), HISTORY, NOW) is None

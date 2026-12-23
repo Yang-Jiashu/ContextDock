@@ -248,7 +248,7 @@ def _records(chat_records, now):
     return sorted((r for r in records if r[0] <= now), key=lambda r: r[0])
 
 
-def discover(config, calendar_text, chat_records, now):
+def discover(config, calendar_text, chat_records, now, *, inferred_topic=False):
     """Copy an explicit selection, or resolve a unique personal commitment.
 
     Require separate invitation/decline pairs on two dates within the last 90 days
@@ -256,7 +256,9 @@ def discover(config, calendar_text, chat_records, now):
     SUMMARY of an active timed event starting within 30 days. Never guess among
     multiple matches, or use text from alarms, descriptions or obsolete revisions.
     """
-    if config.get("event_uid"):
+    # A pinned UID alone doesn't tell us which conversation it belongs to.
+    pinned = config.get("event_uid")
+    if pinned and not inferred_topic:
         return config.copy()
     now = _instant(now)
     topic = clean(config.get("topic"), "topic", 255)
@@ -265,7 +267,7 @@ def discover(config, calendar_text, chat_records, now):
     _, events = _snapshot(calendar_text, topic=topic)
     matches = []
     for uid, revisions in events.items():
-        if uid == config["meeting_uid"]:
+        if uid == config["meeting_uid"] or (pinned and uid != pinned):
             continue
         event = _event(uid, revisions)
         if (

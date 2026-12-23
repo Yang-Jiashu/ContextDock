@@ -139,3 +139,18 @@ def test_no_duplicates_across_concurrent_checks_and_no_graph_in_backup(tmp_path,
         assert not db.execute(
             "SELECT name FROM sqlite_master WHERE name IN ('case_nodes','case_edges')"
         ).fetchall()
+
+
+def test_pinned_calendar_does_not_adopt_unrelated_chat_history(tmp_path, work):
+    run, configure = work
+    settings = json.loads((tmp_path / "config.json").read_text())
+    configure(agenda={**settings["agenda"], "event_uid": "show"})
+    pair(tmp_path, topic="税务课程")
+    pair(tmp_path, "05-09", topic="税务课程")
+    calendar(tmp_path)
+    assert run()["agenda"]["status"] == "quiet"
+    assert "commitment" not in events(run(op="graph"))
+    pair(tmp_path, "05-10", topic="阿言")
+    pair(tmp_path, "05-11", topic="阿言")
+    assert run()["agenda"]["status"] == "conflict"
+    assert events(run(op="graph")).count("commitment") == 1

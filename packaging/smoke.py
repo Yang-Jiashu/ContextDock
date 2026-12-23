@@ -106,6 +106,7 @@ def check(binary: Path) -> None:
         "sw.js",
         "icon-192.png",
         "icon-512.png",
+        "wordmark.png",
     ):
         asset = next(k for k in archive.toc if k.replace("\\", "/") == f"contextdock/{name}")
         source = Path(__file__).resolve().parents[1] / "src/contextdock" / name
