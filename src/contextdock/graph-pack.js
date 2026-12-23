@@ -11,6 +11,7 @@ const GraphPack = (() => {
     step: ["目标步骤", "goal step"], run: ["步骤执行", "step run"],
     turn: ["对话轮次", "chat turn"], source: ["记忆出处", "memory source"],
     used: ["随请求附上", "included in request"],
+    semantic: ["语义推测，待核对", "inferred link, verify"],
     topic: ["同主题", "same topic"], observed: ["自动关联", "observed link"], related: ["手动关联", "linked by user"], supports: ["支持（手动标记）", "supports (user marked)"]
   };
 
@@ -45,7 +46,7 @@ const GraphPack = (() => {
       for (const {edge, to} of graph.neighbors.get(from)) {
         if (previous.has(to)) continue;
         if (related) {
-          if (graph.nodes.get(to).stale) continue;
+          if (graph.nodes.get(to).stale || edge.kind === "semantic") continue;
           // A common chat or a reused preference can join many unrelated topics.
           // Only a user focusing on such a hub may fan out through it.
           if (edge.kind === "turn" && (from !== root || graph.nodes.get(from).kind !== "thread")) continue;

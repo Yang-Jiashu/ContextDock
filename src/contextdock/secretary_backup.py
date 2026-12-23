@@ -5,7 +5,7 @@ import re
 import sqlite3
 from datetime import datetime
 
-from . import secretary, stream
+from . import secretary, secretary_recall, stream
 from .store import clean
 
 
@@ -20,7 +20,8 @@ def _rows(db, query, params=()):
 
 
 def _check(db, tables):
-    if not set(secretary.TABLES).union({"personal_todos"}) <= tables:
+    required = set(secretary.TABLES) - {"secretary_milestones", "secretary_choice_floor"}
+    if not required.union({"personal_todos"}) <= tables:
         raise ValueError
     current = {}
     for row in _rows(db, "SELECT * FROM secretary_intents"):
@@ -48,6 +49,13 @@ def _check(db, tables):
         history = _rows(
             db, "SELECT * FROM secretary_history WHERE intent_id=? ORDER BY revision", (ident,)
         )
+        milestones = {}
+        if "secretary_milestones" in tables:
+            milestones = {
+                r["revision"]: dict(r)
+                for r in _rows(db, "SELECT * FROM secretary_milestones WHERE intent_id=?", (ident,))
+            }
+        previous = None
         last = 0
         for last, event in enumerate(history, 1):
             snapshot = json.loads(event["snapshot"])
@@ -57,16 +65,70 @@ def _check(db, tables):
                 or snapshot["id"] != ident
                 or not _timestamp(event["at"])
                 or event["event"]
-                not in ("created", "revised", "paused", "active", "done", "stopped")
+                not in (
+                    "created",
+                    "revised",
+                    "paused",
+                    "active",
+                    "done",
+                    "stopped",
+                    *secretary_recall.STATUSES,
+                )
             ):
                 raise ValueError
             original = {k: snapshot[k] for k in secretary._PARAMETERS}
+            if secretary._config(original)[0] != original:
+                raise ValueError
+            kind = event["event"]
+            if (
+                (kind == "created") != (last == 1)
+                or snapshot["state"] not in ("active", "paused", "done", "stopped")
+                or (previous and previous["state"] in ("done", "stopped"))
+            ):
+                raise ValueError
+            milestone = milestones.pop(last, None)
+            if kind in secretary_recall.STATUSES:
+                if not milestone or milestone["status"] != kind or previous is None:
+                    raise ValueError
+                pair = (milestone["outcome"], milestone["evidence"])
+                if secretary_recall.validate(kind, *pair) != pair:
+                    raise ValueError
+                prior_state = previous["state"]
+                expected = "done" if kind == "completed" else prior_state
+                changed = {k for k in secretary._PARAMETERS if previous[k] != original[k]}
+                if (
+                    snapshot["state"] != expected
+                    or changed - {"why", "next"}
+                    or (kind == "changed") != ("why" in changed)
+                    or kind == "completed"
+                    and changed
+                ):
+                    raise ValueError
+            elif milestone:
+                raise ValueError
+            elif kind in ("created", "paused", "active", "done", "stopped"):
+                expected = "active" if kind == "created" else kind
+                if snapshot["state"] != expected:
+                    raise ValueError
+                if previous and any(previous[k] != original[k] for k in secretary._PARAMETERS):
+                    raise ValueError
+            elif previous and snapshot["state"] != previous["state"]:
+                raise ValueError
+            previous = snapshot
             if last == 1 and stream._hash(original) != row["fingerprint"]:
                 raise ValueError
             if last == revisions and (original != config or snapshot["state"] != row["state"]):
                 raise ValueError
-        if last != revisions:
+        if last != revisions or milestones:
             raise ValueError
+    if "secretary_choice_floor" in tables:
+        seq = db.execute(
+            "SELECT seq FROM sqlite_sequence WHERE name='secretary_choices'"
+        ).fetchone()
+        for row in _rows(db, "SELECT * FROM secretary_choice_floor"):
+            clean(row["topic"], "topic", 120)
+            if not seq or secretary._id(row["through_id"]) > secretary._id(seq[0]):
+                raise ValueError
     for row in _rows(db, "SELECT * FROM secretary_choices"):
         if row["explicit"] not in (0, 1) or not _timestamp(row["at"]):
             raise ValueError

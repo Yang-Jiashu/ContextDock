@@ -120,6 +120,9 @@ def calendar_record(item, timezone):
         at,
         title,
         title + " · " + sources._stamp(at) + " → " + finish,
+        until=finish
+        if "dateTime" in end
+        else datetime.fromisoformat(finish).replace(tzinfo=ZoneInfo(timezone)),
     )
 
 

@@ -16,9 +16,17 @@ from . import personal
 from .store import _now
 
 TABLES = {
+    "stream_link_checks",
+    "stream_intervals",
+    "stream_semantics",
+    "stream_link_feedback",
+    "autonomy_grants",
+    "autonomy_log",
+    "secretary_milestones",
     "secretary_intents",
     "secretary_history",
     "secretary_choices",
+    "secretary_choice_floor",
     "secretary_reviews",
     "case_deliveries",
     "case_state",
@@ -41,6 +49,9 @@ _SCHEMA = (
     REFERENCES stream_sources(id) ON DELETE CASCADE, key TEXT NOT NULL, version INTEGER NOT NULL,
     at TEXT NOT NULL,title TEXT NOT NULL,text TEXT NOT NULL,topic TEXT NOT NULL,
     UNIQUE(source,key))""",
+    """CREATE TABLE IF NOT EXISTS stream_intervals(
+    record INTEGER PRIMARY KEY REFERENCES stream_records(id) ON DELETE CASCADE,
+    until TEXT NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS stream_feedback(
     id INTEGER PRIMARY KEY AUTOINCREMENT,key TEXT NOT NULL,topic TEXT NOT NULL,
     kind TEXT NOT NULL,action TEXT NOT NULL,at TEXT NOT NULL,sources TEXT NOT NULL)""",
@@ -163,12 +174,20 @@ def _replace(db, ident, rows):
         raise ValueError("Personal stream limit reached (5000 active records)")
     before = {
         r["key"]: dict(r)
-        for r in db.execute("SELECT * FROM stream_records WHERE source=?", (ident,))
+        for r in db.execute(
+            """SELECT r.*, i.until FROM stream_records r
+                  LEFT JOIN stream_intervals i ON i.record=r.id WHERE r.source=?""",
+            (ident,),
+        )
     }
     changed = 0
     for row in rows:
         old = before.pop(row["key"], None)
-        if old and all(old[k] == row[k] for k in ("at", "title", "text", "topic")):
+        if (
+            old
+            and old["until"] == row.get("until")
+            and all(old[k] == row[k] for k in ("at", "title", "text", "topic"))
+        ):
             continue
         db.execute(
             """INSERT INTO stream_records(source,key,version,at,title,text,topic)
@@ -177,6 +196,15 @@ def _replace(db, ident, rows):
             at=:at,title=:title,text=:text,topic=:topic""",
             {**row, "source": ident},
         )
+        # Keep calendar boundaries outside the human-authored evidence.
+        if row.get("until") is not None:
+            db.execute(
+                """INSERT OR REPLACE INTO stream_intervals(record,until)
+                SELECT id,? FROM stream_records WHERE source=? AND key=?""",
+                (row["until"], ident, row["key"]),
+            )
+        elif old and old["until"] is not None:
+            db.execute("DELETE FROM stream_intervals WHERE record=?", (old["id"],))
         changed += 1
     db.executemany("DELETE FROM stream_records WHERE id=?", [(x["id"],) for x in before.values()])
     if (
@@ -189,8 +217,17 @@ def _replace(db, ident, rows):
 
     recovering = db.execute("SELECT error FROM stream_sources WHERE id=?", (ident,)).fetchone()[0]
     db.execute("UPDATE stream_sources SET checked=?,error=0 WHERE id=?", (_now(), ident))
-    if changed or before or recovering or not personal._exists(db, "stream_edges"):
+    if (
+        changed
+        or before
+        or recovering
+        or not personal._exists(db, "stream_edges")
+        or not personal._exists(db, "stream_semantics")
+    ):
         stream_graph.refresh(db)
+        from . import autonomy
+
+        autonomy.calendar_changed(db)
     return {"id": ident, "records": len(rows), "changed": changed, "removed": len(before)}
 
 
@@ -232,7 +269,14 @@ def connect(store, kind, path=None, confirm=None):
         ident = db.execute(
             "INSERT INTO stream_sources(kind,path,checked) VALUES(?,?,?)", (kind, location, _now())
         ).lastrowid
-        return _replace(db, ident, rows)
+        result = _replace(db, ident, rows)
+        if kind == "calendar" and not rows:
+            # Even an empty calendar changes the permissions behind each plan.
+            # An unchanged empty snapshot need not trigger graph rebuilding.
+            from . import autonomy
+
+            autonomy.calendar_changed(db)
+        return result
 
 
 def disconnect(store, source_id):
@@ -245,6 +289,9 @@ def disconnect(store, source_id):
         from . import stream_graph
 
         stream_graph.refresh(db)
+        from . import autonomy
+
+        autonomy.calendar_changed(db)
         # Votes carry a topic and are private derivatives of the evidence.
         db.execute(
             "DELETE FROM stream_feedback WHERE key IN (SELECT key FROM stream_feedback WHERE instr(sources,?)>0)",
@@ -289,6 +336,9 @@ def sync(store):
 
                     db.execute("DELETE FROM stream_model")
                     stream_graph.refresh(db)
+                    from . import autonomy
+
+                    autonomy.calendar_changed(db)
                     results.append(
                         {
                             "id": ident,
@@ -461,10 +511,11 @@ def plan(store, key, action, due_at, lang, digest=None, *, refreshed=False):
 
 
 def cycle(store, *, model=None, port=None, lang="zh"):
-    from . import secretary, stream_actions
+    from . import autonomy, secretary, stream_actions
 
-    due = secretary.tick(store)
     audit = sync(store)
+    due = secretary.tick(store)
+    decisions = autonomy.tick(store)
     updates = []
     with transaction(store) as db:
         active = personal._exists(db, "stream_plans")
@@ -472,6 +523,8 @@ def cycle(store, *, model=None, port=None, lang="zh"):
         keys = {i["key"] for i in insights(store)}
         updates = stream_actions.tick(store, keys)
     result = {"sync": audit, "steps": updates}
+    if decisions["changes"]:
+        result["autonomy"] = decisions
     if due["reviews"]:
         result["secretary"] = due
     if model and any(s["records"] and not s["error"] for s in sources(store)):
@@ -507,6 +560,7 @@ def running(store, enabled):
 
 
 FIELDS = {
+    "stream_reject_link": {"source", "target", "source_version", "target_version"},
     "stream_list": {"lang"},
     "stream_detail": {"lang", "key"},
     "stream_feedback": {"key", "action"},
@@ -536,6 +590,18 @@ def badge(store, local):
             db.execute("SELECT max(at) FROM stream_model").fetchone()[0],
             int(datetime.now(UTC).timestamp() // 60),
         ]
+        if personal._exists(db, "stream_edges"):
+            meta.append(
+                tuple(
+                    db.execute(
+                        "SELECT COUNT(*),max(observed_at),sum(source),sum(target) FROM stream_edges"
+                    ).fetchone()
+                )
+            )
+        if personal._exists(db, "autonomy_log") and local:
+            meta.append(db.execute("SELECT max(id) FROM autonomy_log").fetchone()[0])
+        if personal._exists(db, "secretary_history"):
+            meta.append(db.execute("SELECT max(rowid) FROM secretary_history").fetchone()[0])
         if personal._exists(db, "stream_plans"):
             meta.append(
                 [
@@ -587,6 +653,15 @@ def web(store, op, data, local):
             raise ValueError("Approval requires a preview")
         return plan(store, **data, refreshed=True)
     if local:
+        if op == "stream_reject_link":
+            from . import stream_graph
+
+            if any(
+                type(data[k]) is not int or data[k] < 1
+                for k in ("source_version", "target_version")
+            ):
+                raise ValueError("Refresh the graph before dismissing this link")
+            return stream_graph.reject(store, **data)
         if op == "stream_journal":
             return connect(store, "personal", confirm=data["digest"])
         if op == "stream_configure":

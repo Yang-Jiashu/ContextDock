@@ -246,6 +246,13 @@ def _copy_rows(db, tables, target, restoring):
                 f"INSERT INTO {table} VALUES ({placeholders})",
                 db.execute(f"SELECT {selection} FROM {table}"),
             )
+        # A local work block depends on a device-only grant and live calendar.
+        # Retain row IDs, never migrate its alarm or private plan to another device.
+        if not restoring and "autonomy_grants" in tables:
+            out.executemany(
+                "UPDATE personal_todos SET title=NULL,due_at=NULL,done=1 WHERE id=?",
+                db.execute("SELECT todo_id FROM autonomy_grants WHERE todo_id IS NOT NULL"),
+            )
         # Preserve high water marks after forgotten memories and other deletions.
         out.execute("DELETE FROM sqlite_sequence")
         out.executemany(

@@ -1,5 +1,5 @@
 <p align="center">
-  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v3.2.0</a> · <a href="docs/graph.md">Graph</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
+  <strong><a href="README.zh-CN.md">简体中文</a></strong> · <a href="#download">Download v3.3.0</a> · <a href="docs/graph.md">Graph</a> · <a href="#use-your-phone">Phone</a> · <a href="docs/projects.md">MCP</a>
 </p>
 
 <h1 align="center"><picture>
@@ -10,25 +10,35 @@
 
 [![Play the 60-second film Just in Time](docs/brand/memory-graph.jpg)](docs/brand/ContextDock-MemoryGraph.mp4)
 
-<p align="center"><a href="https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/ContextDock-3.2.0-MemoryGraph.mp4">Download the 60-second film</a> · <a href="docs/first-song.md">Replay the month</a> · <a href="docs/brand/film-credits.txt">Production notes</a></p>
+<p align="center"><a href="https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/ContextDock-3.3.0-MemoryGraph.mp4">Download the 60-second film</a> · <a href="docs/first-song.md">Replay the month</a> · <a href="docs/brand/film-credits.txt">Production notes</a></p>
 
 **At 5:40 pm, Lin has 29 minutes to leave.** He missed two rehearsals. Today is his friend’s debut, and the weekly meeting would make him 17 minutes late. Dori connects both invitations with the meeting and the train options. Could he send a written update instead? When the sixth teammate withdraws approval, the meeting stays on the calendar.
 
 ContextDock is a personal agent that runs on your computer. Choose what it can observe, what it can routinely handle and what needs your approval. The film dramatizes an accelerated exercise with synthetic people, a local Qwen3 model and isolated mail and calendar services.
 
-[Download v3.2.0][release] · [Phone setup](docs/phone-check.md) · [Long-term memory](docs/memory.md) · [DocThinker](docs/docthinker.md) · [24 MCP tools](docs/projects.md)
+[Download v3.3.0][release] · [Phone setup](docs/phone-check.md) · [Long-term memory](docs/memory.md) · [DocThinker](docs/docthinker.md) · [24 MCP tools](docs/projects.md)
 
-## 3.2 · Following through
+## 3.3 · Follow the decision as circumstances change
+
+**Grandpa is picking up the kids tonight. His name is missing from the school register.** A school email spells out the rule. A family chat mentions the missing name and a badminton court Grandpa booked near the school. On the host, **Today → Secretary** surfaces the pickup question with both sources. The court booking stays out of the way.
+
+This is one of [twelve reproducible journeys](docs/secretary-field.md) using synthetic records and a local Qwen3 model. The screenshots show the host interface in a narrow window.
+
+<p align="center">
+<img src="docs/brand/secretary-progress-375.png" width="30%" alt="Record a change of direction and why it matters">
+<img src="docs/brand/secretary-delegate-375.png" width="30%" alt="Authorize one private work block">
+<img src="docs/brand/secretary-planned-375.png" width="30%" alt="Inspect or revoke the plan">
+</p>
 
 | What you ask | What happens next |
 | --- | --- |
-| [Review this contract each month](docs/secretary.md) | Open Today → Secretary. Keep the reason, boundaries and next step through hourly, daily, weekly, monthly or yearly reviews. Missed intervals roll into one review. |
-| [Only interrupt me when needed](docs/secretary.md) | Explicit instructions, choices on distinct dates and recent feedback carry different weight. Uncertain adaptive decisions default to a private brief. |
-| [Connect mail and calendar](docs/google.md) | Authorize desktop Gmail or Google Calendar. Each sync links distinctive matching subjects across sources. Disconnecting a source removes its links. |
-| [Show me what changed](docs/first-song.md) | The case graph records an invitation, an objection or an approval as it happens. Inspect the trail during the workflow or after a restart. |
-| [Keep me posted away from my desk](docs/phone-check.md) | Pair over private HTTPS. A test distinguishes gateway acceptance from browser acknowledgement. Physical lock screens on cellular were not verified for this release. |
+| [Connect differently worded evidence](docs/semantics.md) | Local bilingual rules run on sync. Opt in to a local model with `stream relate --discover --watch` and specify its ID and port. Check the quotes, dismiss a link or withdraw a source. |
+| [Remember why I changed my mind](docs/secretary.md) | Record what happened and which decision it replaced. Carry the current constraints through a migration. Review choices by year. Withdrawing a newer instruction keeps superseded orders inactive. |
+| [Find 45 minutes for a contract review](docs/autonomy.md) | If the meeting runs over, the same private task moves. If there is no opening or a block has already started, the decision comes back to you. |
+| [What needs my attention now?](docs/secretary.md) | Open Secretary on the host or run `contextdock secretary focus`. At most one item takes the top spot. An inferred link alone sends no notification. |
+| [Keep me posted away from my desk](docs/phone-check.md) | Connect [Gmail or Google Calendar](docs/google.md) on the host and pair over private HTTPS. Cellular access and physical lock screens remain unverified. |
 
-Leave the assistant running for scheduled checks. Automatic choices cover private briefs and local reminders. Sending and rescheduling need separate approval. Preference estimates never authorize purchases or signatures.
+Leave the personal assistant running to poll local snapshots. Each grant covers one private block within 31 days for the current intent revision. It cannot send mail, change an external calendar, sign or pay.
 
 ## One change worth a look
 
@@ -87,7 +97,7 @@ Use MCP, CLI or JSON Lines to keep the current project decision, handoff and tes
 
 Yesterday an agent approved a simulated notification for your demo. Today you changed the requirement to a locked iPhone on cellular data. **Before filming, Dori flags the outdated answer.** Open the cue to review the goal, the new DocThinker decision and your filming preference. Mark the step complete and the cue disappears.
 
-**Try it in v3.2.0.** Choose **8 · Interactive watch demo** in the [Quickstart ZIP][quickstart] or run `uv run python examples/attention_demo.py --serve` with [uv](https://docs.astral.sh/uv/) from the source directory. The demo uses Chinese sample records, a scripted reply and a temporary workspace. No model key is required.
+**Try it in v3.3.0.** Choose **8 · Interactive watch demo** in the [Quickstart ZIP][quickstart] or run `uv run python examples/attention_demo.py --serve` with [uv](https://docs.astral.sh/uv/) from the source directory. The demo uses Chinese sample records, a scripted reply and a temporary workspace. No model key is required.
 
 For your own project, open **Today → Watches → New watch** in the personal web app. Set a check time, link a goal step and choose the memory that defines success. If that decision changes, review the evidence before asking another agent to act.
 
@@ -124,7 +134,7 @@ Built-in workers handle approved text tasks. Providers may charge for usage. For
 
 **Does the answer match the evidence?** [Try a fixed-total check](docs/personal.md#check-a-threshold-before-sending) to see the calculation in the preview. To evaluate a pair of local models, follow the [live evaluation guide in Chinese](docs/live-eval.zh-CN.md). Check what each model received and grade the answers separately.
 
-### Upgrade to v3.2.0
+### Upgrade to v3.3.0
 
 Let active tasks finish. Stop the service and workers, then use the previous version to back up [personal data](docs/backup.md) and [project journals](docs/project-backup.md) separately. Replace the app, restart clients, pair phones again and re-enable alerts. Reconnect custom APIs on the computer.
 
@@ -144,7 +154,7 @@ Let active tasks finish. Stop the service and workers, then use the previous ver
 
 ### Continue on a new computer
 
-Install v3.2.0 on both computers and pause all writers. The v2.2.0 app cannot open new project backups. Adjust the project paths below. On the old computer, run this outside the checkout to back up notes, tasks and every revision of a project decision.
+Install v3.3.0 on both computers and pause all writers. The v2.2.0 app cannot open new project backups. Adjust the project paths below. On the old computer, run this outside the checkout to back up notes, tasks and every revision of a project decision.
 
 ```sh
 contextdock --project ./old-checkout project backup ./work.cdenc
@@ -321,15 +331,15 @@ Restart each client and review the project trust prompts. VS Code, Gemini CLI an
 
 [Personal guide](docs/personal.md) · [Project guide](docs/projects.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v3.2.0
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/ContextDock-3.2.0-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/ContextDock-3.2.0-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/ContextDock-3.2.0-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/ContextDock-3.2.0-linux-x86_64.tar.gz
-[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/ContextDock-3.2.0-Quickstart.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/ContextDock-3.2.0.zip
-[android]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/ContextDock-3.2.0-android-test.apk
-[ios]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/ContextDock-3.2.0-ios-unsigned.ipa
-[sim]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/ContextDock-3.2.0-ios-simulator.zip
-[wheel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/contextdock-3.2.0-py3-none-any.whl
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v3.3.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/ContextDock-3.3.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/ContextDock-3.3.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/ContextDock-3.3.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/ContextDock-3.3.0-linux-x86_64.tar.gz
+[quickstart]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/ContextDock-3.3.0-Quickstart.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/ContextDock-3.3.0.zip
+[android]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/ContextDock-3.3.0-android-test.apk
+[ios]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/ContextDock-3.3.0-ios-unsigned.ipa
+[sim]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/ContextDock-3.3.0-ios-simulator.zip
+[wheel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/contextdock-3.3.0-py3-none-any.whl

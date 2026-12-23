@@ -3,6 +3,8 @@
 import argparse
 import os
 from contextlib import closing
+from datetime import UTC, datetime
+from email.message import EmailMessage
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -10,7 +12,7 @@ from loopback_https import HOST, Proxy, certificate, running
 from playwright.sync_api import expect, sync_playwright
 from stream_demo import seed
 
-from contextdock import assistant, reminders, secretary, stream
+from contextdock import assistant, autonomy, reminders, secretary, stream
 from contextdock.listener import AddressHTTPServer
 from contextdock.remote import make_remote_server
 
@@ -39,6 +41,90 @@ def fits(page, shots, name):
         shots.mkdir(exist_ok=True, parents=True)
         page.wait_for_timeout(200)
         page.screenshot(path=shots / f"secretary-{name}.png")
+
+
+def progress(page, app, width, shots):
+    find = page.locator
+    intro = find(".sec-panel .stream-intro")
+    button = lambda label: find("#sec-schedule").get_by_role("button", name=label, exact=True)
+
+    def plan():
+        button("委托排期").click()
+        expect(find("#sec-calendar-free")).not_to_be_checked()
+        find("#sec-calendar-free").check()
+        find("#sec-minutes").fill("75")
+        fits(page, shots, f"delegate-{width}")
+        find("#sec-authorize").click()
+
+    find("#sec-progress").click()
+    find("#sec-status").select_option("waiting")
+    expect(find("#sec-why")).to_be_hidden()
+    find("#sec-outcome").fill("已发出验收表，等待终端团队回复")
+    find("#sec-evidence").fill("任务单 OR825")
+    find("#sec-next").fill("追踪回执")
+    find("#sec-save-progress").click()
+    expect(intro).to_contain_text("待确认 · 等回复")
+    expect(intro).to_contain_text("任务单 OR825")
+    plan()
+    expect(find("#sec-schedule")).to_contain_text("待核对 · 等回复")
+    expect(button("本次已做完")).to_have_count(0)
+    find("#sec-list").click()
+    expect(find(".sec-focus")).to_have_text("排期需调整")
+    find(".sec-panel .stream-card").first.click()
+    button("撤销委托").click()
+    expect(find("#sec-schedule")).to_contain_text("已撤销")
+    for year, choice in ((2022, "remind"), (2024, "brief")):
+        for day in (5, 8, 11):
+            secretary.choose(
+                app, "澄海", choice, f"notes-{year}-{day}", now=datetime(year, 3, day, tzinfo=UTC)
+            )
+    find("#sec-progress").click()
+    find("#sec-status").select_option("changed")
+    find("#sec-why").fill("改用两台真机交叉验收，避免误报")
+    find("#sec-outcome").fill("自动测试覆盖不到锁屏状态")
+    find("#sec-next").fill("向负责人确认两台设备")
+    fits(page, shots, f"progress-{width}")
+    find("#sec-save-progress").click()
+    expect(intro).to_contain_text("下一步 · 向负责人确认两台设备")
+    find("#sec-previous summary").click()
+    expect(find("#sec-previous")).to_contain_text("我担心赶进度会漏掉锁屏验收")
+    find("#sec-patterns summary").click()
+    expect(find("#sec-patterns")).to_contain_text("2024 · 有变化 · 静默整理")
+    plan()
+    expect(find("#sec-schedule")).to_contain_text("已排期")
+    expect(find("#sec-schedule")).to_contain_text("75 分钟")
+    fits(page, shots, f"planned-{width}")
+    button("本次已做完").click()
+    expect(find("#sec-schedule")).to_contain_text("本次已完成")
+    assert secretary.show(app, 1)["intent"]["state"] == "active"
+    assert autonomy.overview(app)["grants"][0]["state"] == "done"
+    assert secretary.show(app, 1)["intent"]["revision"] == 6
+
+
+def links(page, app, width, shots, root):
+    # Distinct mail and calendar collectors, no direct inserts or fake responses.
+    mail = EmailMessage()
+    mail["Subject"] = "OR825 contract renewal"
+    mail["Date"] = "Sun, 17 May 2026 09:00:00 +0800"
+    mail["Message-ID"] = "<example@office.test>"
+    mail.set_content("Renewal requested")
+    (root / "in.eml").write_bytes(mail.as_bytes())
+    (root / "calendar.ics").write_text(
+        "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:one\nSUMMARY:OR825 contract extension\n"
+        "DTSTART:20260518T140000Z\nEND:VEVENT\nEND:VCALENDAR\n"
+    )
+    for kind, path in (("mail", root / "in.eml"), ("calendar", root / "calendar.ics")):
+        source = stream.connect(app, kind, path, stream.connect(app, kind, path)["digest"])
+    find = page.locator
+    find("#sec-edit").click()
+    find("#sec-topic").fill("OR825 contract renewal")
+    find("#sec-save").click()
+    find("#sec-links summary").click()
+    expect(find("#sec-links")).to_contain_text("OR825 contract extension")
+    fits(page, shots, f"cross-source-{width}")
+    stream.disconnect(app, source["id"])
+    expect(find("#sec-links")).to_have_count(0, timeout=16000)
+    expect(find(".sec-panel")).not_to_contain_text("OR825 contract extension")
 
 
 def local(browser, app, width, shots):
@@ -87,6 +173,7 @@ def local(browser, app, width, shots):
         assert check["reviews"][0]["decision"] == "remind"
         find("#sec-list").click()
         expect(find(".sec-panel .stream-card")).to_contain_text("待你核对")
+        expect(find(".sec-focus")).to_have_text("到期提醒")
         find(".sec-panel .stream-card").click()
         expect(find(".sec-review")).to_contain_text("先对照测试记录")
         press("已处理")
@@ -112,6 +199,10 @@ def local(browser, app, width, shots):
         find("#sec-history .sec-cite").first.scroll_into_view_if_needed()
         fits(page, shots, f"history-{width}")
         assert secretary.show(app, 1)["intent"]["revision"] == 4
+        progress(page, app, width, shots)
+        if width == 1280:
+            with TemporaryDirectory() as folder:
+                links(page, app, width, shots, Path(folder))
         assert not errors, errors
         page.close()
 
@@ -144,6 +235,9 @@ def remote(browser, tls, app, shots):
             find(".sec-panel .stream-card").tap()
             expect(find(".sec-panel .stream-intro")).to_contain_text("向负责人确认")
             expect(find("#sec-edit")).to_have_count(0)
+            expect(find("#sec-progress")).to_have_count(0)
+            expect(find("#sec-schedule")).to_have_count(0)
+            expect(find(".sec-result")).to_contain_text("自动测试覆盖不到锁屏状态")
             expect(find(".sec-panel button")).to_have_count(0)
             find("#sec-context summary").first.tap()
             expect(find("#sec-context")).to_contain_text("允许模拟推送")

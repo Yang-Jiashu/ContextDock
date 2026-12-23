@@ -1,4 +1,4 @@
-"""Small, read-only views of explicit links in one personal SQLite journal."""
+"""Bounded views distinguishing explicit links and tentative semantic matches."""
 
 import hashlib
 import json
@@ -413,6 +413,20 @@ class _Projection:
         if len(edges) > _MAX_EDGES:
             self.limited = True
             edges = _trim_edges(nodes, edges)
+        if "topic" in self.links:
+            ids = [i for k, i in self.nodes if k == "signal"]
+            edges = stream_graph.enrich(self.db, edges, ids)
+            # Semantic quotes are optional in a large projection. Keep the
+            # original payload bound and never mislabel a hypothesis as fact.
+            for index, e in enumerate(edges):
+                if e["kind"] != "semantic":
+                    continue
+                extra = max(0, len(json.dumps(e, ensure_ascii=False).encode()) + 2 - 128)
+                if self.remaining >= extra:
+                    self.remaining -= extra
+                else:
+                    self.limited = True
+                    edges[index] = {key: e[key] for key in ("source", "target", "kind")}
         return {"nodes": nodes, "edges": edges}
 
 

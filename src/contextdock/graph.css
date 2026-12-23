@@ -283,3 +283,8 @@ html[data-theme=dark] .map-memory { --spot:#efb49c; --wash:#412f2b }
 @keyframes map-appear { from { opacity:0 } }
 @keyframes map-slide { from { opacity:0; transform:translateY(5px) } }
 @keyframes map-focus { 0% { transform:scale(.78) } 55% { transform:scale(1.26) } }
+
+.map-inference{padding:0 12px 9px;margin:6px 0;border-radius:14px;background:var(--surface);border:1px dashed var(--map-edge);overflow-wrap:anywhere}
+.map-inference summary{font-size:13px;font-weight:600;cursor:pointer;color:var(--accent);padding:5px 0}
+.map-inference details>small{display:block;color:var(--muted);padding:5px 0}
+.map-inference blockquote{margin:0 0 7px;padding:2px 9px;white-space:pre-line;font-size:14px;line-height:1.55;border-left:2px solid var(--map-route)}

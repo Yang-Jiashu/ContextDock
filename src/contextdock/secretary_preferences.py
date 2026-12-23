@@ -7,19 +7,79 @@ from . import personal
 from .stream_perspective import facets
 
 
+def _patterns(votes, grouped):
+    """Compare independent dates between years, with pointers to source records."""
+    by_year = {}
+    evidence = {}
+    for vote in votes:
+        day = vote["at"][:10]
+        if day in evidence:
+            continue
+        evidence[day] = vote["source"]
+        by_year.setdefault(day[:4], []).append(day)
+    previous = None
+    patterns = []
+    for year in sorted(by_year):
+        days = by_year[year]
+        unique = {day: next(iter(grouped[day])) for day in days if len(grouped[day]) == 1}
+        counts = Counter(unique.values())
+        leading, support = counts.most_common(1)[0] if counts else (None, 0)
+        enough = support >= 3 and support * 4 >= len(days) * 3
+        signal = "insufficient"
+        if enough:
+            if previous is None:
+                signal = "first"
+            else:
+                signal = "consistent" if previous == leading else "shift"
+            previous = leading
+        examples = [evidence[day] for day, value in unique.items() if value == leading][:3]
+        patterns.append(
+            {
+                "year": year,
+                "leading": leading if enough else None,
+                "days": len(days),
+                "support": support,
+                "conflicted": len(days) - len(unique),
+                "signal": signal,
+                "evidence": examples if enough else [],
+            }
+        )
+    return patterns
+
+
 def profile(db, topic, now):
-    # No historical cutoff on owner choices. Revisions replace an explicit
-    # preference only through a fresh explicit choice or 'forget'.
+    # ID order protects the latest instruction across clock changes. A
+    # future-dated replacement suspends automatic alerts until the clock
+    # catches up, rather than silently reverting to an old instruction.
     votes = []
+    explicit = None
+    active = {}
+    latest_at = None
     if personal._exists(db, "secretary_choices"):
-        votes = [
-            dict(v)
-            for v in db.execute(
-                "SELECT value,source,at,explicit FROM secretary_choices WHERE topic=? AND at<=? ORDER BY at DESC,id DESC",
-                (topic, now.isoformat()),
-            )
-        ]
-    explicit = next((v for v in votes if v["explicit"]), None)
+        floor = 0
+        if personal._exists(db, "secretary_choice_floor"):
+            row = db.execute(
+                "SELECT through_id FROM secretary_choice_floor WHERE topic=?", (topic,)
+            ).fetchone()
+            floor = row[0] if row else 0
+        order = db.execute(
+            "SELECT id,at FROM secretary_choices WHERE topic=? AND explicit=1 AND id>? ORDER BY id DESC LIMIT 1",
+            (topic, floor),
+        ).fetchone()
+        stamp = now.isoformat()
+        eligible = not order or order["at"] <= stamp
+        for row in db.execute(
+            "SELECT id,value,source,at,explicit FROM secretary_choices WHERE topic=? AND at<=? ORDER BY at DESC,id DESC",
+            (topic, stamp),
+        ):
+            vote = dict(row)
+            ident = vote.pop("id")
+            votes.append(vote)
+            if eligible and ident > floor:
+                latest_at = latest_at or vote["at"]
+                active.setdefault(vote["at"][:10], set()).add(vote["value"])
+                if order and ident == order["id"]:
+                    explicit = vote
     # Stream feedback is revocable. Read it in place, don't cache private rows
     # or re-interpret 'useful' as permission to interrupt someone.
     feedback = []
@@ -37,7 +97,7 @@ def profile(db, topic, now):
     for v in votes:
         grouped.setdefault(v["at"][:10], set()).add(v["value"])
         years.setdefault(v["at"][:4], Counter())[v["value"]] += 1
-    daily = [next(iter(s)) if len(s) == 1 else None for s in grouped.values()]
+    daily = [next(iter(s)) if len(s) == 1 else None for s in active.values()]
     recent = daily[:5]
     observed = Counter(v["value"] for v in votes)
     origin = "unknown"
@@ -58,9 +118,7 @@ def profile(db, topic, now):
         elif len(set(recent)) > 1 or candidate is None:
             origin = "changing"
     stale = bool(
-        votes
-        and not explicit
-        and now - datetime.fromisoformat(votes[0]["at"]) > timedelta(days=180)
+        latest_at and not explicit and now - datetime.fromisoformat(latest_at) > timedelta(days=180)
     )
     recent_votes = [
         f["action"] for f in feedback if now - datetime.fromisoformat(f["at"]) <= timedelta(days=30)
@@ -74,7 +132,8 @@ def profile(db, topic, now):
         "value": value,
         "confidence": confidence,
         "evidence_count": len(votes),
-        "distinct_days": len(daily),
+        "distinct_days": len(grouped),
+        "patterns": _patterns(votes, grouped),
         "years": {year: dict(counts) for year, counts in years.items()},
         "observed": dict(observed),
         "stale": stale,

@@ -12,7 +12,7 @@ import os
 import re
 import stat
 import subprocess
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from email import policy
 from email.errors import MessageError
 from email.parser import BytesParser
@@ -71,15 +71,32 @@ def _line(value):
     return " ".join(_text(value, "source field", 12_000).split())
 
 
-def _record(key, at, title, text, topic=None):
+def _record(key, at, title, text, topic=None, *, until=None):
     title = _line(title)
-    return {
+    record = {
         "key": _identifier(key),
         "at": _stamp(at),
         "title": title[:160],
         "text": _text(text, "source text", 1800),
         "topic": (_line(topic) if topic is not None else title)[:100],
     }
+
+    if until is not None:
+        # YYYY-MM-DD is an exclusive floating date. Timed ends must carry offsets.
+        stamp = datetime.fromisoformat(record["at"])
+        if isinstance(until, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", until):
+            if (
+                stamp.time() != datetime.min.time()
+                or datetime.fromisoformat(until).date() <= stamp.date()
+            ):
+                raise _SourceError("Invalid all-day event boundary.")
+            record["until"] = until
+        else:
+            finish = _stamp(until)
+            if datetime.fromisoformat(finish) <= stamp:
+                raise _SourceError("Calendar end must be after its start")
+            record["until"] = finish
+    return record
 
 
 def _chunks(key, at, title, text, topic=None):
@@ -225,6 +242,45 @@ def _start(line, val):
     return datetime.strptime(val, "%Y%m%dT%H%M%S").replace(tzinfo=ZoneInfo(zone[1]))
 
 
+def _duration_end(start, value, all_day):
+    # RFC 5545 uses nominal weeks/days, then elapsed hours/minutes/seconds.
+    # Applying these separately preserves dates across a DST transition.
+    parts = re.fullmatch(
+        r"\+?P(?:(?P<w>[0-9]{1,8})W|(?:(?P<d>[0-9]{1,8})D)?"
+        r"(?:T(?:(?P<h>[0-9]{1,8})H)?(?:(?P<m>[0-9]{1,8})M)?(?:(?P<s>[0-9]{1,8})S)?)?)",
+        value,
+    )
+    if not parts or value.endswith("T") or (all_day and "T" in value):
+        raise _SourceError("Use a positive calendar duration or an explicit end.")
+    weeks, days, hours, minutes, seconds = (int(x or 0) for x in parts.groups())
+    local = start + timedelta(weeks=weeks, days=days)
+    if local.utcoffset() != local.replace(fold=1).utcoffset():
+        raise _SourceError("Provide an explicit end for a clock transition.")
+    return local.astimezone(UTC) + timedelta(hours=hours, minutes=minutes, seconds=seconds)
+
+
+def _event_end(fields):
+    start = fields["DTSTART"]
+    all_day = fields["DTSTART_DATE"]
+    if "DTEND" in fields and "DURATION" in fields:
+        raise _SourceError("Specify only one of DTEND or DURATION.")
+    if "DTEND" in fields:
+        if all_day != fields["DTEND_DATE"]:
+            raise _SourceError("Calendar start and end must both be dates or both be times.")
+        end = fields["DTEND"]
+    elif "DURATION" in fields:
+        end = _duration_end(start, fields["DURATION"], all_day)
+    elif all_day:
+        end = start + timedelta(days=1)
+    else:
+        return None
+    if end.astimezone(UTC) <= start.astimezone(UTC):
+        raise _SourceError("Calendar end must be after its start")
+    # Date-only ICS boundaries float in local time. Preserve that distinction
+    # through collection into JSONL while retaining the existing record ID.
+    return end.date().isoformat() if all_day else _stamp(end)
+
+
 def _calendar(text):
     # Read only event fields, never alarm commands, links or attachments.
     stack, fields = [], {}
@@ -248,23 +304,25 @@ def _calendar(text):
             if not stack or stack.pop() != value:
                 raise _SourceError("Mismatched calendar boundaries.")
             if value == "VEVENT" and fields.get("STATUS") != "CANCELLED":
-                title = fields["SUMMARY"]
                 yield _record(
                     _id(_line(fields["UID"])),
                     fields["DTSTART"],
-                    title,
-                    fields.get("DESCRIPTION") or title,
+                    fields["SUMMARY"],
+                    fields.get("DESCRIPTION") or fields["SUMMARY"],
+                    until=_event_end(fields),
                 )
             closed = not stack
         elif stack == ["VCALENDAR", "VEVENT"]:
             if name in ("RRULE", "RDATE", "RECURRENCE-ID"):
                 raise _SourceError("Expand repeating events into distinct UIDs before import.")
-            if name in ("UID", "SUMMARY", "DTSTART", "DESCRIPTION", "STATUS"):
+            if name in ("UID", "SUMMARY", "DTSTART", "DTEND", "DURATION", "DESCRIPTION", "STATUS"):
                 if name in fields:
                     raise _SourceError("Duplicate calendar property.")
+                if name in ("DTSTART", "DTEND"):
+                    fields[name + "_DATE"] = bool(re.fullmatch(r"\d{8}", value))
                 fields[name] = (
                     _start(prop, value)
-                    if name == "DTSTART"
+                    if name in ("DTSTART", "DTEND")
                     else re.sub(r"\\([nN,;\\])", lambda m: "\n" if m[1] in "nN" else m[1], value)
                 )
     if stack or not closed:
@@ -292,7 +350,11 @@ def _collected(kind, raw):
         raise _SourceError("Invalid or incomplete collector snapshot.")
     for line in body.splitlines():
         row = _load(line)
-        if not isinstance(row, dict) or _record(**row) != row:
+        if (
+            not isinstance(row, dict)
+            or (kind != "calendar" and "until" in row)
+            or _record(**row) != row
+        ):
             raise _SourceError("Malformed collector record.")
         yield row
 

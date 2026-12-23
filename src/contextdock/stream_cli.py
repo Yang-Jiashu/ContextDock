@@ -17,7 +17,28 @@ def register(commands):
         "source_id", type=int
     )
     sub.add_parser("sources", help="List connected local paths and health")
-    sub.add_parser("graph", help="Read live cross-source topic links and timestamps")
+    sub.add_parser("graph", help="Read live topic and semantic links and their evidence")
+    relate = sub.add_parser(
+        "relate", allow_abbrev=False, help="Review ambiguous pairs with a local model. No actions"
+    )
+    relate.add_argument("--model", required=True)
+    relate.add_argument(
+        "--port", required=True, type=int, help="Local JSON Schema server on 127.0.0.1"
+    )
+    relate.add_argument("--limit", type=int, default=4, help="Pairs per cycle, 1–6")
+    relate.add_argument(
+        "--discover",
+        action="store_true",
+        help="Include nearby cross-source pairs without common words",
+    )
+    relate.add_argument("--force", action="store_true", help="Retry previous abstentions")
+    relate.add_argument("--watch", action="store_true", help="Stay running to review new snapshots")
+    relate.add_argument("--interval", type=int, default=60, help="Seconds between cycles, 10–3600")
+    for mode in ("reject-link", "restore-link"):
+        edge = sub.add_parser(mode, help="Dismiss a semantic link or undo a dismissal")
+        edge.add_argument("source")
+        edge.add_argument("target")
+    sub.add_parser("clear-model-links", help="Remove locally inferred model links")
     sub.add_parser("sync", help="Refresh authorized snapshots once")
     sub.add_parser(
         "perspective", help="Inspect recent goals, changes and trend evidence locally"
@@ -105,6 +126,41 @@ def run(args):
             return {"sources": stream.sources(store, paths=True)}
         if op == "configure":
             return stream.configure(store, mobile=args.mobile, alerts=args.alerts)
+        if op in ("reject-link", "restore-link", "clear-model-links"):
+            from . import stream_graph
+
+            if op == "clear-model-links":
+                return stream_graph.clear_model(store)
+            action = stream_graph.reject if op == "reject-link" else stream_graph.restore
+            return action(store, args.source, args.target)
+        if op == "relate":
+            from . import link_review
+
+            if not 10 <= args.interval <= 3600 or (args.watch and args.force):
+                raise ValueError(
+                    "Use an interval of 10–3600 seconds. Use --force only for one pass"
+                )
+            if not 1 <= args.limit <= 6 or not 1024 <= args.port <= 65535:
+                raise ValueError("Use 1–6 pairs and a loopback port of 1024–65535")
+            while True:
+                stream.sync(store)
+                try:
+                    result = link_review.review(
+                        store,
+                        model=args.model,
+                        port=args.port,
+                        limit=args.limit,
+                        force=args.force,
+                        discover=args.discover,
+                    )
+                except (ValueError, OSError):
+                    if not args.watch:
+                        raise
+                    result = {"error": "Review deferred. Check the local model and retry."}
+                if not args.watch:
+                    return result
+                print(json.dumps(result), flush=True)
+                time.sleep(args.interval)
         if op == "graph":
             from . import stream_graph
 

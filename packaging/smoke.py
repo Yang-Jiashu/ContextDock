@@ -25,6 +25,12 @@ def check(binary: Path) -> None:
         "case_graph",
         "collector",
         "google_source",
+        "autonomy",
+        "autonomy_cli",
+        "autonomy_clock",
+        "link_review",
+        "secretary_recall",
+        "semantic",
         "secretary",
         "secretary_backup",
         "secretary_clock",
@@ -127,6 +133,9 @@ def check(binary: Path) -> None:
                 [str(binary), *args], cwd=project, env=env, encoding="utf-8", timeout=90
             )
 
+        assert "--deadline" in run("autonomy", "grant", "--help")
+        assert "--discover" in run("stream", "relate", "--help")
+        assert "--outcome" in run("secretary", "checkpoint", "--help")
         assert "--worker" in run("remote", "--help")
         worker_help = run("worker", "--help")
         for engine in ("codex", "claude", "dsh", "deepseek", "api", "ollama", "stdio"):

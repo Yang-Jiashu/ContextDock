@@ -122,3 +122,144 @@ def test_source_type_must_differ_and_long_messages_do_not_duplicate(tmp_path):
         calendar(plan, "春季展会验收")
         attach(store, "calendar", plan)
         assert len(stream_graph.snapshot(store)["edges"]) == 1
+
+
+def _pair(store, root, left, right):
+    note, plan = root / "mail.eml", root / "calendar.ics"
+    mail(note, left)
+    calendar(plan, right)
+    attach(store, "mail", note)
+    return attach(store, "calendar", plan)
+
+
+def test_live_implicit_conflict_feedback_and_revision(tmp_path, capsys):
+    home = tmp_path / "home"
+    topic = "鹊桥项目报销已批准"
+    with closing(assistant.workspace(None, home)) as store:
+        ident = _pair(store, tmp_path, topic, "鹊桥项目审批不通过")
+        [edge] = stream_graph.snapshot(store)["edges"]
+        assert edge["kind"] == "semantic"
+        assert edge["basis"] == "rule" and edge["relation"] == "conflict"
+        assert edge["source_quote"] == topic
+        assert edge["target_quote"] == "鹊桥项目审批不通过"
+        with stream.transaction(store) as db:
+            assert stream_graph.live_related(db, topic)[0]["relation"] == "conflict"
+            assert topic not in db.execute("SELECT evidence FROM stream_semantics").fetchone()[0]
+        assert context_graph.graph(store, query="", focus="", local=True)["edges"] == [edge]
+        stream.configure(store, mobile="on")
+        url = "/api/personal/stream_reject_link"
+        data = {k: edge[k] for k in ("source", "target", "source_version", "target_version")}
+        with pytest.raises(ValueError):
+            assistant.mutate(store, url, data, "test")
+        with pytest.raises(ValueError):
+            assistant.mutate(store, url, {**data, "source_version": 50}, "test", local=True)
+        assistant.mutate(store, url, data, "test", local=True)
+        stream.sync(store)
+        assert not stream_graph.snapshot(store)["edges"]
+        assert not stream_graph.candidates(store, discover=True)
+        with stream.transaction(store) as db:
+            assert not stream_graph.live_related(db, topic)
+        for action, expected in (("restore-link", "restored"), ("reject-link", "rejected")):
+            assert (
+                cli.main(
+                    [
+                        "--home",
+                        str(home),
+                        "--envelope",
+                        "stream",
+                        action,
+                        edge["source"],
+                        edge["target"],
+                    ]
+                )
+                == 0
+            )
+            assert json.loads(capsys.readouterr().out)["result"][expected]
+            assert bool(stream_graph.snapshot(store)["edges"]) == (action == "restore-link")
+        calendar(tmp_path / "calendar.ics", "鹊桥项目审批已通过")
+        stream.sync(store)
+        [new] = stream_graph.snapshot(store)["edges"]
+        assert new["target_version"] > edge["target_version"]
+        assert new["relation"] == "supports"
+        stream.disconnect(store, ident)
+        with stream.transaction(store) as db:
+            assert not stream_graph.live_related(db, topic)
+
+
+@pytest.mark.parametrize(
+    "left,right,discover",
+    [
+        ("Nacre OR-825 sample overdue", "Threshold for OR-825", False),
+        ("山谷低温预警", "户外排练改在室内", True),
+    ],
+)
+def test_local_review_validates_evidence_and_withdraws_stale_pairs(tmp_path, left, right, discover):
+    with closing(assistant.workspace(None, tmp_path / "home")) as store:
+        _pair(store, tmp_path, left, right)
+        assert not stream_graph.snapshot(store)["edges"]
+        assert bool(stream_graph.candidates(store)) == (not discover)
+        [pair] = stream_graph.candidates(store, discover=discover)
+        edge = {k: pair[k]["id"] for k in pair}
+        edge.update(
+            source_version=pair["source"]["version"],
+            target_version=pair["target"]["version"],
+            source_quote=left,
+            target_quote=right,
+            relation="depends",
+            confidence=0.91,
+        )
+        if discover:
+            assert stream_graph.apply_model(store, [edge])["ignored"] == 1
+        invalid = [
+            dict(edge, **change)
+            for change in (
+                {"target_version": 200},
+                {"source": True},
+                {"confidence": 0.74},
+                {"confidence": float("nan")},
+                {"relation": "execute"},
+                {"source_quote": "invented premise"},
+                {"target_quote": ""},
+            )
+        ]
+        assert stream_graph.apply_model(store, invalid + [edge, edge], discover=discover) == {
+            "accepted": 1,
+            "ignored": len(invalid) + 1,
+        }
+        assert not stream_graph.candidates(store, discover=True)
+        stream.sync(store)
+        [current] = stream_graph.snapshot(store)["edges"]
+        assert current["basis"] == "model" and current.get("discovered", False) == discover
+        assert current["source_quote"] == left
+        assert stream_graph.clear_model(store)["removed"] == 1
+        assert not stream_graph.snapshot(store)["edges"]
+        assert (
+            stream_graph.apply_model(
+                store, [dict(edge, source_quote="mail body")], discover=discover
+            )["accepted"]
+            == 1
+        )
+        calendar(tmp_path / "calendar.ics", right + " revised")
+        stream.sync(store)
+        assert not stream_graph.snapshot(store)["edges"]
+        assert stream_graph.apply_model(store, [edge], discover=discover)["accepted"] == 0
+
+
+@pytest.mark.parametrize(
+    "left,right,relation",
+    [
+        ("OR824 配送物流", "OR824 shipment confirmed", "related"),
+        ("Orchid contract renewal", "Orchid contract extension moved to Monday", "change"),
+        ("Orchid renewal only if funded", "Orchid contract extension", "depends"),
+        ("蓝鹊工程 合约续签", "蓝鹊工程 服务续约", "related"),
+        ("OR-824 shipment delayed", "OR-825 delivery confirmed", None),
+    ],
+)
+def test_implicit_bilingual_links(tmp_path, left, right, relation):
+    with closing(assistant.workspace(None, tmp_path / "home")) as store:
+        _pair(store, tmp_path, left, right)
+        edges = stream_graph.snapshot(store)["edges"]
+        if relation is None:
+            assert not edges and not stream_graph.candidates(store, discover=True)
+        else:
+            assert [e["relation"] for e in edges] == [relation]

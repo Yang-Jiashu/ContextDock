@@ -4,6 +4,8 @@
 
 You saved “One camera and one lens on bike rides.” Which reply prompted it? Did you include that preference when you asked another assistant to check your packing list? **Graph** lets you answer both questions from the records on your computer. Browsing, finding paths and preparing excerpts work without a model.
 
+Connected sources can produce [inferred links](semantics.md). Inspect both quotes in the graph and dismiss mistakes. Local model review for differently worded evidence is opt-in.
+
 ## Find the right records
 
 1. Open the personal web app on your computer or paired phone. To start locally, run `contextdock personal --open`. Select **Graph** at the top. Opening it from an existing chat starts with that chat.

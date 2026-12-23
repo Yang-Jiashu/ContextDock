@@ -40,9 +40,25 @@ def register(commands):
         True,
     )
     subs.add_parser("list", help="Current intentions and recent reviews")
+    subs.add_parser("focus", help="Pick one decision for the owner, or stay quiet")
     view = subs.add_parser("show", help="Review the timeline, constraints and evidence")
     view.add_argument("id", type=int)
     view.add_argument("--before", type=int, help="Older reviews below this cursor")
+    from .secretary_recall import STATUSES
+
+    subs.add_parser(
+        "recap", help="Recover the current mandate and distinguish superseded decisions"
+    ).add_argument("id", type=int)
+    mark = subs.add_parser(
+        "checkpoint", allow_abbrev=False, help="Record a milestone, outcome and the next step"
+    )
+    mark.add_argument("id", type=int)
+    mark.add_argument("--revision", type=int, required=True)
+    mark.add_argument("--status", choices=STATUSES, required=True)
+    mark.add_argument("--outcome", required=True)
+    mark.add_argument("--evidence", help="Private reference for this observation")
+    mark.add_argument("--next", help="Required except when completed")
+    mark.add_argument("--why", help="New reason, required only for changed")
     for op in ("revise", "pause", "resume", "finish", "stop", "ack"):
         cmd = subs.add_parser(
             op,
@@ -99,6 +115,10 @@ def run(args):
                 if result["reviews"]:
                     print(json.dumps(result, ensure_ascii=False), flush=True)
                 time.sleep(args.interval)
+        if op == "focus":
+            return {"focus": secretary.overview(store, prioritize=True).get("focus")}
+        if op == "recap":
+            return secretary.recap(store, args.id)
         if op == "preference":
             return secretary.preference(store, args.topic)
         if op == "forget-preference":

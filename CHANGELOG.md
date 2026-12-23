@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.3.0
+
+**[跨年意图、语义图谱与限权排期](docs/secretary-field.md)** · 记住当初为什么改主意，按新的约束安排下一步。可用 `contextdock secretary focus` 查看一件需要本人决定的事。
+
+- Inspect [inferred cross-source links](docs/semantics.md) with two literal excerpts. Local model review is opt-in. Corrections persist for the affected versions.
+- Record outcomes and superseded instructions with [secretary checkpoint and recap](docs/secretary.md). Annual summaries, withdrawal history and current intentions survive personal backup and restore.
+- [Delegate a private work block](docs/autonomy.md) within explicit time limits. Resolve competing priorities, move the same reminder and stop on calendar scope changes. Device grants and their alarms do not migrate.
+- Handle all-day ICS dates in the commitment timezone and account for multi-day durations. Prevent a missed or interrupted block from being scheduled twice. Editing notification cadence does not count as progress.
+- Desktop, CLI, web and companion downloads move together. Back up before upgrading. Keep source collectors running and re-pair phones as needed.
+
 ## 3.2.0
 
 **[《差一点》](docs/first-song.md)** · 一个月，两次关键决定。案例事件发生时即记录图谱，已授权数据源在同步时关联同主题的邮件和日程。新增[定期复核、可修正的长期偏好与跨年回放](docs/secretary.md)。

@@ -9,6 +9,7 @@ const DockGraph=(()=>{
   const names={
     step:["目标步骤","Goal step"],run:["执行记录","Step run"],turn:["对话轮次","Chat turn"],
     source:["记忆来源","Memory source"],used:["附在请求中","In request"],
+    semantic:["推测关联","Inferred link"],
     topic:["同主题","Same topic"],observed:["自动关联","Observed link"],related:["相关","Related"],supports:["支持","Supports"]
   };
   const captions={
@@ -337,6 +338,42 @@ const DockGraph=(()=>{
     if(options.length>6)box.append(filter);
     box.append(target,preview,save);
   }
+  function evidence(s,e,jump){
+    const labels={
+      conflict:["可能冲突","Possible conflict"],change:["可能有变更","Possible change"],
+      supports:["可能相互印证","May corroborate"],depends:["可能有前提","Possible dependency"],
+      related:["可能相关","Possibly related"]
+    };
+    const block=el("div","map-inference"),proof=el("details");
+    block.append(jump);
+    if(!e.source_quote||!e.target_quote)return block;
+    const origin=e.basis==="model"?tr("本机模型","Local model"):tr("本地规则","Local rule");
+    const strength=tr("匹配分","Match score")+" "+Math.round(e.confidence*100);
+    const summary=el("summary","",tr(...labels[e.relation])+" · "+strength);
+    proof.append(summary,el("small","",origin+" · "+tr("推测不代表授权","No authorization implied")));
+    for(const key of ["source","target"]){
+      const n=s.nodes.get(e[key]);
+      proof.append(el("small","",describe(n)+" · "+when(n.at)),el("blockquote","",e[key+"_quote"]));
+    }
+    if(!readOnly&&state?.phone?.local){
+      const reject=button("text",tr("这两条无关","Reject this link"),async()=>{
+        if(session!==s||s.pending||reject.disabled)return;
+        if(!confirm(tr("隐藏这两个版本之间的关联？原始记录会保留。","Hide this link for these two versions? Both records will remain.")))return;
+        loading(s,true);message("");
+        try{
+          await mutate("stream_reject_link",{source:e.source,target:e.target,
+            source_version:e.source_version,target_version:e.target_version});
+        }catch(error){
+          if(session===s)message(errorText(error));
+          return;
+        }finally{if(session===s)loading(s,false);}
+        if(session===s)await load(s.query);
+      });
+      proof.append(reject);
+    }
+    block.append(proof);
+    return block;
+  }
   function render(){
     const s=session,n=s.nodes.get(s.id);
     $("map-actions").hidden=!n;
@@ -352,7 +389,7 @@ const DockGraph=(()=>{
     info.append(el("small","",[n.agent,status,category,revision].filter(Boolean).join(" · ")));
     pane.replaceChildren(info,el("p","map-text",n.text));
     if(n.kind==="signal"){
-      pane.append(el("small","",n.origin+" · "+when(n.at)+" · "+tr("主题一致，未验证因果关系","Matching topic only. Causation unverified.")));
+      pane.append(el("small","",n.origin+" · "+when(n.at)+" · "+tr("关联仅供参考，请核对两边的原文。","Check both sources before relying on a link.")));
     }
     if(n.kind==="case"){
       pane.append(el("small","",tr("事件时间 ","Event ")+when(n.at)+" · "+tr("首次观察 ","First seen ")+when(n.observed_at)));
@@ -368,6 +405,7 @@ const DockGraph=(()=>{
       const other=s.nodes.get(out?e.target:e.source);
       const arrow=e.kind==="related"?"↔ ":out?"→ ":"← ";
       const jump=link(other,arrow+tr(...names[e.kind])+" · "+describe(other));
+      if(e.kind==="semantic"){rows.push(evidence(s,e,jump));continue;}
       if(readOnly||!["related","supports"].includes(e.kind)){rows.push(jump);continue;}
       connected.add(other.id);
       const row=el("div","map-linked");

@@ -81,12 +81,13 @@ def parser() -> argparse.ArgumentParser:
         )
     context_cli.register(commands)
     docthinker_bridge.register(commands)
-    from . import case_cli, secretary_cli, stream_cli
+    from . import autonomy_cli, case_cli, secretary_cli, stream_cli
 
     commands.add_parser(
         "collect",
         help="Read a selected Gmail, Google Calendar, IMAP, ICS or GitHub source. See contextdock collect --help",
     )
+    autonomy_cli.register(commands)
     case_cli.register(commands)
     secretary_cli.register(commands)
     stream_cli.register(commands)
@@ -502,6 +503,10 @@ def run(args) -> dict | None:
         from . import case_cli
 
         return case_cli.run(args)
+    if args.command == "autonomy":
+        from . import autonomy_cli
+
+        return autonomy_cli.run(args)
     if args.command == "secretary":
         from . import secretary_cli
 
@@ -887,6 +892,7 @@ def main(argv=None) -> int:
             "stream",
             "case",
             "secretary",
+            "autonomy",
             "export",
             "import",
             "info",

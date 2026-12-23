@@ -6,7 +6,7 @@ import os
 import time
 from pathlib import Path
 
-from . import secretary, stream
+from . import autonomy, secretary, stream
 from .store import Store
 
 _ASK = {"agent", "text", "thread_id", "memory_ids", "lang"}
@@ -16,6 +16,7 @@ _REF = {"watch_id", "expected_revision"}
 _FIELDS = {
     **stream.FIELDS,
     **secretary.FIELDS,
+    **autonomy.FIELDS,
     "watch_create": _WATCH | {"request_id"},
     "watch_edit": _WATCH | _REF,
     "watch_act": _REF | {"action", "until"},
@@ -131,12 +132,16 @@ def mutate(store, path, data, device, *, planner=None, local=False):
     key = path.removeprefix("/api/personal/")
     if key not in _FIELDS:
         raise ValueError("Unexpected or missing fields")
+    if key.startswith("autonomy_"):
+        if not local or not stream.eligible(store):
+            raise ValueError("Manage delegation on your computer")
+        return autonomy.web(store, key, data)
     if key.startswith("secretary_"):
         if not local and key not in {"secretary_list", "secretary_show"}:
             raise ValueError("Manage long-term commitments on the computer")
         if not stream.allowed(store, local):
             raise ValueError("Enable private stream access on this computer first")
-        return secretary.web(store, key, data)
+        return secretary.web(store, key, data, local=local)
     expected = _FIELDS[key]
     if key in {"preview", "send", "schedule"}:
         expected = expected | ({"step", "use_tools"} & data.keys())

@@ -138,8 +138,9 @@ def remove(store: Store, *, item_id: int) -> dict:
         from .secretary import reminder_changed
 
         _lookup(db, item_id)
-        reminder_changed(db, item_id, True)
         db.execute("UPDATE personal_todos SET title=NULL,due_at=NULL,done=1 WHERE id=?", (item_id,))
+        # Let the scheduling hook distinguish removal from a checked item.
+        reminder_changed(db, item_id, True)
         return {"id": item_id, "removed": True}
 
 

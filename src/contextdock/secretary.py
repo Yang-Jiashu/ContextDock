@@ -10,7 +10,7 @@ import json
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
-from . import goals, personal, reminders, stream
+from . import goals, personal, reminders, secretary_recall, stream
 from .secretary_clock import advance, schedule
 from .secretary_preferences import decide, perspective, profile
 from .store import clean
@@ -30,11 +30,16 @@ TABLES = {
         revision INTEGER NOT NULL, at TEXT NOT NULL, event TEXT NOT NULL, snapshot TEXT NOT NULL,
         PRIMARY KEY(intent_id,revision))""",
     ),
+    "secretary_milestones": (secretary_recall.DDL,),
     "secretary_choices": (
         """CREATE TABLE IF NOT EXISTS secretary_choices(
         id INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT NOT NULL, value TEXT NOT NULL, at TEXT NOT NULL,
         explicit INTEGER NOT NULL, source TEXT NOT NULL, UNIQUE(topic,source))""",
         "CREATE INDEX IF NOT EXISTS secretary_choices_topic ON secretary_choices(topic,at)",
+    ),
+    "secretary_choice_floor": (
+        """CREATE TABLE IF NOT EXISTS secretary_choice_floor(
+        topic TEXT PRIMARY KEY NOT NULL, through_id INTEGER NOT NULL)""",
     ),
     "secretary_reviews": (
         """CREATE TABLE IF NOT EXISTS secretary_reviews(
@@ -64,10 +69,12 @@ FIELDS = {
     "secretary_state": {"id", "revision", "state"},
     "secretary_list": set(),
     "secretary_show": {"id", "before"},
+    "secretary_checkpoint": {"id", "revision", "status", "outcome", "next", "why", "evidence"},
     "secretary_ack": {"id", "revision", "review_id"},
     "secretary_choose": {"topic", "value", "source", "explicit"},
 }
 _REQUIRED = {
+    "secretary_checkpoint": {"id", "revision", "status", "outcome"},
     "secretary_track": {"title", "why", "next", "at", "zone", "every"},
     "secretary_revise": {"id", "revision"},
     "secretary_show": {"id"},
@@ -149,6 +156,10 @@ def _record(db, ident, now, event):
         "INSERT INTO secretary_history VALUES(?,?,?,?,?)",
         (ident, intent["revision"], now.isoformat(), event, json.dumps(intent, ensure_ascii=False)),
     )
+    if intent["revision"] > 1 and personal._exists(db, "autonomy_grants"):
+        from . import autonomy
+
+        autonomy.invalidate(db, ident, now)
     return {"intent": intent}
 
 
@@ -229,6 +240,48 @@ def change(store, ident, revision, *, state=None, changes=None, now=None):
         return _record(db, ident, now, event)
 
 
+def checkpoint(
+    store, ident, revision, *, status, outcome, next=None, why=None, evidence="", now=None
+):
+    """Record the result and change the next step as one optimistic transaction."""
+    now = _time(now)
+    outcome, evidence = secretary_recall.validate(status, outcome, evidence)
+    if status == "completed":
+        if next is not None or why is not None:
+            raise ValueError("Completing an intent cannot open another step")
+    elif next is None:
+        raise ValueError("Specify the next step to preserve")
+    if (status == "changed") != (why is not None):
+        raise ValueError("Record a changed mandate with its new reason")
+    with _write(store) as db:
+        row = _row(db, ident, _id(revision))
+        if row["state"] in ("done", "stopped"):
+            raise ValueError("This intent has ended")
+        config = json.loads(row["config"])
+        if next is not None:
+            config["next"] = clean(next, "next", 240)
+        if why is not None:
+            new_why = clean(why, "why", 480)
+            if new_why == config["why"]:
+                raise ValueError("A changed mandate must include a new reason")
+            config["why"] = new_why
+        state = "done" if status == "completed" else row["state"]
+        due = None if state == "done" else row["next_at"]
+        _close(db, ident, now)
+        db.execute(
+            """UPDATE secretary_intents SET state=?,revision=revision+1,config=?,next_at=?
+                    WHERE id=?""",
+            (state, json.dumps(config, ensure_ascii=False), due, ident),
+        )
+        result = _record(db, ident, now, status)
+        db.execute(
+            "INSERT INTO secretary_milestones VALUES(?,?,?,?,?)",
+            (ident, revision + 1, status, outcome, evidence),
+        )
+        result["continuity"] = continuity(db, result["intent"], now)
+        return result
+
+
 def acknowledge(store, ident, revision, review_id, *, now=None):
     with _write(store) as db:
         intent = _intent(_row(db, ident, _id(revision)))
@@ -241,6 +294,10 @@ def acknowledge(store, ident, revision, review_id, *, now=None):
 
 def reminder_changed(db, item_id, done):
     """Keep to-do edits and their originating review in the same transaction."""
+    if personal._exists(db, "autonomy_grants"):
+        from . import autonomy
+
+        autonomy.reminder_changed(db, item_id, done)
     if not personal._exists(db, "secretary_reviews"):
         return
     if done:
@@ -330,11 +387,32 @@ def forget_preference(store, topic, *, source=None, now=None):
     with _write(store) as db:
         if source is None:
             count = db.execute("DELETE FROM secretary_choices WHERE topic=?", (topic,)).rowcount
+            db.execute("DELETE FROM secretary_choice_floor WHERE topic=?", (topic,))
         else:
+            source = clean(source, "source", 160)
+            # Retiring a standing order must not turn old observations or
+            # superseded instructions back into permission to interrupt.
+            latest = db.execute(
+                """SELECT source FROM secretary_choices WHERE topic=? AND explicit=1
+                   AND id>coalesce((SELECT through_id FROM secretary_choice_floor WHERE topic=?),0)
+                   ORDER BY id DESC LIMIT 1""",
+                (topic, topic),
+            ).fetchone()
+            if latest and source == latest[0]:
+                db.execute(
+                    """INSERT OR REPLACE INTO secretary_choice_floor(topic,through_id)
+                       SELECT ?, max(id) FROM secretary_choices WHERE topic=?""",
+                    (topic, topic),
+                )
             count = db.execute(
                 "DELETE FROM secretary_choices WHERE topic=? AND source=?",
-                (topic, clean(source, "source", 160)),
+                (topic, source),
             ).rowcount
+            db.execute(
+                """DELETE FROM secretary_choice_floor WHERE topic=? AND NOT EXISTS
+                   (SELECT 1 FROM secretary_choices WHERE topic=? AND id<=through_id)""",
+                (topic, topic),
+            )
         if count:
             _apply_preference(db, topic, _time(now))
         return {"deleted": count}
@@ -344,7 +422,68 @@ def _review(row):
     return {**dict(row), "open": bool(row["open"])}
 
 
-def overview(store):
+def _focus(db, intents, reviews, now):
+    """One reason to open the desk. A lead never upgrades permission or sends a push."""
+    from . import stream_graph
+
+    active = {i["id"]: i for i in intents if i["state"] == "active"}
+    if not active:
+        return None
+
+    def choice(ident, reason):
+        i = active[ident]
+        return {k: i[k] for k in ("id", "revision", "title", "why", "next")} | {"reason": reason}
+
+    if personal._exists(db, "autonomy_grants"):
+        row = db.execute(
+            """SELECT g.intent_id FROM autonomy_grants g
+            JOIN secretary_intents i ON i.id=g.intent_id AND i.revision=g.revision
+            WHERE i.state='active' AND g.state='review' AND g.deadline>?
+            ORDER BY priority DESC,deadline,g.id LIMIT 1""",
+            (now.isoformat(),),
+        ).fetchone()
+        if row:
+            return choice(row[0], "schedule")
+    pending = sorted(
+        (r for r in reviews if r["open"] and r["intent_id"] in active),
+        key=lambda r: (r["scheduled"], r["id"]),
+    )
+    for r in pending:
+        if r["decision"] == "review":
+            return choice(r["intent_id"], "owner")
+    # Read evidence live. Ignore historic imports, superseded claims and
+    # uncertain association-only links. Never store or broadcast this ranking.
+    related = stream_graph.live_topics(db, [i["topic"] for i in active.values()])
+    edits = dict(
+        db.execute("""SELECT i.id,h.at FROM secretary_intents i
+        JOIN secretary_history h ON i.id=h.intent_id AND i.revision=h.revision
+        WHERE i.state='active'""")
+    )
+    order = ("conflict", "depends", "change")
+    choices = []
+    for ident, i in active.items():
+        for edge in related.get(i["topic"], []):
+            relation = edge["relation"]
+            if relation not in order:
+                continue
+            seen = datetime.fromisoformat(edge["observed_at"])
+            occurred = datetime.fromisoformat(edge["target_at"])
+            if not (
+                max(datetime.fromisoformat(edits[ident]), now - timedelta(days=14)) <= seen <= now
+            ):
+                continue
+            if occurred < now - timedelta(days=14) or occurred > now + timedelta(days=14):
+                continue
+            choices.append((order.index(relation), i["next_at"], ident))
+    if choices:
+        level, _, ident = min(choices)
+        return choice(ident, order[level])
+    if pending:
+        return choice(pending[0]["intent_id"], "reminder")
+    return None
+
+
+def overview(store, *, prioritize=False, now=None):
     with stream.transaction(store) as db:
         if not personal._exists(db, "secretary_intents"):
             return {"intents": [], "reviews": []}
@@ -352,13 +491,45 @@ def overview(store):
                  ORDER BY state='active' DESC,state='paused' DESC,next_at,id""")
         recent = db.execute("""SELECT * FROM secretary_reviews WHERE open=1 OR id IN (
         SELECT id FROM secretary_reviews ORDER BY id DESC LIMIT 50) ORDER BY id DESC""")
-        return {"intents": [_intent(r) for r in rows], "reviews": [_review(r) for r in recent]}
+        result = {"intents": [_intent(r) for r in rows], "reviews": [_review(r) for r in recent]}
+        if prioritize:
+            result["focus"] = _focus(db, result["intents"], result["reviews"], _time(now))
+        return result
 
 
 def _live_context(db, topic, now):
     """Resolve leads only on read so revocations never leave a cached quote in the agenda."""
     leads = stream._rank(stream._snapshot(db), now=now)
     return [lead for lead in leads if lead["topic"] == topic][:3]
+
+
+def continuity(db, intent, now, preference=None):
+    if preference is None:
+        preference = profile(db, intent["topic"], now)
+    return secretary_recall.continuity(db, intent, now, preference)
+
+
+def _recall(db, intent, now, preference):
+    # Dynamic, separately authorized evidence. Never persist excerpts or use a
+    # semantic association to authorize a plan or change a standing instruction.
+    from . import stream_graph
+
+    result = continuity(db, intent, now, preference)
+    related = stream_graph.live_related(db, intent["topic"], limit=3)
+    if intent["state"] == "active" and any(link["relation"] == "conflict" for link in related):
+        result["uncertainties"].append("source_conflict")
+    return {"continuity": result, "related": related, "cues": perspective(intent)}
+
+
+def recap(store, ident, *, now=None):
+    with stream.transaction(store) as db:
+        intent = _intent(_row(db, ident))
+        now = _time(now)
+        preference = profile(db, intent["topic"], now)
+        return {
+            **_recall(db, intent, now, preference),
+            "patterns": preference["patterns"],
+        }
 
 
 def show(store, ident, *, before=None, now=None):
@@ -372,14 +543,16 @@ def show(store, ident, *, before=None, now=None):
             (ident, 2**63 - 1 if before is None else _id(before)),
         )
         items = [_review(r) for r in rows]
+        now = _time(now)
+        preference = profile(db, intent["topic"], now)
         return {
             "intent": intent,
             "history": [{**dict(h), "snapshot": json.loads(h["snapshot"])} for h in history],
             "reviews": items[:50],
             "next_before": items[49]["id"] if len(items) > 50 else None,
-            "preference": profile(db, intent["topic"], _time(now)),
-            "cues": perspective(intent),
-            "context": _live_context(db, intent["topic"], _time(now)),
+            "preference": preference,
+            **_recall(db, intent, now, preference),
+            "context": _live_context(db, intent["topic"], now),
         }
 
 
@@ -389,6 +562,12 @@ def _brief(db, intent, now):
     pieces = [intent["title"], intent["why"], intent["next"]]
     if intent["constraint"]:
         pieces.append(intent["constraint"])
+    latest = secretary_recall.latest(db, intent)
+    if latest:
+        name = {"progress": "进展", "waiting": "等待", "blocked": "受阻", "changed": "新决定"}[
+            latest["status"]
+        ]
+        pieces.append(f"{name} · {latest['outcome']}")
     linked = intent["goal_id"]
     if linked:
         found = goals._read(db, linked)
@@ -496,7 +675,7 @@ def tick(store, *, now=None):
         return {"reviews": [_run(db, row, now) for row in rows]}
 
 
-def web(store, op, data):
+def web(store, op, data, *, local=False):
     """Caller enforces local writes and explicitly authorized mobile reads."""
     if (
         op not in FIELDS
@@ -507,7 +686,7 @@ def web(store, op, data):
         raise ValueError("Invalid secretary operation")
     data = dict(data)
     if op == "secretary_list":
-        return overview(store)
+        return overview(store, prioritize=local)
     if op == "secretary_track":
         return track(store, **data)
     if op == "secretary_choose":
@@ -516,6 +695,8 @@ def web(store, op, data):
     if op == "secretary_show":
         return show(store, ident, **data)
     revision = data.pop("revision")
+    if op == "secretary_checkpoint":
+        return checkpoint(store, ident, revision, **data)
     if op == "secretary_ack":
         return acknowledge(store, ident, revision, data["review_id"])
     if op == "secretary_revise":

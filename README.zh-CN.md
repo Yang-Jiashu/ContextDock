@@ -1,5 +1,5 @@
 <p align="center">
-  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v3.2.0</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
+  <strong><a href="README.md">English</a></strong> · <a href="#下载">下载 v3.3.0</a> · <a href="docs/graph.zh-CN.md">图谱</a> · <a href="#手机远程管理">手机配对</a> · <a href="docs/projects.zh-CN.md">MCP</a>
 </p>
 
 <h1 align="center"><picture>
@@ -10,25 +10,35 @@
 
 [![播放 60 秒短片《差一点》](docs/brand/memory-graph.jpg)](docs/brand/ContextDock-MemoryGraph.mp4)
 
-<p align="center"><a href="https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/ContextDock-3.2.0-MemoryGraph.mp4">下载《差一点》 · 60 秒</a> · <a href="docs/first-song.md">复现这一个月</a> · <a href="docs/brand/film-credits.txt">影片与实测的区别</a></p>
+<p align="center"><a href="https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/ContextDock-3.3.0-MemoryGraph.mp4">下载《差一点》 · 60 秒</a> · <a href="docs/first-song.md">复现这一个月</a> · <a href="docs/brand/film-credits.txt">影片与实测的区别</a></p>
 
 **17:40，距离最晚出发还有 29 分钟。** 上两次，朋友邀请小林去听排练，他都没去。今天是首演。照常开周会，他会错过开场 17 分钟。小渡把两次婉拒、今天的日历和可行车次连起来，问他要不要先发周报、征询大家改为书面同步。第六个人撤回了同意，周会就继续保留。
 
 ContextDock 是在你电脑上运行的个人助理。你决定它可以观察什么、哪些事可以自己整理、哪些决定必须问你。短片是剧情演绎，配套实验使用加速时间、虚构人物、本地 Qwen3 和隔离的收发信及日历服务。
 
-[下载 v3.2.0][release] · [手机配对](docs/phone-check.zh-CN.md) · [长期记忆](docs/memory.zh-CN.md) · [连接 DocThinker](docs/docthinker.zh-CN.md) · [24 个 MCP 工具](docs/projects.zh-CN.md#24-个-mcp-工具)
+[下载 v3.3.0][release] · [手机配对](docs/phone-check.zh-CN.md) · [长期记忆](docs/memory.zh-CN.md) · [连接 DocThinker](docs/docthinker.zh-CN.md) · [24 个 MCP 工具](docs/projects.zh-CN.md#24-个-mcp-工具)
 
-## 3.2 · 把长期跟进交给小渡
+## 3.3 · 事情有变，下一步也要跟着变
+
+**外公今晚去接孩子，学校的代接名单里还没有他。** 一封邮件说只有登记过的家属才能接孩子。聊天里说外公的名字还没填进去，也提到他在学校附近订了球场。打开「今天 → 秘书」，小渡把代接资格排在前面，给出两条依据。订场的事不用你处理。
+
+这是[十二组可复跑场景](docs/secretary-field.md)中的一组。场景用合成数据，关联判断在本机运行 Qwen3。下面是电脑端的实际操作界面，使用窄窗口展示。
+
+<p align="center">
+<img src="docs/brand/secretary-progress-375.png" width="30%" alt="记录改变决定的原因和下一步">
+<img src="docs/brand/secretary-delegate-375.png" width="30%" alt="只授权这一次的私人排期">
+<img src="docs/brand/secretary-planned-375.png" width="30%" alt="核对安排并随时撤销">
+</p>
 
 | 交代一次 | 之后怎么跟进 |
 | --- | --- |
-| [每月复核这笔年约](docs/secretary.md) | 在「今天 → 秘书」记录目的、边界和下一步。按小时、日、周、月或年复核。错过多期，恢复后合并处理。 |
-| [有变化再提醒我](docs/secretary.md) | 将明确指令、不同日期的选择和近期反馈分开。证据不足时只整理简报，敏感决定仍由你批准。 |
-| [把邮件与日程连起来](docs/google.md) | 电脑端授权 Gmail 或 Google 日历。同步时，跨来源的明确同主题记录自动连线。撤销来源，相关边随之移除。 |
-| [我为什么收到提醒？](docs/first-song.md) | 案例处理事件时就写入图谱。可以追到第一次邀请、对方的改口和最终确认，重启后仍能查看。 |
-| [我离开电脑了](docs/phone-check.zh-CN.md) | 通过私有 HTTPS 配对手机。测试通知区分推送服务接收和浏览器回执。本版没有做蜂窝网络下的真机锁屏验证。 |
+| [把分散的线索连起来](docs/semantics.md) | 同步时用本地规则关联中英文记录。运行 `stream relate --discover --watch` 并指定本地模型及端口，还能检查措辞完全不同的消息。每条推断可核对原文、驳回和撤销。 |
+| [记住我为什么改主意](docs/secretary.md) | 记录进展、阻塞或改变决定。按年回顾偏好，换机后延续当前目标和约束。撤掉新指令不会让旧指令重新生效。 |
+| [替我找 45 分钟核对合同](docs/autonomy.md) | 会议延长时，自动挪动同一条私人待办。全天排满、资料失效或已开始的安排出现冲突时，留给你确认。 |
+| [现在先看哪件事](docs/secretary.md) | 在电脑上打开秘书或运行 `contextdock secretary focus`。最多置顶一项，没事就留空。推断本身不发通知。 |
+| [出门后继续查看](docs/phone-check.zh-CN.md) | 电脑端连接 [Gmail 或 Google 日历](docs/google.md)，用私有 HTTPS 配对手机。蜂窝网络和真机锁屏展示仍待验证。 |
 
-助理运行时才会轮询。自动决定限于私密简报和本地待办。外发、改约仍有单独的审核步骤，推测偏好不会变成代签或付款授权。
+助理运行时才会轮询本地快照。每次排期授权限当前版本的一项私人安排，最长 31 天。它不会替你发送邮件、改动外部日历、签约或付款。
 
 ## 今天只看一件值得核对的事
 
@@ -93,7 +103,7 @@ uv run --locked python examples/personas/contract_report.py contract.json contra
   <img src="docs/brand/attention-evidence.zh-CN.png" width="36%" alt="展开判断依据，按需勾选要附给 Agent 的记忆">
 </p>
 
-**在 v3.2.0 试一次。** 解压[中文图文启动包][starter]，在 `Computer` 目录启动，主菜单选 **8 持续关注体验**。也可以用 [uv](https://docs.astral.sh/uv/) 在源码根目录运行 `uv run python examples/attention_demo.py --serve`。上图来自这个本地演示，使用虚构记录和预设回复，无需模型密钥，正常退出后清理临时空间。
+**在 v3.3.0 试一次。** 解压[中文图文启动包][starter]，在 `Computer` 目录启动，主菜单选 **8 持续关注体验**。也可以用 [uv](https://docs.astral.sh/uv/) 在源码根目录运行 `uv run python examples/attention_demo.py --serve`。上图来自这个本地演示，使用虚构记录和预设回复，无需模型密钥，正常退出后清理临时空间。
 
 想跟进自己的事，在个人助理网页打开「今天 → 持续关注 → 新建关注」。设置核对时间，关联一个目标步骤，再选一条记着验收标准的记忆。以后标准变了，先核对依据，再决定要不要交给另一位 Agent 复核。
 
@@ -130,7 +140,7 @@ contextdock --agent qa --lang zh brief
 
 **怎么核实模型的判断？** 试试[在发送前核对是否达标](docs/personal.zh-CN.md#发送前核对是否达标)，把预览里的算式和模型答复对一遍。也可以按[真实模型验收指南](docs/live-eval.zh-CN.md)接入两个本地模型，分别检查资料是否传到和答复是否正确。
 
-### 升级到 v3.2.0
+### 升级到 v3.3.0
 
 先等任务结束，停止服务和执行器，用原版本分别[备份个人空间](docs/backup.zh-CN.md)和[项目日志](docs/project-backup.zh-CN.md)。替换程序，重启客户端，手机重新配对并开启通知。使用自定义 API 时，在电脑上重新选择或配置连接。
 
@@ -150,7 +160,7 @@ contextdock --agent qa --lang zh brief
 
 ### 换电脑后，接着上次的决定做
 
-在两台电脑上安装 v3.2.0，暂停所有写入。v2.2.0 无法读取新版项目备份。把命令中的路径换成实际项目目录。在旧电脑的项目目录外备份项目笔记、任务和每一版决策。
+在两台电脑上安装 v3.3.0，暂停所有写入。v2.2.0 无法读取新版项目备份。把命令中的路径换成实际项目目录。在旧电脑的项目目录外备份项目笔记、任务和每一版决策。
 
 ```sh
 contextdock --project ./old-checkout project backup ./work.cdenc
@@ -330,15 +340,15 @@ contextdock doctor
 
 [个人助理指南](docs/personal.zh-CN.md) · [设计依据与已有项目接入](docs/personal-agent.zh-CN.md) · [更新记录](CHANGELOG.md) · [参与开发](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v3.2.0
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/ContextDock-3.2.0-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/ContextDock-3.2.0-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/ContextDock-3.2.0-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/ContextDock-3.2.0-linux-x86_64.tar.gz
-[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/ContextDock-3.2.0-Starter.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/ContextDock-3.2.0.zip
-[android]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/ContextDock-3.2.0-android-test.apk
-[ios]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/ContextDock-3.2.0-ios-unsigned.ipa
-[sim]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/ContextDock-3.2.0-ios-simulator.zip
-[wheel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.2.0/contextdock-3.2.0-py3-none-any.whl
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v3.3.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/ContextDock-3.3.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/ContextDock-3.3.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/ContextDock-3.3.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/ContextDock-3.3.0-linux-x86_64.tar.gz
+[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/ContextDock-3.3.0-Starter.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/ContextDock-3.3.0.zip
+[android]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/ContextDock-3.3.0-android-test.apk
+[ios]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/ContextDock-3.3.0-ios-unsigned.ipa
+[sim]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/ContextDock-3.3.0-ios-simulator.zip
+[wheel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.0/contextdock-3.3.0-py3-none-any.whl

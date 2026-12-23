@@ -276,6 +276,7 @@ function graphScene(inspect) {
     for(const {source,target,kind} of visible){
       const a=index.get(source),b=index.get(target);
       const line=svg("path",group);
+      if(kind==="semantic")line.setAttribute("stroke-dasharray","8 4 2 4");
       if(kind==="used")line.setAttribute("stroke-dasharray","5 5");
       if(kind==="related")line.setAttribute("stroke-dasharray","2 5");
       edges.push({a,b,line,kind,tip:svg("path",group,{d:kind==="related"?"":"M0 0L-8 -4L-8 4Z"})});
