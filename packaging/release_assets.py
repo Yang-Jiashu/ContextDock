@@ -103,6 +103,9 @@ def brand_kit(out, stem):
         "dori.svg": "docs/brand/dori.svg",
         "dori-transparent.svg": "docs/brand/dori-transparent.svg",
         "dori-white.svg": "docs/brand/dori-white.svg",
+        "lockup.svg": "docs/brand/lockup.svg",
+        "lockup-ivory.svg": "docs/brand/lockup-ivory.svg",
+        "dori.icns": "packaging/dori.icns",
         "dori.ico": "packaging/dori.ico",
         "dori-square.png": "mobile/ios/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
         "cover-zh.png": "docs/showcase/cover-zh.png",
@@ -220,6 +223,8 @@ def prepare(out):
         (out / wheel).write_bytes(archive.read(f"{stem}-Quickstart/{wheel}"))
     command(sys.executable, ROOT / "packaging/release_starter.py", out)
     brand_kit(out, stem)
+    movie = stem + "-MemoryGraph.mp4"
+    shutil.copyfile(ROOT / "docs/brand/ContextDock-MemoryGraph.mp4", out / movie)
     expected = {
         f"{stem}-{platform}" + (".zip" if platform.startswith("windows") else ".tar.gz")
         for platform in PLATFORMS
@@ -227,6 +232,7 @@ def prepare(out):
     expected.update(
         {
             wheel,
+            movie,
             quick,
             stem + ".zip",
             stem + "-Starter.zip",

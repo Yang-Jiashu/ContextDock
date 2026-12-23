@@ -3,14 +3,14 @@ import UIKit
 
 extension Color {
     // Amber is a fill on light surfaces. Ink keeps text and controls legible on it.
-    static let dockAmber = swatch(0xFFC419)
-    static let dockInk = swatch(0x141519)
-    static let dockText = swatch(0x141519, dark: 0xF6F6F7)
+    static let dockAmber = swatch(0xFFAD70)
+    static let dockInk = swatch(0x0D141B)
+    static let dockText = swatch(0x0D141B, dark: 0xF6F6F7)
     static let dockSecondary = swatch(0x60636B, dark: 0xBABCC4)
     static let dockCanvas = swatch(0xF7F6F1, dark: 0x121412)
     static let dockCard = swatch(0xFFFEFB, dark: 0x20231F)
     static let dockRule = swatch(0xE6E4DA, dark: 0x3E433D)
-    static let dockControl = swatch(0x141519, dark: 0xFFC419)
+    static let dockControl = swatch(0x0D141B, dark: 0xFFAD70)
     static let dockSage = swatch(0x37694D, dark: 0xAED6B9)
     static let dockError = swatch(0xB32730, dark: 0xFF9095)
 
@@ -62,6 +62,18 @@ extension View {
     func dockRows() -> some View {
         self.listRowBackground(Color.dockCard)
             .listRowSeparatorTint(Color.dockRule)
+    }
+}
+
+struct DockWordmark: View {
+    @ScaledMetric(relativeTo: .title2) private var width: CGFloat = 143
+
+    var body: some View {
+        Image("Wordmark")
+            .resizable().scaledToFit()
+            .frame(maxWidth: width)
+            .foregroundStyle(Color.dockText)
+            .accessibilityLabel("ContextDock")
     }
 }
 

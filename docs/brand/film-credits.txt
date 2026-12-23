@@ -1,0 +1,119 @@
+ContextDock  /  差一点  ·  记忆图谱版
+60 秒  ·  1280 × 720  ·  24 帧每秒  ·  中文  ·  立体声
+
+两份文件都写着 24 万。要是只看了总价，就会漏掉少了两万的测试费。
+一个月后，同样是两个数字之间的差距。这一次，小林想保住的是开场那首歌。
+
+影片与测试的关系
+
+这部短片把一次本地命令行测试的数字和状态，重新编排进虚构故事。画面、演员、短信式排版、按钮和演出结局属于创作。片中操作展示的是测试步骤的含义。程序实际通过 CLI 预览、核对和确认，测试程序模拟小林点击同意。以测试报告和原始记录为准。
+
+04.18 上午　预算从 30 万调整到 24 万。展台搭建少 4 万，宣传物料少 2 万。测试费锁定 4 万。写方案和核价分由 writer 与 auditor 两个进程完成。
+04.18 下午　15:05 仍未收到报价。15:12 测试收件箱收到催办信。16:47 报价总额正确，测试费却只有 2 万，系统拒绝发送。17:12 收到合格版。片中省略了一次预览后文件再次变更、过期确认被拒的检查。17:28 重新确认后，客户测试邮箱收到方案和报价单。
+04.25 与 05.09　两次排练邀约和答复来自测试聊天记录。故事中的人物关系、一起写的歌是创作背景。
+05.18　17:40 根据历史、日历与给定的两个班次，推算距可行的出发时间还有 29 分钟。照常参会会晚 17 分钟，改用书面周报可早到 13 分钟。17:42 给六个测试地址发出征询。17:51 只收到五票，17:53 第六人同意，17:54 撤回，随后重新确认。17:57 本人批准这一步由测试程序模拟，只改动了本地 ICS 日历中的目标周会。17:59 在本机独立 WebDAV 测试服务完成带版本条件的同步，随后读回复核。
+18:09 后　公司至演出现场的行程是计算结果。剧场镜头与第一排的回答是想象中的结局。
+
+如何核对
+
+测试时钟从 4 月 18 日加速到 5 月 18 日，地点采用 UTC+8。邮件、报价、聊天、日历、同事表态和路线都是构造的输入。模型在本地运行。发送经过真实的 SMTP 协议，只交付到隔离的本机测试服务器。没有访问真实客户或同事的邮箱，没有同步第三方日历，也没有跟踪真人位置。片内绿色小字摘取状态标识，省略了其余输出。模型给出的建议与程序实际执行的核对、拦截、审批和发送分开记录。
+
+proof.json 记录剪辑使用的结果。trace.json 记录逐步调用和断言。quote-1.eml 可核对错误报价，delivery-2.eml 可查阅两份最终附件，before.ics 与 after.ics 可比较会议状态。输出画面没有展示任何真实客户收件证明。
+
+图谱与转场
+
+12.31 秒、36.52 秒和 43.43 秒附近，光点从正在描画的轮廓抬起，沿图谱里的记忆关系前进，再压回实景。为便于阅读，图中的节点使用了缩写、旧镜头和表态计数。光点位置与亮边使用同一条二次贝塞尔曲线计算。记忆转场使用重新剪辑的纸张、轻响和回落声音。
+
+依据末次开发版 3.1.0+case.2 的 67 次 CLI 调用与 23 项核验，在临时个人空间显式写入并读回 10 条记忆、7 条关系。画面中的路径是对测试记录的事后整理。成片没有录制实际 App 界面。graph.json 列出了节点与记录的对应关系，图谱不会替用户决定是否改会。
+
+摄影、运动与声音
+
+小林由 Mikhail Nilov 同组实拍画面里的同一位出镜者演绎，演员国籍未标注。演员与摄影师未为产品代言。
+沿用上一版《第一首歌》的 36 段外轮廓和 12 段内轮廓。各段由实景边缘采样，经过跟踪、局部校正与转场匹配。推近时实景和笔画共同移动。内外轮廓之间有一次移笔，最后统一填色。反光、运动模糊等会影响贴合精度。
+雪花与字标沿用 ContextDock 的 Frost 设计。字标基于 Newsreader。中文采用 Noto Serif CJK SC 与 Noto Sans CJK SC。原配乐、列车、观众与拟音素材由 OpenAI Sound 生成。本次重剪拟音，加入限时交付与表态撤回时的节拍变化。
+
+影像素材与署名
+实拍画面来自 Pexels，共 42 段素材。原片链接按创作者分组。
+https://www.pexels.com/license/
+
+Mikhail Nilov
+https://www.pexels.com/video/woman-talking-on-the-phone-7681889/
+https://www.pexels.com/video/video-of-a-waman-walking-7681901/
+https://www.pexels.com/video/close-up-video-of-a-woman-talking-on-the-phone-7681896/
+https://www.pexels.com/video/fashionable-woman-holding-a-cap-and-laptop-7681906/
+https://www.pexels.com/video/a-woman-using-laptop-while-talking-on-her-phone-7681389/
+https://www.pexels.com/video/a-woman-working-on-her-tablet-and-laptop-7681383/
+https://www.pexels.com/video/a-woman-using-digital-tablet-7681379/
+https://www.pexels.com/video/woman-touching-the-mouse-pad-of-the-laptop-7681891/
+https://www.pexels.com/video/woman-using-a-laptop-7681385/
+https://www.pexels.com/video/woman-leaning-against-the-wall-while-holding-the-laptop-7681396/
+https://www.pexels.com/video/woman-using-a-laptop-7681478/
+https://www.pexels.com/video/a-woman-sitting-at-the-cafe-7681465/
+https://www.pexels.com/video/woman-talking-on-the-phone-while-holding-a-coffee-7681394/
+https://www.pexels.com/video/woman-posing-with-an-architectural-background-7681903/
+https://www.pexels.com/video/woman-using-laptop-7681887/
+https://www.pexels.com/video/a-stylish-woman-using-a-laptop-7681899/
+https://www.pexels.com/video/a-woman-holding-a-mug-while-using-laptop-7681378/
+https://www.pexels.com/video/woman-using-a-smartphone-7681393/
+https://www.pexels.com/video/woman-talking-on-the-phone-while-walking-7681888/
+https://www.pexels.com/video/a-woman-wearing-a-brown-coat-7681898/
+https://www.pexels.com/video/woman-walking-outdoors-7681890/
+
+Video by ed br on Pexels
+https://www.pexels.com/video/intricate-watch-mechanism-close-up-footage-31281569/
+
+Tima Miroshnichenko
+https://www.pexels.com/video/a-ticking-clock-7033786/
+
+Jim Baker
+https://www.pexels.com/video/drone-footage-of-cars-on-roads-15304926/
+
+Hugo Butery
+https://www.pexels.com/video/person-using-a-laptop-7272375/
+
+Rian Setiawan
+https://www.pexels.com/video/beautiful-sunset-over-city-skyline-39415057/
+
+Mohammad Hedayet Sarker
+https://www.pexels.com/video/rainy-night-in-tokyo-cityscape-38781554/
+
+Kirill Z
+https://www.pexels.com/video/person-strumming-1121486/
+
+Evgenij Mikhailov
+https://www.pexels.com/video/pedestrians-crossing-street-at-night-9968431/
+
+Sergei Starostin
+https://www.pexels.com/video/dynamic-audio-mixer-at-live-concert-event-39587975/
+
+Kamus Cheung
+https://www.pexels.com/video/rainy-crosswalk-with-colorful-umbrellas-39488108/
+
+MART PRODUCTION
+https://www.pexels.com/video/a-person-entering-a-train-station-7251756/
+
+Hideyoshi isai
+https://www.pexels.com/video/escalators-in-an-airport-with-yellow-and-black-rails-17854364/
+
+Timo Volz
+https://www.pexels.com/video/nighttime-train-movement-in-tokyo-metropolis-35488267/
+
+Wal Saravia
+https://www.pexels.com/video/escalator-on-railway-station-11390996/
+
+Big Bag Films
+https://www.pexels.com/video/a-close-up-shot-of-a-microphone-8513958/
+https://www.pexels.com/video/a-person-holding-a-drumsticks-8513919/
+https://www.pexels.com/video/handheld-shot-of-spotlights-8515272/
+
+Milan Kiro
+https://www.pexels.com/video/energetic-live-music-concert-with-dynamic-lighting-31540267/
+
+RDNE Stock project
+https://www.pexels.com/video/man-playing-guitar-while-singing-6174196/
+
+Cristian Geza
+https://www.pexels.com/video/crowd-concert-hands-26744501/
+
+Caleb Oquendo
+https://www.pexels.com/video/dynamic-concert-audience-with-raised-hands-34594434/

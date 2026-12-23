@@ -5,13 +5,13 @@
 const GraphPack = (() => {
   const types = {
     goal: ["目标", "Goal"], todo: ["待办", "To-do"], thread: ["对话", "Chat"],
-    turn: ["问答", "Turn"], memory: ["记忆", "Memory"]
+    turn: ["问答", "Turn"], memory: ["记忆", "Memory"], case: ["事件", "Event"], signal: ["来源", "Source"]
   };
   const links = {
     step: ["目标步骤", "goal step"], run: ["步骤执行", "step run"],
     turn: ["对话轮次", "chat turn"], source: ["记忆出处", "memory source"],
     used: ["随请求附上", "included in request"],
-    related: ["手动关联", "linked by user"], supports: ["支持（手动标记）", "supports (user marked)"]
+    topic: ["同主题", "same topic"], observed: ["自动关联", "observed link"], related: ["手动关联", "linked by user"], supports: ["支持（手动标记）", "supports (user marked)"]
   };
 
   function index(data) {
@@ -94,7 +94,7 @@ const GraphPack = (() => {
       const n = graph.nodes.get(id);
       const scores = {
         goal: 88, todo: n.done ? 36 : 78, thread: 18,
-        turn: answered(n) ? 92 : 24, memory: entry.edge.kind === "source" ? 96 : 56
+        turn: answered(n) ? 92 : 24, case: 55, signal: 45, memory: entry.edge.kind === "source" ? 96 : 56
       };
       let score = scores[n.kind] - entry.depth * 12;
       if (entry.edge.kind === "related" || entry.edge.kind === "supports") score += 40;

@@ -20,6 +20,11 @@ def register(commands):
     actions.add_parser(
         "apply", help="Publish only the reviewed budget to the project"
     ).add_argument("--confirm", required=True)
+    actions.add_parser("graph", help="Read live case links from the private journal").add_argument(
+        "--clear",
+        action="store_true",
+        help="Erase this case’s graph only. Active inputs may repopulate it.",
+    )
     actions.add_parser("check", help="Check current evidence, emitting each new alert once")
     actions.add_parser(
         "watch", help="Check repeatedly; emit new alerts as JSON lines"

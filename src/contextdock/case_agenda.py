@@ -177,7 +177,7 @@ def _missed(config, records, now):
     return list(max(pairs.values(), key=len, default={}).values())
 
 
-def _receipts(config, records, meeting, now):
+def _receipts(config, records, meeting, now, timeline=None):
     roster = config.get("roster", [])
     if not isinstance(roster, list) or any(clean(s, "participant", 160) != s for s in roster):
         raise ValueError("Expected participant IDs")
@@ -188,7 +188,7 @@ def _receipts(config, records, meeting, now):
     seq = config.get("requested_sequence")
     requested = config.get("requested_at")
     sent = requested is not None and type(seq) is int and seq == meeting["sequence"]
-    votes = {}
+    votes, batches = {}, {}
     if sent:
         start = _instant(requested)
         sent = start <= now
@@ -204,8 +204,17 @@ def _receipts(config, records, meeting, now):
             ):
                 continue
             # A simultaneous rejection wins, regardless of file order.
-            votes[sender] = max((when, row["kind"] == "reject"), votes.get(sender, (when, False)))
-    confirmed = [s for s in roster if s in votes and not votes[s][1]]
+            batch = batches.setdefault(when, {})
+            batch[sender] = batch.get(sender, False) or row["kind"] == "reject"
+    count = 0
+    for when, batch in sorted(batches.items()):
+        changed = {s: reject for s, reject in batch.items() if votes.get(s) != reject}
+        withdrawn = any(reject and votes.get(s) is False for s, reject in changed.items())
+        count += sum(1 if not reject else -int(s in votes) for s, reject in changed.items())
+        votes.update(changed)
+        if timeline is not None and changed:
+            timeline.append((when.isoformat(), count, withdrawn, changed))
+    confirmed = [s for s in roster if s in votes and not votes[s]]
     return sent, confirmed, [s for s in roster if s not in confirmed]
 
 
@@ -268,7 +277,7 @@ def discover(config, calendar_text, chat_records, now):
     return {**config, "event_uid": matches[0]} if len(matches) == 1 else None
 
 
-def evaluate(config, calendar_text, chat_records, now):
+def evaluate(config, calendar_text, chat_records, now, *, timeline=None):
     """A fresh decision. The caller deduplicates notifications and stores approvals.
 
     Set requested_at AND requested_sequence only from the delivery record.
@@ -286,7 +295,7 @@ def evaluate(config, calendar_text, chat_records, now):
     meeting, event = [_event(uid, events[uid]) for uid in ids]
     records = _records(chat_records, now)
     missed = _missed(config, records, now)
-    sent, confirmed, pending = _receipts(config, records, meeting, now)
+    sent, confirmed, pending = _receipts(config, records, meeting, now, timeline)
     goal = clean(config["goal"], "goal", 1000) if config.get("goal") else ""
     evidence = ([goal] if goal else []) + [f"{m['at'][:10]} · {m['reply']}" for m in missed]
     out = {

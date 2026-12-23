@@ -23,9 +23,17 @@ contextdock stream list
 
 Use the standalone personal workspace. Project-attached and encrypted workspaces do not support these connections. Mobile access, if enabled, applies to all paired sessions with editing privileges.
 
+## Inspect links while data arrives
+
+After connecting a mail export and a calendar, run `contextdock stream graph` to inspect current links. During each successful scan the local database connects distinct source types with the same normalized topic. For example, a message titled “Re: North Pier opening” can connect to a calendar event titled “North Pier opening” before the meeting takes place. In the personal Graph, select either endpoint to inspect its title, source type and time. Remote access to these records requires both edit access and `stream configure --mobile on`.
+
+Matching ignores case and repeated whitespace. Mail parsing removes common reply and forwarding prefixes. Each record connects to the nearest earlier match from another source type. The comparison skips empty, short or potentially truncated topics and common calendar boilerplate. Similar wording, dates alone and the same sender do not establish a link. A matching topic says nothing about cause, approval or a person's intentions. Matching can miss paraphrases and join unrelated events sharing a distinctive title.
+
+The stream graph stores only references to the active cache, versions and observation times. It excludes the personal journal. Failed scans, disconnections and changed records remove unsupported links at the next update. This differs from the [case history](first-song.md), which records the evidence available at each decision and has its own removal command. Neither graph initiates actions or notifications.
+
 ## Supported sources
 
-External inputs come from explicitly selected local locations. ContextDock does not discover accounts or browser profiles, sign in to mail, calendar or GitHub, or fetch upstream changes by itself. Use the original application or a trusted local sync tool to refresh the export. An optional read-only collector is described below.
+Use the installed [read-only Google collectors](google.md) for Gmail and Google Calendar. The assistant reads explicitly connected local snapshots. ContextDock does not discover accounts or browser profiles, sign in to mail, calendar or GitHub, or fetch upstream changes by itself. Use the original application or a trusted local sync tool to refresh the export. An optional read-only collector is described below.
 
 | Kind | Location and coverage |
 | --- | --- |

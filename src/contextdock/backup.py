@@ -17,6 +17,7 @@ from . import (
     memory_links,
     personal,
     reminders,
+    secretary,
     store,
 )
 
@@ -56,6 +57,7 @@ _DATA = {
         "CREATE INDEX step_tasks ON personal_step_runs(item_id,task_id)",
     ),
     "personal_watches": (attention._SCHEMA, attention._INDEX),
+    **secretary.TABLES,
 }
 _CORE = {"notes", "tasks", "dispatches", "sqlite_sequence"}
 _LEASES = {"worker_leases", "worker_ollama", "personal_tool_grants", "task_claims"}
@@ -140,6 +142,10 @@ def _validate_private(db, tables):
         and "conversation_turns" not in tables
     ):
         raise ValueError("Missing conversations for memory dependencies.")
+    if tables.intersection(secretary.TABLES):
+        from .secretary_backup import validate
+
+        validate(db, tables)
     if "personal_memory_versions" in tables:
         memory_lifecycle.validate_versions(db)
     if "personal_watches" in tables:
@@ -245,7 +251,8 @@ def _copy_rows(db, tables, target, restoring):
         out.executemany(
             "INSERT INTO sqlite_sequence(name,seq) VALUES (?,?)",
             db.execute(
-                "SELECT name,seq FROM sqlite_sequence WHERE name IN ('notes','tasks','personal_memories')"
+                "SELECT name,seq FROM sqlite_sequence WHERE name IN "
+                "('notes','tasks','personal_memories','secretary_intents','secretary_reviews','secretary_choices')"
             ),
         )
         # No worker on the destination owns an in-flight task. Without a dispatch
@@ -256,6 +263,11 @@ def _copy_rows(db, tables, target, restoring):
             out.execute(f"PRAGMA user_version={_FORMAT}")
         return {
             **_watch_counts(out, tables),
+            **(
+                {"intentions": out.execute("SELECT count(*) FROM secretary_intents").fetchone()[0]}
+                if "secretary_intents" in tables
+                else {}
+            ),
             "notes": out.execute("SELECT count(*) FROM notes").fetchone()[0],
             "tasks": out.execute("SELECT count(*) FROM tasks").fetchone()[0],
             "todos": out.execute(

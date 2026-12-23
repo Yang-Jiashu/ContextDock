@@ -63,6 +63,7 @@ mkdir -p build "$work"/{classes,gen,dex}
 # Keep the launcher and in-app portrait in sync with the shared Dori artwork.
 cp -R res "$work/res"
 mkdir -p "$work/res/drawable-nodpi"
+cp ../../src/contextdock/wordmark.png "$work/res/drawable-nodpi/wordmark.png"
 cp ../../src/contextdock/icon-512.png "$work/res/drawable-nodpi/dori.png"
 "$tools/aapt2" compile --no-crunch --dir "$work/res" -o "$work/res.zip"
 "$tools/aapt2" link -I "$jar" --manifest AndroidManifest.xml --java "$work/gen" \

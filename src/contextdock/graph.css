@@ -47,11 +47,15 @@ html[data-theme=dark] #context-map::backdrop { background:#040913a1 }
 .map-todo { --spot:#406956; --wash:#e2eee4 }
 .map-turn { --spot:#395c73; --wash:#e3edf3 }
 .map-thread { --spot:#655d7b; --wash:#ece9f2 }
+.map-signal { --spot:#6b5c2b; --wash:#f7efd8 }
+.map-case { --spot:#1f6671; --wash:#ddf1f2 }
 .map-memory { --spot:#8c523c; --wash:#f5e5d9 }
 html[data-theme=dark] .map-goal { --spot:#f1c57b; --wash:#433727 }
 html[data-theme=dark] .map-todo { --spot:#a7d5c0; --wash:#213c37 }
 html[data-theme=dark] .map-turn { --spot:#a3caea; --wash:#20374a }
 html[data-theme=dark] .map-thread { --spot:#c5bae6; --wash:#32324d }
+html[data-theme=dark] .map-signal { --spot:#e8d69a; --wash:#3e3b29 }
+html[data-theme=dark] .map-case { --spot:#80d8df; --wash:#1f3d41 }
 html[data-theme=dark] .map-memory { --spot:#efb49c; --wash:#412f2b }
 #map-stage {
   position:relative; isolation:isolate; container-type:inline-size; overflow:hidden;
@@ -62,7 +66,7 @@ html[data-theme=dark] .map-memory { --spot:#efb49c; --wash:#412f2b }
   gap:9px; z-index:1; pointer-events:none; font-size:13px; color:var(--body);
 }
 #map-hud { top:21px; flex-wrap:wrap }
-#map-key { display:flex; gap:16px }
+#map-key { display:flex; flex-wrap:wrap; gap:8px 13px }
 #map-count,#map-selected small,#map-budget { font-variant-numeric:tabular-nums }
 #map-key span,#map-detail strong { display:flex; gap:7px; align-items:center }
 #map-key span::before,#map-detail strong::before {

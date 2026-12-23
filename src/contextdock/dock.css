@@ -78,11 +78,8 @@ header #graph-open { background:transparent; border:1px solid var(--edge); font-
 #agent-dock .agent-tile[aria-pressed=true] .tile {color:inherit}
 .lift .tile {transform:translateY(-1px) scale(1.05)}
 #perch {position:absolute;top:15px;width:36px;left:0;pointer-events:none;transform-origin:50% 94%}
-#perch::before {content:"";position:absolute;width:76%;height:8%;bottom:9%;left:14%;border-radius:50%;filter:blur(2px);background:#281e213d}
-#dori-bird { width:100%;display:block;position:relative;overflow:visible }
-[data-theme=dark] #dori-bird {filter:drop-shadow(0 0 1px #ffdc8994)}
-[data-theme=dark] #dori>path:first-child {stroke:#ffda8a;stroke-width:4}
-#dori-eyes {transform-origin:70px 49px}
+#dori-frost { width:100%; display:block; color:#0d141b; fill:currentColor }
+[data-theme=dark] #dori-frost {color:#f9f5eb}
 #activity {scroll-margin:20px}
 #status-filters {display:flex;flex-wrap:wrap;gap:5px;margin:13px 0 4px}
 #status-filters button {font-size:13px;min-height:33px;font-weight:510;color:var(--body);gap:6px;padding:4px 10px}
@@ -121,7 +118,7 @@ header #graph-open { background:transparent; border:1px solid var(--edge); font-
 }
 .progress-ring::before,.progress-ring svg {grid-area:1/1}
 .progress-ring::before {content:"";width:30px;height:30px;background:var(--surface);border-radius:50%}
-.progress-ring svg:not(.dori-bird) {width:17px;height:17px;color:var(--accent)}
+.progress-ring svg:not(.dori-frost) {width:17px;height:17px;color:var(--accent)}
 #up-next .next-card>svg:last-child {width:17px}
 #more-threads {width:100%;font-size:13px;color:var(--muted)}
 @media(hover:hover) {
@@ -138,8 +135,7 @@ header #graph-open { background:transparent; border:1px solid var(--edge); font-
 .turn.reply[data-waiting] small::before { transform-origin:60% 80% }
 @media(prefers-reduced-motion:no-preference){
   #scene-toggle svg { animation:rise .32s cubic-bezier(.18,.86,.31,1.22) }
-  #dori-eyes { animation:wink 5.6s infinite }
-  #perch #dori-bird { animation:settle .5s cubic-bezier(.2,.93,.4,1.35) }
+  #perch #dori-frost { animation:settle .5s cubic-bezier(.2,.93,.4,1.35) }
   button:not(.agent-tile),a,.turn.reply,select,#compose {
     transition:transform .22s cubic-bezier(.22,1.36,.42,1),background-color .16s,color .16s,box-shadow .18s,border-color .2s;
   }
@@ -158,8 +154,7 @@ header #graph-open { background:transparent; border:1px solid var(--edge); font-
 @keyframes fade-in { from { opacity:0 } }
 @keyframes checking { to { transform:rotate(360deg) } }
 @keyframes rise { from { opacity:.25; transform:translateY(3px) rotate(-32deg) scale(.72) } }
-@keyframes wink { 0%,37%,41%,100% { transform:scaleY(1) } 39% { transform:scaleY(.07) } }
-@keyframes settle { from { transform:translateY(-12px) rotate(-8deg) } }
+@keyframes settle { from { transform:translateY(-8px) rotate(-35deg) } }
 @keyframes thinking { 0%,42%,100% { transform:none } 25% { transform:translateY(-3px) rotate(-12deg) } }
 @keyframes open-panel { from { opacity:0; transform:translateY(14px) scale(.985) } }
 @media(min-width:1500px) {

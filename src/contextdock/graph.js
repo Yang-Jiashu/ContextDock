@@ -4,19 +4,19 @@ const DockGraph=(()=>{
   let scene,session;
   const types={
     goal:["目标","Goal"],todo:["待办","To-do"],turn:["问答","Turn"],
-    thread:["对话","Chat"],memory:["记忆","Memory"]
+    thread:["对话","Chat"],memory:["记忆","Memory"],case:["事件","Event"],signal:["来源","Source"]
   };
   const names={
     step:["目标步骤","Goal step"],run:["执行记录","Step run"],turn:["对话轮次","Chat turn"],
     source:["记忆来源","Memory source"],used:["附在请求中","In request"],
-    related:["相关","Related"],supports:["支持","Supports"]
+    topic:["同主题","Same topic"],observed:["自动关联","Observed link"],related:["相关","Related"],supports:["支持","Supports"]
   };
   const captions={
     open:["等待接单","Queued"],expired:["已过期","Expired"],claimed:["进行中","Running"],
     done:["已完成","Done"]
   };
   const describe=n=>tr(...types[n.kind])+" #"+n.id.split(":")[1];
-  const glyph={goal:"goals",todo:"todos",turn:"chat",thread:"list",memory:"memory"};
+  const glyph={goal:"goals",todo:"todos",turn:"chat",thread:"list",memory:"memory",case:"graph",signal:"list"};
   const help=()=>tr("点选节点查看记录，拖动调整位置","Select a node to inspect it. Drag to arrange.");
   function setup(){
     if(!scene){
@@ -79,8 +79,31 @@ const DockGraph=(()=>{
     session={picks:new Map(),key:draftKey(view,current),list:false};
     $("context-map").showModal();
     editor(false);load("",focus);
+    session.timer=setInterval(refreshCase,12000);
+  }
+  // Refresh the recent view only while idle. A path, draft or search pins
+  // its snapshot until the user chooses to reload it.
+  async function refreshCase(){
+    const s=session;
+    const idle=()=>s&&session===s&&s.data&&!s.pending&&!s.review&&!s.picks.size&&!s.start&&
+      !document.hidden&&!s.list&&!s.query&&!s.focus&&!$("map-query").value&&
+      (!s.id||["case","signal"].includes(s.nodes.get(s.id)?.kind));
+    if(!idle()||s.polling)return;
+    const previous=s.data;
+    s.polling=true;
+    try{
+      const data=await mutate("graph",{query:"",focus:""});
+      if(!idle()||previous!==s.data||JSON.stringify(data)===JSON.stringify(previous))return;
+      if(!data.nodes.some(n=>["case","signal"].includes(n.kind))&&!s.id)return;
+      const ids=new Map(data.nodes.map(n=>[n.id,n]));
+      if(!ids.has(s.id)){load("");return;}
+      s.nodes=ids;s.data=data;s.ids=windowIds(s.id);render();
+    }catch{
+      if(idle()&&previous===s.data)load("");
+    }finally{s.polling=false;}
   }
   function close(){
+    clearInterval(session?.timer);
     const dialog=$("context-map");
     session=null;scene?.clear();
     $("map-body").removeAttribute("aria-busy");
@@ -110,7 +133,7 @@ const DockGraph=(()=>{
   async function load(query,focus="",center=false){
     const s=session;
     if(!s||s.pending)return;
-    loading(s,true);message("");
+    s.focus=focus;loading(s,true);message("");
     $("map-query").value=query;
     // Keep the current neighborhood visible but inert while fetching its
     // replacement. Never leave it on screen after an error or disconnect.
@@ -328,6 +351,12 @@ const DockGraph=(()=>{
     const category=n.memory_kind?MemoryLibrary.kindName({kind:n.memory_kind}):"";
     info.append(el("small","",[n.agent,status,category,revision].filter(Boolean).join(" · ")));
     pane.replaceChildren(info,el("p","map-text",n.text));
+    if(n.kind==="signal"){
+      pane.append(el("small","",n.origin+" · "+when(n.at)+" · "+tr("主题一致，未验证因果关系","Matching topic only. Causation unverified.")));
+    }
+    if(n.kind==="case"){
+      pane.append(el("small","",tr("事件时间 ","Event ")+when(n.at)+" · "+tr("首次观察 ","First seen ")+when(n.observed_at)));
+    }
     if(n.due_at)pane.append(el("small","",when(n.due_at)));
     if(n.stale)pane.append(el("p","map-stale",tr("引用的记忆已变更或失效，此记录仅供回看。","This turn relied on outdated memory. For review only.")));
     if(n.answer)pane.append(el("p","map-answer",n.answer));

@@ -1,31 +1,32 @@
 <p align="center">
-  <img src="../../packaging/release-social-zh.png" width="100%" alt="小渡 Dori · ContextDock">
+  <img src="../../packaging/release-social-zh.png" width="100%" alt="ContextDock · 你忙的时候，也有人替你留心。">
 </p>
 
-<p align="center">
-  <a href="dori.svg">SVG</a> · <a href="dori-transparent.svg">透明底 SVG</a> · <a href="../../packaging/release-dori-transparent.png">透明底 PNG</a> · <a href="../../packaging/dori.ico">Windows ICO</a> · <a href="https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.0.0/ContextDock-3.0.0-Dori.zip">下载品牌包 · Brand kit</a>
-</p>
+## ContextDock · Frost
 
-## 小渡 · Dori
+《差一点》里，六个方向的线索最终合成一枚雪花。小渡仍是你的个人助理。屏幕、手机通知和桌面图标使用同一条轮廓。字标由 Newsreader 字体转为矢量路径，无须安装字体。
 
-小渡是 ContextDock 的飞鸟。尖嘴朝前，尾巴有一个闪电形的切口，两只眼睛从轮廓里镂空。把图标缩到浏览器标签大小，或只印一种颜色，也能看到这双眼睛。
+The six arms of the Frost mark trace the outline in the short film. The personal agent is still called Dori. The Newsreader wordmark is outlined so the app works without an installed font.
 
-Dori is ContextDock’s bird in flight. Look for a pointed beak, a lightning notch in the tail and two cutout eyes. The eyes show the surface behind the bird, even in a one-color print.
+| 用途 · Usage | 文件 · Artwork |
+| --- | --- |
+| 浅色背景 · Light surface | [组合标志 · Lockup](lockup.svg) · [图形 · Symbol](dori-transparent.svg) |
+| 深色背景 · Dark surface | [组合标志 · Lockup](lockup-ivory.svg) · [图形 · Symbol](dori-white.svg) |
+| 应用图标 · App icons | [SVG](dori.svg) · [PNG](../../packaging/release-dori.png) · [Windows](../../packaging/dori.ico) · [macOS](../../packaging/dori.icns) |
+| 发布素材 · Release assets | [Dori.zip · GitHub Releases](https://github.com/Yang-Jiashu/ContextDock/releases/latest) |
+| 《差一点》 · Film | [海报 · Poster](memory-graph.jpg) · [图谱片段 · Clip](memory-graph.webp) · [制作与素材来源 · Credits](film-credits.txt) |
 
-| 琥珀黄 · Amber | 墨黑 · Ink | 雾灰 · Mist | 白 · White |
-| --- | --- | --- | --- |
-| `#FFC419` | `#141519` | `#F6F6F7` | `#FFFFFF` |
+深墨 Ink `#0D141B` · 象牙 Ivory `#F9F5EB` · 暖光 Apricot `#FFAD70`
 
-<p align="center">
-  <img src="dori.svg" width="112" alt="Dori">
-  <img src="dori.svg" width="64" alt="">
-  <img src="dori.svg" width="32" alt="">
-  <img src="dori.svg" width="16" alt="">
-</p>
+海报和片段取自 60 秒宣传片。画面为虚构人物和隔离环境中的测试回放，原片图谱是根据当时的测试记录制作的动画。摄影素材来自 Pexels，演职人员未为产品代言。完整来源和制作范围见上方署名文件。
 
-使用透明底版本时，请把小渡放在浅色纯色背景上。深色背景可以用黄底图标或[反白剪影](dori-white.svg)。
+The poster and excerpt use the original 60-second film. It dramatizes an isolated test with fictional characters. Its graph sequences visualize that run’s records. The credits above list the Pexels footage and explain the test boundaries. No endorsement is implied.
 
-Use the transparent mark on a solid light background. On dark surfaces, use the amber tile or the [white silhouette](dori-white.svg).
+Run the following from the repository root to regenerate platform icons and wordmarks from `lockup.svg`. These build tools are optional.
+
+```sh
+uv run --no-project --with skia-python --with pillow packaging/render_brand.py
+```
 
 ## 从一张清单到一次交接
 

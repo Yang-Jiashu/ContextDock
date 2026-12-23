@@ -14,7 +14,7 @@ PREFIX = f"ContextDock-{VERSION}"
 DOCS = ROOT / "docs"
 CSS = """
 :root {
-  --ink:#141519; --yellow:#FFC419; --muted:#60636B; --line:#E3E4E8; --mist:#F6F6F7;
+  --ink:#0D141B; --yellow:#FFAD70; --muted:#60636B; --line:#E3E4E8; --mist:#F6F6F7;
   --gutter:max(14px, (100% - 900px) / 2);
 }
 *{box-sizing:border-box}
@@ -28,7 +28,7 @@ header {
   background:var(--ink); color:#fff;
 }
 header img{width:36px;height:36px;border-radius:10px}
-header b{font-size:21px;letter-spacing:-.04em}
+header .wordmark{width:9em;height:auto;border-radius:0}
 header span {
   margin-left:auto; padding:4px 10px; border-radius:8px; background:var(--yellow);
   color:var(--ink); font:700 13px/1.4 ui-monospace,Consolas,monospace;
@@ -81,7 +81,6 @@ footer{padding:0 var(--gutter) 40px;text-align:center}
 @media(max-width:600px){
   header{gap:10px;padding-block:12px}
   header img{width:32px;height:32px}
-  header b{font-size:19px}
   section{margin-bottom:14px;border-radius:14px}
   h2{gap:9px}
   .shots{gap:10px;overflow-x:auto;scroll-snap-type:x mandatory}
@@ -251,6 +250,7 @@ def article(guide: bool) -> str:
 def page(guide: bool) -> bytes:
     title = "个人助理使用指南" if guide else "个人助理设计与参考资料"
     logo = image(ROOT / "src/contextdock/icon-192.png")
+    wordmark = image(ROOT / "src/contextdock/wordmark.png")
     # Keep each Markdown chapter and its screenshots on the same card.
     body = article(guide).replace("<h2>", "</section>\n<section><h2>")
     return f"""<!doctype html>
@@ -259,7 +259,7 @@ def page(guide: bool) -> bytes:
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>ContextDock · {title}</title><style>{CSS}</style></head>
-<body><header><img alt="" src="{logo}"><b>ContextDock</b><span>v{VERSION}</span></header>
+<body><header><img alt="" src="{logo}"><img class="wordmark" alt="ContextDock" src="{wordmark}"><span>v{VERSION}</span></header>
 <main><section>{body}</section></main>
 <footer>ContextDock · Apache-2.0　此页可离线阅读。打开外部链接、首次安装快速启动包与远程连接需要网络。</footer>
 </body></html>""".encode()

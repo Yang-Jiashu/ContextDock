@@ -7,7 +7,7 @@ import time
 from collections import defaultdict, deque
 from itertools import islice, zip_longest
 
-from . import memory_lifecycle, memory_links
+from . import memory_lifecycle, memory_links, stream, stream_graph
 from .store import Store, clean
 
 _MAX_NODES = 80
@@ -22,6 +22,12 @@ _NODE_BYTES = 256 * 1024 - _MAX_EDGES * 128 - 1024
 # The personal tables are created lazily. Neither a phone-authored task nor a
 # matching handoff is a conversation unless conversation_turns says it is.
 _NODES = {
+    "signal": ("stream_edges", stream_graph.NODES),
+    "case": (
+        "case_nodes",
+        """SELECT id,text,at,observed_at,observed_at AS stamp,event
+        FROM case_nodes WHERE visible=1""",
+    ),
     "goal": (
         "personal_goals",
         """
@@ -66,6 +72,20 @@ _NODES = {
 # Each statement exposes only the two actual endpoint IDs. A removed to-do
 # also breaks its run links. Archiving leaves ordinary reminders intact.
 _LINKS = {
+    "topic": (
+        "signal",
+        "signal",
+        "stream_edges",
+        "SELECT source AS a,target AS b FROM stream_edges",
+    ),
+    "observed": (
+        "case",
+        "case",
+        "case_edges",
+        """SELECT e.source AS a,e.target AS b FROM case_edges e
+        JOIN case_nodes a ON e.source=a.id JOIN case_nodes b ON e.target=b.id
+        WHERE a.visible=1 AND b.visible=1 AND a.scope=b.scope""",
+    ),
     "step": (
         "goal",
         "todo",
@@ -117,7 +137,9 @@ _LINKS = {
 
 def _key(value):
     if isinstance(value, str) and len(value) <= 26:
-        match = re.fullmatch(r"(goal|todo|thread|turn|memory):([1-9][0-9]{0,18})", value)
+        match = re.fullmatch(
+            r"(goal|todo|thread|turn|memory|case|signal):([1-9][0-9]{0,18})", value
+        )
         if match and int(match[2]) < 2**63:
             return match[1], int(match[2])
     raise ValueError("Invalid graph ID")
@@ -162,10 +184,14 @@ def _trim_edges(nodes, edges):
 
 
 class _Projection:
-    def __init__(self, db, *, selected=None):
+    def __init__(self, db, *, selected=None, eligible=False, local=False):
         self.db = db
         self.now = time.time()
         tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        # Enforce stream permission in this same snapshot, including direct
+        # record IDs, focus, search and draft revalidation after revocation.
+        if not eligible or (not local and stream._settings(db).get("mobile") != "on"):
+            tables.discard("stream_edges")
         self.sources = {k: sql for k, (table, sql) in _NODES.items() if table in tables}
         self.links = {
             k: (src, dst, sql)
@@ -278,10 +304,10 @@ class _Projection:
         # Give linked goals and memories a place even after a burst of new,
         # disconnected chats. Then interleave recent records of each kind.
         roots = []
-        for kind in ("step", "source", "used", "run"):
+        for kind in ("step", "source", "used", "run", "observed", "topic"):
             if kind in self.links:
                 src, dst, sql = self.links[kind]
-                column = "b" if kind == "source" else "a"
+                column = "b" if kind in ("source", "observed", "topic") else "a"
                 target = dst if column == "b" else src
                 rows = self.db.execute(
                     f"SELECT DISTINCT {column} FROM ({sql}) ORDER BY {column} DESC"
@@ -327,6 +353,8 @@ class _Projection:
         for kind, (src, dst, sql) in self.links.items():
             if node not in (src, dst):
                 continue
+            if src == dst:
+                sql = f"SELECT a,b FROM ({sql}) UNION ALL SELECT b,a FROM ({sql})"
             if node == src:
                 here, other, target = "a", "b", dst
             else:
@@ -388,14 +416,14 @@ class _Projection:
         return {"nodes": nodes, "edges": edges}
 
 
-def graph(store: Store, *, query: str, focus: str) -> dict:
+def graph(store: Store, *, query: str, focus: str, local=False) -> dict:
     """Return a literal search, a focused neighborhood or a mixed recent view."""
     _check_phone(store)
     if query != "":
         query = clean(query, "query", 200)
     center = _key(focus) if focus != "" else None
     with store._transaction() as db:
-        view = _Projection(db)
+        view = _Projection(db, eligible=stream.eligible(store), local=local)
         hits = view.search(query) if query else []
         if query or center:
             # Seed all matches before traversing a high-degree conversation.
@@ -413,7 +441,7 @@ def graph(store: Store, *, query: str, focus: str) -> dict:
         }
 
 
-def graph_sources(store: Store, *, ids: list[str]) -> dict:
+def graph_sources(store: Store, *, ids: list[str], local=False) -> dict:
     """Revalidate a selection without exposing its unselected neighbors."""
     _check_phone(store)
     if not isinstance(ids, list) or not 1 <= len(ids) <= 6:
@@ -422,7 +450,7 @@ def graph_sources(store: Store, *, ids: list[str]) -> dict:
     if len(set(keys)) != len(keys):
         raise ValueError("Select distinct graph records")
     with store._transaction() as db:
-        view = _Projection(db, selected=keys)
+        view = _Projection(db, selected=keys, eligible=stream.eligible(store), local=local)
         for key in keys:
             view.add(key, required=True)
             if view.nodes[key].get("stale"):

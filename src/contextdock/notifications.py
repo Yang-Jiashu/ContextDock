@@ -1,5 +1,6 @@
 """Transient Web Push subscriptions. Lock-screen messages omit user-provided text."""
 
+import secrets
 import sqlite3
 from dataclasses import dataclass, field
 from threading import Event, Lock, Thread, current_thread
@@ -17,6 +18,9 @@ class _Destination:
     subscription: dict
     lang: str
     cursor: int
+    probe: str | None = None
+    expires: float = 0
+    status: str | None = None
     retries: int = 0
     due: float = 0
     reminder_after: str = field(default_factory=reminders.now_utc)
@@ -118,10 +122,46 @@ class Notifications:
         with self._lock:
             return device_id in self._devices
 
-    def test(self, device_id: str) -> str:
+    def test(self, device_id: str, *, receipt=False) -> str:
         with self._lock:
             target = self._devices.get(device_id)
-        return self._send(target) if target else "gone"
+            if target is None:
+                return "gone"
+            probe = secrets.token_hex(16) if receipt and self._scope else None
+            target.probe = probe
+            target.expires = monotonic() + 300
+            target.status = None
+        result = self._send(target, probe=probe)
+        with self._lock:
+            # The worker can reply before the gateway returns.
+            if probe and target.probe == probe and not target.status:
+                if result == "sent":
+                    target.status = "accepted"
+                else:
+                    target.probe = None
+        return result
+
+    def acknowledge(self, device_id: str, probe: str) -> None:
+        with self._lock:
+            target = self._devices.get(device_id)
+            if (
+                not target
+                or not target.probe
+                or target.expires <= monotonic()
+                or not isinstance(probe, str)
+                or not probe.isascii()
+                or not secrets.compare_digest(target.probe, probe)
+            ):
+                raise ValueError("Test receipt expired or unknown")
+            target.probe = None
+            target.status = "browser"
+
+    def test_status(self, device_id: str) -> str | None:
+        with self._lock:
+            target = self._devices.get(device_id)
+            if target and target.status == "accepted" and target.expires <= monotonic():
+                return "unconfirmed"
+            return target.status if target else None
 
     def _send(
         self,
@@ -132,6 +172,7 @@ class Notifications:
         watch_id: int | None = None,
         insight: bool = False,
         ttl: int = 300,
+        probe: str | None = None,
     ) -> str:
         # Never hold the registry lock or a SQLite transaction during network I/O.
         with self._lock:
@@ -139,6 +180,8 @@ class Notifications:
                 return "gone"
             subscription = target.subscription
             payload = _payload(target.lang, task_id, todo_id, watch_id)
+            if probe:
+                payload.update(probe=probe, scope=self._scope)
             if insight:
                 payload = {
                     "title": "ContextDock",

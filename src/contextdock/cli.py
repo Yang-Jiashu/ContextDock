@@ -81,9 +81,14 @@ def parser() -> argparse.ArgumentParser:
         )
     context_cli.register(commands)
     docthinker_bridge.register(commands)
-    from . import case_cli, stream_cli
+    from . import case_cli, secretary_cli, stream_cli
 
+    commands.add_parser(
+        "collect",
+        help="Read a selected Gmail, Google Calendar, IMAP, ICS or GitHub source. See contextdock collect --help",
+    )
     case_cli.register(commands)
+    secretary_cli.register(commands)
     stream_cli.register(commands)
     attention_cli.register(commands)
     setup = commands.add_parser("init", help="Configure selected MCP clients in this project")
@@ -497,6 +502,10 @@ def run(args) -> dict | None:
         from . import case_cli
 
         return case_cli.run(args)
+    if args.command == "secretary":
+        from . import secretary_cli
+
+        return secretary_cli.run(args)
     if args.command == "stream":
         from . import stream_cli
 
@@ -854,8 +863,20 @@ def _project_command(args, preview=None):
 
 
 def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "collect":
+        from . import collector
+
+        try:
+            return collector.main(argv[1:])
+        except KeyboardInterrupt:
+            return 130
     args = parser().parse_args(argv)
     try:
+        if args.command == "collect":
+            raise ValueError(
+                "Put collect first and choose a source. See contextdock collect --help."
+            )
         if args.envelope and args.command not in (
             "init",
             "config",
@@ -865,6 +886,7 @@ def main(argv=None) -> int:
             "attention",
             "stream",
             "case",
+            "secretary",
             "export",
             "import",
             "info",

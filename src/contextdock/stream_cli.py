@@ -17,6 +17,7 @@ def register(commands):
         "source_id", type=int
     )
     sub.add_parser("sources", help="List connected local paths and health")
+    sub.add_parser("graph", help="Read live cross-source topic links and timestamps")
     sub.add_parser("sync", help="Refresh authorized snapshots once")
     sub.add_parser(
         "perspective", help="Inspect recent goals, changes and trend evidence locally"
@@ -104,6 +105,10 @@ def run(args):
             return {"sources": stream.sources(store, paths=True)}
         if op == "configure":
             return stream.configure(store, mobile=args.mobile, alerts=args.alerts)
+        if op == "graph":
+            from . import stream_graph
+
+            return stream_graph.snapshot(store)
         if op == "sync":
             return {"sources": stream.sync(store)}
         if op == "perspective":

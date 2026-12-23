@@ -36,6 +36,7 @@ _SESSION_ROUTES = {
     "/api/push/subscribe",
     "/api/push/unsubscribe",
     "/api/push/test",
+    "/api/push/receipt",
 }
 _ROUTES = _SESSION_ROUTES | {
     "/api/handoff",
@@ -182,6 +183,8 @@ class RemoteServer(AddressHTTPServer):
                 "attention.css",
                 "stream.css",
                 "stream.js",
+                "secretary.css",
+                "secretary.js",
                 "graph.css",
                 "graph-pack.js",
                 "graph-view.js",
@@ -518,6 +521,7 @@ class RemoteRequest(PhoneRequest):
                         "expires_at": s.expiry,
                         "push_key": s.sender.public_key,
                         "subscribed": subscribed,
+                        "test_delivery": s.notifications.test_status(device),
                     },
                     plans=plans,
                     relays=relays,
@@ -637,13 +641,17 @@ class RemoteRequest(PhoneRequest):
                     if task["status"] != "done":
                         raise ValueError("This task has no completed result")
                     return self._respond(200, task)
-                if self.path != "/api/push/test" or data:
+                if self.path == "/api/push/receipt" and set(data) == {"probe"}:
+                    s.notifications.acknowledge(device, data["probe"])
+                    return self._respond(200, {"ok": True})
+                probe = not s.local and set(data) == {"receipt"} and data["receipt"] is True
+                if self.path != "/api/push/test" or (data and not probe):
                     if not s.edit:
                         return self._respond(403, {"error": "Read-only session"})
                     result = self._edit(data, device)
                     return self._respond(200, result)
             # Do not keep the session lock while waiting for a push provider.
-            status = s.notifications.test(device)
+            status = s.notifications.test(device, receipt=probe)
             if status != "sent":
                 return self._respond(502, {"error": "Push service did not accept the test"})
             return self._respond(200, {"status": "sent"})

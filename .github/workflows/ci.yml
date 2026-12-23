@@ -82,6 +82,8 @@ jobs:
           python -m pip install . playwright
           python -m playwright install --with-deps chromium webkit
           python examples/check_dock.py
+          python examples/check_push_delivery.py
+          python examples/check_secretary.py
           python examples/check_activity.py
           python examples/check_stream_ui.py
           python examples/check_attention.py
@@ -191,6 +193,7 @@ jobs:
           tests/test_assistant.py tests/test_personal.py tests/test_personal_observer.py
           tests/test_stream.py tests/test_stream_mind.py tests/test_stream_actions.py
           tests/test_stream_sources.py tests/test_stream_alerts.py tests/test_sync_stream.py
+          tests/test_google_source.py tests/test_stream_graph.py tests/test_secretary.py tests/test_first_song_graph.py
           tests/test_attention.py tests/test_attention_api.py tests/test_attention_links.py
           tests/test_attention_cli.py tests/test_attention_push.py tests/test_attention_backup.py
           tests/test_attention_intake.py tests/test_attention_workplace.py tests/test_attention_horizon.py

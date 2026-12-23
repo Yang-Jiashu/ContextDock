@@ -16,10 +16,17 @@ from . import personal
 from .store import _now
 
 TABLES = {
+    "secretary_intents",
+    "secretary_history",
+    "secretary_choices",
+    "secretary_reviews",
     "case_deliveries",
     "case_state",
+    "case_nodes",
+    "case_edges",
     "stream_sources",
     "stream_records",
+    "stream_edges",
     "stream_feedback",
     "stream_settings",
     "stream_model",
@@ -178,7 +185,12 @@ def _replace(db, ident, rows):
         and not _snapshot(db)[2]
     ):
         db.execute("DELETE FROM stream_model")
+    from . import stream_graph
+
+    recovering = db.execute("SELECT error FROM stream_sources WHERE id=?", (ident,)).fetchone()[0]
     db.execute("UPDATE stream_sources SET checked=?,error=0 WHERE id=?", (_now(), ident))
+    if changed or before or recovering or not personal._exists(db, "stream_edges"):
+        stream_graph.refresh(db)
     return {"id": ident, "records": len(rows), "changed": changed, "removed": len(before)}
 
 
@@ -230,6 +242,9 @@ def disconnect(store, source_id):
         if not db.execute("DELETE FROM stream_sources WHERE id=?", (source_id,)).rowcount:
             raise ValueError("No such connection")
         db.execute("DELETE FROM stream_model")
+        from . import stream_graph
+
+        stream_graph.refresh(db)
         # Votes carry a topic and are private derivatives of the evidence.
         db.execute(
             "DELETE FROM stream_feedback WHERE key IN (SELECT key FROM stream_feedback WHERE instr(sources,?)>0)",
@@ -270,7 +285,10 @@ def sync(store):
                     "UPDATE stream_sources SET error=1,checked=? WHERE id=? AND checked=?",
                     (_now(), ident, row["checked"]),
                 ).rowcount:
+                    from . import stream_graph
+
                     db.execute("DELETE FROM stream_model")
+                    stream_graph.refresh(db)
                     results.append(
                         {
                             "id": ident,
@@ -443,8 +461,9 @@ def plan(store, key, action, due_at, lang, digest=None, *, refreshed=False):
 
 
 def cycle(store, *, model=None, port=None, lang="zh"):
-    from . import stream_actions
+    from . import secretary, stream_actions
 
+    due = secretary.tick(store)
     audit = sync(store)
     updates = []
     with transaction(store) as db:
@@ -453,6 +472,8 @@ def cycle(store, *, model=None, port=None, lang="zh"):
         keys = {i["key"] for i in insights(store)}
         updates = stream_actions.tick(store, keys)
     result = {"sync": audit, "steps": updates}
+    if due["reviews"]:
+        result["secretary"] = due
     if model and any(s["records"] and not s["error"] for s in sources(store)):
         result["review"] = review(store, model=model, port=port, lang=lang)
     return result

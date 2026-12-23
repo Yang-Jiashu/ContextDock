@@ -613,3 +613,21 @@ def test_codex_gateway_requires_current_endpoint_and_device_review(live, project
         conversations.send(
             phone, **fields, digest=chat["digest"], device="phone", request_id="send"
         )
+
+
+def test_web_push_receipt_bound_to_latest_test_and_subscription(live):
+    a, b = [Browser(live).pair(code) for code in live.codes.copy()]
+    a.api("push/subscribe", subscription("A"))
+    b.api("push/subscribe", subscription("B"))
+    a.api("push/test", {"receipt": True})
+    stale = live.sender.sent[-1][1]["probe"]
+    a.api("push/test", {"receipt": True})
+    payload = live.sender.sent[-1][1]
+    assert payload["scope"] == live.scope
+    probe = {"probe": payload["probe"]}
+    a.api("push/receipt", {"probe": stale}, expect=409)
+    b.api("push/receipt", probe, expect=409)
+    a.api("push/receipt", probe)
+    a.api("push/receipt", probe, expect=409)
+    a.api("push/unsubscribe", {})
+    a.api("push/receipt", probe, expect=409)

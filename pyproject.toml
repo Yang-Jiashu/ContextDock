@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "contextdock"
-version = "3.1.0"
+version = "3.2.0"
 description = "Local personal memory, shared project recall and explicit handoffs for CLI and MCP agents."
 readme = "README.md"
 license = "Apache-2.0"
@@ -13,12 +13,14 @@ authors = [{name = "ContextDock contributors"}]
 requires-python = ">=3.11"
 dependencies = [
     "cryptography>=43",
+    "google-auth-oauthlib>=1.2.2,<2",
     "httpx>=0.27,<1",
     "mcp>=1.26,<2",
     "pillow>=12.2,<14",
     "pyjwt>=2.10.1,<3",
     "pypdf>=6.21.4,<8",
     "segno>=1.6.1,<2",
+    "tzdata>=2025.2 ; sys_platform == 'win32'",
 ]
 keywords = ["mcp", "codex", "claude-code", "cursor", "agent", "handoff"]
 classifiers = [

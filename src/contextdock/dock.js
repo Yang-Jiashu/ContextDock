@@ -6,7 +6,7 @@ const Dock = (() => {
   const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   const wide = matchMedia("(min-width: 801px)");
   const stage = document.getElementById("runway");
-  const bird = document.getElementById("perch");
+  const flake = document.getElementById("perch");
   const tray = document.getElementById("agent-dock");
   const nav = document.getElementById("nav");
   const marker = document.createElement("i");
@@ -30,26 +30,26 @@ const Dock = (() => {
   function move(target,hop){
     if(!target||!target.offsetWidth)return;
     // Retarget from the presentation position if the next touch arrives mid-hop.
-    const rect=bird.getBoundingClientRect(), frame=stage.getBoundingClientRect();
-    const x=target.offsetLeft+target.offsetWidth/2-bird.offsetWidth/2;
-    const dx=rect.left-frame.left-x, dy=rect.top-frame.top-bird.offsetTop;
-    bird.style.transform="translateX("+x+"px)";
-    stop(bird);
+    const rect=flake.getBoundingClientRect(), frame=stage.getBoundingClientRect();
+    const x=target.offsetLeft+target.offsetWidth/2-flake.offsetWidth/2;
+    const dx=rect.left-frame.left-x, dy=rect.top-frame.top-flake.offsetTop;
+    flake.style.transform="translateX("+x+"px)";
+    stop(flake);
     if(!hop||reduced())return;
     // Sample the arc so horizontal motion stays smooth over the peak.
-    // A second tap mid-flight uses only the remaining headroom above the bird.
-    const height=Math.min(12+Math.abs(dx)*.12,Math.max(0,bird.offsetTop+Math.min(0,dy)));
-    const tilt=dx<0?9:-9;
+    // A second tap mid-flight uses only the remaining headroom above the flake.
+    const height=Math.min(12+Math.abs(dx)*.12,Math.max(0,flake.offsetTop+Math.min(0,dy)));
+    const tilt=dx<0?30:-30;
     const flight=Array.from({length:13},(_,i)=>{
       const t=i/12,arc=4*t*(1-t);
       const left=x+dx*(1-t),top=dy*(1-t)-height*arc;
       return {transform:`translate(${left}px,${top}px) rotate(${tilt*arc}deg)`,offset:.72*t};
     });
     const duration=Math.min(420,265+Math.abs(dx)*.44);
-    animate(bird,[
+    animate(flake,[
       ...flight,
-      {transform:"translate("+x+"px,2px) scale(1.08,.87)",offset:.79,easing:"ease-out"},
-      {transform:"translate("+x+"px,-1px) scale(.99,1.03)",offset:.92,easing:"ease-in-out"},
+      {transform:"translate("+x+"px,2px) scale(.94)",offset:.79,easing:"ease-out"},
+      {transform:"translate("+x+"px,-1px) scale(1.02)",offset:.92,easing:"ease-in-out"},
       {transform:"translateX("+x+"px)"}
     ],duration,"linear");
     const face=target.querySelector(".tile");
@@ -160,7 +160,7 @@ const Dock = (() => {
   }
   function clear(){
     key="";over=home=lastPage=gesture=null;
-    stop(bird);stop(marker);
+    stop(flake);stop(marker);
     tray.replaceChildren();
   }
   function rest(){

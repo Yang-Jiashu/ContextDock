@@ -31,10 +31,10 @@ def check_theme():
     android = "{http://schemas.android.com/apk/res/android}"
     icon = ET.parse(APP / "res/drawable/logo.xml")
     background = icon.find("background").get(android + "drawable")
-    assert background == "@color/amber"
+    assert background == "@color/ink"
     artwork = ET.parse(ROOT / "docs/brand/dori.svg")
-    assert colors["amber"].lower() == artwork.find("{*}rect").get("fill").lower()
-    assert colors["ink"].lower() == artwork.find("{*}path").get("fill").lower()
+    assert colors["ink"].lower() == artwork.find("{*}rect").get("fill").lower()
+    assert colors["ivory"].lower() == artwork.find("{*}path").get("fill").lower()
     glyph = ET.parse(APP / "res/drawable/status.xml")
     assert glyph.find("path").get(android + "pathData") == artwork.find("{*}path").get("d")
 
@@ -51,6 +51,7 @@ def check_theme():
     for palette in (colors, dark):
         for fg, bg in [
             ("ink", "amber"),
+            ("ink", "ivory"),
             ("text", "line"),
             *((fg, bg) for fg in ("text", "muted", "sage", "alert") for bg in ("fog", "paper")),
         ]:

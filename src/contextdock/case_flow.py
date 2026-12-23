@@ -16,6 +16,7 @@ from . import (
     case_agenda,
     case_budget,
     case_delivery,
+    case_graph,
     case_inbox,
     project_memory,
     reminders,
@@ -80,9 +81,12 @@ class Case:
         if self.config.get("personal_alerts") not in (None, True, False):
             raise ValueError("Choose true or false for personal_alerts")
 
+        if type(self.config.get("personal_graph", False)) is not bool:
+            raise ValueError("Choose true or false for personal_graph")
         self.binding = stream._hash([str(self.root), self.config, bool(args.at)])
         with stream.transaction(private, write=True) as db:
             db.execute(_SCHEMA)
+            case_graph.initialize(db)
             db.execute(
                 "INSERT OR IGNORE INTO case_state VALUES(?,?,?)",
                 (self.scope, "binding", json.dumps(self.binding)),
@@ -151,6 +155,7 @@ class Case:
             "fingerprint": stream._hash(body),
         }
         self.put("approved", approved, once=True)
+        case_graph.published(self, approved)
         return {
             "status": "published",
             "writer": self.project.agent,
@@ -184,6 +189,11 @@ class Case:
         return case_delivery.status(self.private, self.action(operation))
 
     def quote(self, budget):
+        result = self._quote(budget)
+        self.source_node = case_graph.quote(self, result)
+        return result
+
+    def _quote(self, budget):
         if not budget:
             return {"status": "unapproved"}
         accepted = self.receipt("client")
@@ -226,8 +236,8 @@ class Case:
         try:
             result = case_budget.verify_quote(budget, raw, sender=self.config["supplier"])
         except ValueError as exc:
-            return {"status": "blocked", "reason": str(exc), "sha256": fingerprint}
-        return {"status": "verified", **result}
+            return {"status": "blocked", "reason": str(exc), "sha256": fingerprint, "sequence": seq}
+        return {"status": "verified", "sequence": seq, **result}
 
     def agenda(self):
         self.calendar = self.root / "calendar.ics"
@@ -251,17 +261,22 @@ class Case:
             raise ValueError("Select the relevant topic in agenda settings")
         candidates = []
         text = self.ics.decode()
-        for topic in topics:
+        groups = {}
+        records = case_agenda._records(self.records, self.now)
+        for topic in sorted(topics):
+            groups[topic] = case_agenda._missed({**base, "topic": topic}, records, self.now)
             matched = case_agenda.discover({**base, "topic": topic}, text, self.records, self.now)
             if matched:
                 candidates.append(matched)
         if len(candidates) != 1:
+            case_graph.agenda(self, groups)
             return {"status": "quiet", "reason": "no_unique_match"}
         self.selection = candidates[0]
         state = case_agenda.evaluate(self.selection, text, self.records, self.now)
         self.meeting_hash = stream._hash([state["meeting"], state["event"], self.selection])
         sent = self.get("requested")
         self.reply_fingerprint = None
+        timeline = []
         if sent and sent["binding"] == self.meeting_hash:
             if self.config.get("trusted_reply_export") is True:
                 # A dedicated channel excludes confirmations typed in a chat.
@@ -277,7 +292,12 @@ class Case:
                 votes, self.reply_fingerprint = case_inbox.read(*self.reply_args, self.now)
                 self.records.extend(votes)
             self.selection.update(requested_at=sent["at"], requested_sequence=sent["sequence"])
-            state = case_agenda.evaluate(self.selection, text, self.records, self.now)
+            state = case_agenda.evaluate(
+                self.selection, text, self.records, self.now, timeline=timeline
+            )
+        else:
+            sent = None
+        self.source_node = case_graph.agenda(self, groups, state, sent, timeline)
         return state
 
     def check(self):
@@ -387,6 +407,7 @@ class Case:
                 {**self.request, "at": sent, "message_id": receipt["message_id"]},
                 once=True,
             )
+        case_graph.delivered(self, op, self.source_node, receipt)
         return receipt
 
     def cancel(self):
@@ -425,6 +446,7 @@ class Case:
                 "after": hashlib.sha256(revised.encode()).hexdigest(),
             },
         )
+        case_graph.cancelled(self, self.source_node, self.get("local_change"))
         updated = self.agenda()
         return {
             "status": updated["status"],
@@ -435,6 +457,8 @@ class Case:
 
     def run(self):
         op = self.args.operation
+        if op == "graph":
+            return case_graph.snapshot(self, clear=self.args.clear)
         if op == "propose":
             return self.propose()
         if op == "apply":
@@ -455,7 +479,9 @@ class Case:
             url = urlsplit(os.environ.get("CONTEXTDOCK_CALENDAR_URL", ""))
             if self.args.at and (url.scheme != "http" or url.hostname != "127.0.0.1"):
                 raise ValueError("Replay calendar sync requires the local test server")
-            return case_sync.sync(self.private, self.scope, self.root, confirm=self.args.confirm)
+            result = case_sync.sync(self.private, self.scope, self.root, confirm=self.args.confirm)
+            case_graph.synced(self, result)
+            return result
         return self.dispatch(op)
 
 

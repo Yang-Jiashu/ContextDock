@@ -187,7 +187,7 @@ const mutate=(name,data)=>post("/api/personal/"+name,data);
 function lock(message=""){
   clearTimeout(expireTimer); fresh++; generation++;
   closeCapture();MemoryLibrary.reset();Relay.clear();clearActions();resetGoals();DockGraph.close();Dock.clear();Activity.clear();ConnectGuide.clear();
-  Attention.clear();Streams.clear();
+  Attention.clear();Streams.clear();Secretary.clear();
   $("retry-load").hidden=true;
   state=null; tag=bearer=""; current=null; view="today";newChat=false;
   delete $("worker").dataset.list;
@@ -483,7 +483,7 @@ function render(){
   const stay=!readOnly&&view==="chat"&&window.scrollY+innerHeight>=document.documentElement.scrollHeight-100;
   if(!readOnly){lists();renderPlans();}
   chats();Relay.render();
-  if(!readOnly){setupComposer();renderGoals();Attention.render();Streams.render();}
+  if(!readOnly){setupComposer();renderGoals();Attention.render();Streams.render();Secretary.render();}
   renderAlerts(state.phone);
   if(!readOnly)Dock.sync();
   if(stay)scrollTo(0,chatBottom());

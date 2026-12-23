@@ -31,8 +31,8 @@ from . import (
 from .language import language
 
 PAPER = "#F6F6F7"
-INK = "#141519"
-AMBER = "#FFC419"
+INK = "#0D141B"
+AMBER = "#FFAD70"
 MUTED = "#60636B"
 LINE = "#E3E4E8"
 ALERT = "#AD2D30"
@@ -709,7 +709,9 @@ class _Window:
         wordmark.pack(side="left", fill="x", expand=True)
         top = tk.Frame(wordmark, bg=INK)
         top.pack(fill="x")
-        label(top, "ContextDock", size=19, bold=True, fg="white").pack(side="left")
+        letters = files("contextdock").joinpath("wordmark.png").read_bytes()
+        self.wordmark = tk.PhotoImage(data=letters).subsample(4)
+        tk.Label(top, image=self.wordmark, bg=INK, bd=0).pack(side="left")
         label(top, "v" + __version__, size=9, fg="#C2C3CA").pack(side="right")
         identity = tk.Frame(wordmark, bg=INK)
         identity.pack(fill="x", pady=(5, 0))

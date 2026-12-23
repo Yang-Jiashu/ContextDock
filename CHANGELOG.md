@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.2.0
+
+**[《差一点》](docs/first-song.md)** · 一个月，两次关键决定。案例事件发生时即记录图谱，已授权数据源在同步时关联同主题的邮件和日程。新增[定期复核、可修正的长期偏好与跨年回放](docs/secretary.md)。
+
+- Follow case approvals, withdrawals and private schedule conflicts in the graph. Links between distinct connected sources require a distinctive matching subject.
+- Keep recurring commitments across restarts and personal backup/restore. A local secretary can prepare briefs, manage a reminder and defer decisions to the owner.
+- Use [read-only desktop Google OAuth](docs/google.md), IMAP or ICS from the installed CLI. Test remote Web Push browser receipts. Cellular and physical lock screens remain unverified.
+- Updated the app icons, wordmark, guides and desktop / companion builds. Back up before upgrading, then re-pair the phone and enable notifications.
+
 ## 3.1.0
 
 **[同一份通知，谁需要行动？](docs/decision-validation.zh-CN.md)** · 先核对本人当前选择和历史事实，再判断限制、豁免与办结情况。附 48 万元年约的跨日回放及两批合成对照场景。

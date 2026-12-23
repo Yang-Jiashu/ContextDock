@@ -4,7 +4,7 @@
 // The viewport never decides which records may enter a draft.
 function graphScene(inspect) {
   const box=$("map-viewport"), canvas=$("map-canvas");
-  const glyph={goal:"goals",todo:"todos",turn:"chat",thread:"list",memory:"memory"};
+  const glyph={goal:"goals",todo:"todos",turn:"chat",thread:"list",memory:"memory",case:"graph",signal:"list"};
   let points=[],edges=[],group,scene,width,height,scale=1,x=0,y=0;
   let moving=null,ignore=false;
   const fingers=new Map();

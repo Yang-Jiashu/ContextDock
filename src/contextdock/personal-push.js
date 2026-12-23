@@ -41,7 +41,12 @@ const renderAlerts=(()=>{
     const scope=phone.local?
       label("仅限这台电脑的浏览器，服务重启后请重新开启。","Only in this computer’s browser. Enable again after restarting the service."):
       label("请保持电脑在线。","Keep your computer online.");
-    hint.textContent=issue || (session.expired?
+    const delivery={
+      accepted:label("推送服务已接收，正在等待浏览器回执。","Push accepted. Waiting for the browser."),
+      browser:label("浏览器已确认显示请求。锁屏可见性取决于系统设置。","Browser confirmed the display request. Check OS settings for lock-screen visibility."),
+      unconfirmed:label("未收到浏览器回执，请检查联网、配对和通知设置。","No receipt. Check connection, pairing and notification settings.")
+    };
+    hint.textContent=issue || (on&&delivery[phone.test_delivery]) || (session.expired?
       label("通知订阅已失效，请重新开启。","Your subscription expired. Enable alerts again."):purpose+scope);
   }
 
@@ -92,7 +97,7 @@ const renderAlerts=(()=>{
     draw();
     try {
       if (test) {
-        await post("/api/push/test",{});
+        await post("/api/push/test",state.phone.local?{}:{receipt:true});
         if (session===state) toast(label("测试已发出，请查看通知。","Test sent. Check your notifications."));
       } else if (state.phone.subscribed) {
         await post("/api/push/unsubscribe",{});

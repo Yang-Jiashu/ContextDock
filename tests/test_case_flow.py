@@ -120,11 +120,17 @@ def test_weekly_from_project_only_and_no_cancel_after_withdrawal(tmp_path, case)
     append(tmp_path, "05-18 17:47", "p1", kind="reject", meeting_uid="weekly", sequence=1)
     call("cancel", "--confirm", digest, when="05-18 17:48", fail=True)
     assert b"CANCELLED" not in (tmp_path / "calendar.ics").read_bytes()
+    history = call("graph", when="05-18 17:48")
+    assert [n["event"] for n in history["nodes"]][-3:] == ["weekly", "ready", "withdrawal"]
+    assert history["edges"][-1]["relation"] == "revoked"
     append(tmp_path, "05-18 17:49", "p1", kind="confirm", meeting_uid="weekly", sequence=1)
     call("cancel", "--confirm", digest, when="05-18 17:50", fail=True)
     fresh = call("cancel", when="05-18 17:50")
     call("cancel", "--confirm", fresh["digest"], when="05-18 17:51")
     assert b"CANCELLED" in (tmp_path / "calendar.ics").read_bytes()
+    history = call("graph", when="05-18 17:51")
+    assert [n["event"] for n in history["nodes"]][-3:] == ["withdrawal", "ready", "cancelled"]
+    assert history["edges"][-1]["relation"] == "approved_cancel"
 
 
 @pytest.mark.parametrize("model_choice", ["ask_team", "ask_priority"])

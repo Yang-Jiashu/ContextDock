@@ -544,6 +544,58 @@ def check_memory_links(browser, lang):
             assert not errors, errors
 
 
+def check_live_case(browser):
+    """An idle mobile graph sees new links while it remains open."""
+    from types import SimpleNamespace
+
+    from first_song import append, at, setup
+
+    from contextdock import case_flow
+
+    with TemporaryDirectory() as work:
+        root = Path(work)
+        setup(root, {"mode": "loopback", "host": "127.0.0.1"})
+        args = SimpleNamespace(
+            home=root / "home",
+            directory=root,
+            project=root / "project",
+            operation="check",
+            at=at("05-11 14:00"),
+        )
+        app = assistant.workspace(None, args.home)
+        with (
+            make_remote_server(app, local=True, personal=True, edit=True, lang="zh") as server,
+            running(server),
+            browser.new_page(
+                viewport={"width": 375, "height": 812},
+                has_touch=True,
+                is_mobile=True,
+                locale="zh-CN",
+            ) as page,
+        ):
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(server.origin + "/#pair=" + server.codes[0])
+            find = page.locator
+            find("#graph-open").click()
+            expect(find("#map-empty")).to_be_visible()
+            append(root, "05-09 14:00", "Friend", topic="music", kind="invite", text="今晚来吗？")
+            append(root, "05-09 14:05", "lin", topic="music", kind="decline", text="下次一定。")
+            assert not case_flow.step(args)["alerts"]
+            expect(node(page, "case:2")).to_be_visible(timeout=22000)
+            expect(find("#map-detail")).to_contain_text("首次观察")
+            expect(find("#map-links")).to_contain_text("自动关联")
+            find("#map-links .map-link").first.click()
+            expect(find("#map-detail")).to_contain_text("收到邀请")
+            find("#map-suggest").click()
+            find("#map-review").click()
+            expect(find("#map-preview")).to_be_visible()
+            preview = find("#map-preview").input_value()
+            assert "婉拒邀请" in preview and "Friend" not in preview
+            check_width(page)
+            assert not errors, errors
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--browser", choices=("chromium", "webkit"), default="chromium")
@@ -556,6 +608,7 @@ def main():
         for lang in ("zh", "en"):
             check_language(browser, lang, args.shots)
             check_memory_links(browser, lang)
+        check_live_case(browser)
         print("Passed context map checks on", args.browser, browser.version)
 
 

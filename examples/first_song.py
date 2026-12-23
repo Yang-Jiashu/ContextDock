@@ -38,6 +38,7 @@ def setup(root, transport, *, trusted=False):
     settings = {
         "id": "expo-spring",
         "personal_alerts": True,
+        "personal_graph": True,
         "trusted_reply_export": trusted,
         "sender": "lin@example.test",
         "supplier": "chen@example.test",
@@ -190,6 +191,27 @@ def run(root, transport, deliveries, model, port, out, incoming):
         )
         return res
 
+    def graph(when, *, paths, absent=()):
+        snapshot = call(when, "从另一进程读取当时的自动关联", "graph")
+        nodes = {n["id"]: n for n in snapshot["nodes"]}
+        links = {
+            (nodes[e["source"]]["event"], e["relation"], nodes[e["target"]]["event"])
+            for e in snapshot["edges"]
+        }
+        seen = {n["event"] for n in nodes.values()}
+        verify(
+            not snapshot["limited"]
+            and all(
+                n["evidence"]
+                and datetime.fromisoformat(n["observed_at"]) <= datetime.fromisoformat(at(when))
+                for n in nodes.values()
+            )
+            and all(path in links for path in paths)
+            and seen.isdisjoint(absent),
+            f"{when} 已有关联，未提前出现后续结果",
+        )
+        return snapshot
+
     def send(when, label, op):
         draft = call(when, "预览" + label, op)
         receipt = call(when, "批准" + label, op, "--confirm", draft["digest"])
@@ -245,6 +267,11 @@ def run(root, transport, deliveries, model, port, out, incoming):
         and auditor["quote"]["status"] == "waiting",
         "换进程后读回同一条项目决策，未提前催办",
     )
+    graph(
+        "04-18 10:00",
+        paths=[("decision", "delegated", "handoff"), ("handoff", "read_back", "audit")],
+        absent={"overdue", "client"},
+    )
     due = call("04-18 15:05", "到点仍然没有报价")
     verify([x["kind"] for x in due["alerts"]] == ["missing_quote"], "缺席触发一次提醒")
     quiet("04-18 15:06", "重启不再重复提醒")
@@ -281,6 +308,15 @@ def run(root, transport, deliveries, model, port, out, incoming):
         and [int(i["unit_price"]) for i in rows] == [120000, 80000, 40000]
         and len(deliveries) == 2,
         "测试收件箱独立解析两份附件，金额逐项复核",
+    )
+    graph(
+        "04-18 17:28",
+        paths=[
+            ("overdue", "approved_send", "followup"),
+            ("audit", "checked_against", "blocked"),
+            ("verified", "approved_send", "client"),
+        ],
+        absent={"invitation", "commitment"},
     )
     current = date(2026, 4, 18)
     for day in range(1, 31):
@@ -326,6 +362,22 @@ def run(root, transport, deliveries, model, port, out, incoming):
             )
         append(root, f"{stamp} 08:30", "ops", topic="行政", text=f"本日食堂菜单 {day}")
         quiet(f"{stamp} " + ("09:00" if day == 30 else "20:00"), "第" + str(day) + "天 · 日常检查")
+        if day in (7, 21):
+            pairs = graph(
+                f"{stamp} 20:00",
+                paths=[("invitation", "declined", "decline")],
+                absent={"commitment", "conflict"},
+            )
+            verify(
+                sum(n["event"] == "decline" for n in pairs["nodes"]) == (1 if day == 7 else 2),
+                "日历事件出现前已分别记下两次婉拒",
+            )
+        if day == 23:
+            graph(
+                f"{stamp} 20:00",
+                paths=[("decline", "matched_topic", "commitment")],
+                absent={"conflict", "weekly"},
+            )
     verify(current == date(2026, 5, 18), "连续 30 天逐日重启检查，未因普通消息打扰")
     chats = (root / "chat.jsonl").read_bytes()
     (root / "chat.jsonl").write_bytes(b"")
@@ -336,6 +388,11 @@ def run(root, transport, deliveries, model, port, out, incoming):
     calendar(root)
     checks.append("去掉个人经历或消除行程冲突均保持安静")
     decision = call("05-18 17:40", "自动关联两次失约、首演与周会")
+    graph(
+        "05-18 17:40",
+        paths=[("commitment", "at_risk", "conflict"), ("meeting", "delays_departure", "conflict")],
+        absent={"weekly", "cancelled"},
+    )
     a = decision["agenda"]
     verify(
         len(a["missed"]) == 2
@@ -383,6 +440,7 @@ def run(root, transport, deliveries, model, port, out, incoming):
     )
     vote("17:53", "p6")
     tentative = call("05-18 17:53", "首次六人确认", "cancel")
+    graph("05-18 17:53", paths=[("awaiting", "reply", "ready")], absent={"withdrawal", "cancelled"})
     vote("17:54", "p6", "reject")
     call(
         "05-18 17:54",
@@ -393,6 +451,7 @@ def run(root, transport, deliveries, model, port, out, incoming):
         reject=True,
     )
     verify((root / "calendar.ics").read_bytes() == before, "即使已有预览，撤回同意仍阻止改会")
+    graph("05-18 17:54", paths=[("ready", "revoked", "withdrawal")], absent={"cancelled"})
     vote("17:55", "p6")
     ready = call("05-18 17:56", "六人再次确认，等待本人决定")
     preview = call("05-18 17:56", "预览本地日历变更", "cancel")
@@ -434,7 +493,18 @@ def run(root, transport, deliveries, model, port, out, incoming):
         project_files and all("阿言".encode() not in db.read_bytes() for db in project_files),
         "共享项目库中未检出好友姓名",
     )
+    live = graph(
+        "05-18 18:09",
+        paths=[
+            ("withdrawal", "reply", "ready"),
+            ("ready", "approved_cancel", "cancelled"),
+            ("cancelled", "read_back", "synced"),
+        ],
+    )
     summary = {
+        "graph_nodes": len(live["nodes"]),
+        "graph_edges": len(live["edges"]),
+        "graph_snapshots": sum(e["operation"] == "graph" for e in events),
         "model": model,
         "before": cfg["budget"]["total"],
         "after": approved["total"],
@@ -457,7 +527,7 @@ def run(root, transport, deliveries, model, port, out, incoming):
     }
     report["summary"] = summary
     out.mkdir(exist_ok=True, parents=True)
-    for path, data in (("proof.json", summary), ("trace.json", report)):
+    for path, data in (("proof.json", summary), ("trace.json", report), ("graph.json", live)):
         (out / path).write_text(
             json.dumps(data, indent=2, ensure_ascii=False).replace(str(root), "<isolated>"),
             encoding="utf-8",

@@ -24,7 +24,7 @@
   background:var(--paper); text-align:center; border-radius:16px;
   padding:26px 20px; color:var(--ink);
 }
-.watch-example svg:not(.dori-bird) {
+.watch-example svg:not(.dori-frost) {
   width:44px; height:44px; padding:10px; border-radius:50%; background:var(--warm);
   color:var(--accent); margin-bottom:6px;
 }

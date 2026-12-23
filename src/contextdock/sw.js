@@ -5,7 +5,7 @@ self.addEventListener("activate",event=>event.waitUntil(self.clients.claim()));
 const validId=value=>Number.isSafeInteger(value) && value>0;
 const validScope=value=>typeof value==="string" && /^[a-f0-9]{32}$/.test(value);
 self.addEventListener("push",event=>{
-  let insight=false,task=null, todo=null, watch=null, scope=null, zh=false;
+  let probe=null,insight=false,task=null, todo=null, watch=null, scope=null, zh=false;
   try {
     const data=event.data.json();
     if (validScope(data.scope)) scope=data.scope;
@@ -13,6 +13,7 @@ self.addEventListener("push",event=>{
     else if (validId(data.todo_id)) todo=data.todo_id;
     else if (validId(data.task_id)) task=data.task_id;
     else if (scope && validId(data.watch_id)) watch=data.watch_id;
+    if(scope && validScope(data.probe) && data.tag==="contextdock-test")probe=data.probe;
     zh=/[\u4e00-\u9fff]/.test(String(data.body));
   } catch {}
   let body=zh ? "测试通知已送达。" : "Test notification received.";
@@ -31,9 +32,19 @@ self.addEventListener("push",event=>{
     tag="contextdock-watch-"+watch;
   }
   if (scope && (task||todo||watch||insight)) tag+="-"+scope;
-  event.waitUntil(self.registration.showNotification("ContextDock",{
+  event.waitUntil((async()=>{
+    await self.registration.showNotification("ContextDock",{
     body,icon:"/icon-192.png",tag,data:insight ? {insight:1,scope} : todo ? {todo,scope} : watch ? {watch,scope} : {task,scope}
-  }));
+    });
+    if(probe){
+      // The browser accepted showNotification. This cannot attest to an OS lock screen.
+      try{
+        await fetch("/api/push/receipt",{method:"POST",credentials:"same-origin",
+          redirect:"error",cache:"no-store",headers:{"Content-Type":"application/json","X-ContextDock-Scope":scope},
+          body:JSON.stringify({probe})});
+      }catch{}
+    }
+  })());
 });
 self.addEventListener("notificationclick",event=>{
   event.notification.close();

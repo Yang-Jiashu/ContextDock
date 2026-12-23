@@ -15,7 +15,7 @@ import pytest
 from contextdock import assistant, stream
 from contextdock.stream_sources import scan
 
-EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "sync_stream.py"
+EXAMPLE = Path(__file__).resolve().parents[1] / "src" / "contextdock" / "collector.py"
 GITHUB = ["github", "--repo", "org/sample"]
 ICAL = ["ical", "--host", "calendar.example.org", "--feed-env", "CD_TEST_FEED"]
 MAIL = [

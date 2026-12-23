@@ -24,7 +24,7 @@ struct ContextDockApp: App {
                         Color.dockCanvas.ignoresSafeArea()
                         VStack(spacing: 12) {
                             DoriMark(side: 84)
-                            Text("ContextDock").font(.title2.bold())
+                            DockWordmark()
                         }
                     }
                 }
@@ -234,7 +234,7 @@ private struct PairScreen: View {
                 Section {
                     VStack(alignment: .leading, spacing: 15) {
                         DoriHeader {
-                            Text("ContextDock").font(.title2.bold())
+                            DockWordmark()
                             Text("个人助理").font(.subheadline)
                                 .foregroundStyle(Color.dockSecondary)
                         }
