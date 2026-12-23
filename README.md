@@ -38,6 +38,10 @@ Enabling mobile insights lets paired editors inspect evidence and authorize loca
 
 [Start here and review privacy settings](docs/stream.md) · [Live model checks](examples/check_stream_live.py) · [Three-project integration test](examples/check_stream_bridges.py)
 
+## Development preview · Two decisions in 30 days
+
+A supplier kept the total at ¥240,000 by quietly halving the testing budget. A month later, the last person to approve replacing a meeting with a written update changed their mind. [Replay both decisions](docs/first-song.md) with a real local model, fresh CLI processes, synthetic records, local SMTP collectors and a conditional WebDAV write. The accelerated replay simulates people and approvals. This experiment ships in the development source only.
+
 ## Would you sign a ¥480,000 contract?
 
 Trial usage rose 44%. Yet just 8 of the same 24 customers now prefer hosted service, down from 20. The weekly conversion report has no new entry in 21 days. You said keeping cash mattered more than the annual discount. Would one month buy time to verify demand?

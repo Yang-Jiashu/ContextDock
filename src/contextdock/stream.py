@@ -16,6 +16,8 @@ from . import personal
 from .store import _now
 
 TABLES = {
+    "case_deliveries",
+    "case_state",
     "stream_sources",
     "stream_records",
     "stream_feedback",
