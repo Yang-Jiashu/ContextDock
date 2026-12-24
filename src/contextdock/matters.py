@@ -301,6 +301,29 @@ def _potential(proof):
     return bool(_DUE.search(quoted) or _ACTION.search(quoted) or _DECIDE.search(quoted))
 
 
+def _reminder_group(row, refs, dates):
+    """Match date-bearing subjects despite a conventional reminder prefix.
+
+    Restrict this weaker evidence to attention. Never propagate completion,
+    replies, dates, feedback or permissions between the conversations.
+    """
+    day = dates[0].get("day")
+    subject = row["title"]
+    if not day or len(refs) != 1 or len(subject) >= 160 or len({d.get("day") for d in dates}) != 1:
+        return
+    if not row.get("meta", {}).get("account") or any(d["revised"] for d in dates):
+        return
+    label = re.sub(
+        r"(?i)(^|[:：]\s*)(?:reminder|friendly reminder|提醒|温馨提醒)\s*[-–—:：]\s*",
+        r"\1",
+        subject,
+    )
+    normalized = " ".join(label.casefold().split())
+    if not grounded_time.deadlines(normalized, row["dt"]):
+        return
+    return stream._hash(["digest", row["meta"]["account"], refs[0], normalized, day])
+
+
 def _notice(case, rows, now):
     for r in reversed(rows):
         if r["kind"] != "mail" or r.get("meta", {}).get("direction") != "received":
@@ -406,6 +429,8 @@ def _notice(case, rows, now):
                     proof["quote"],
                 ]
             )
+        if not due and (digest := _reminder_group(r, refs, choices)):
+            out["attention"] = digest
         out["options"] = list(dict.fromkeys(d["due"] for d in choices if d["due"]))[:4]
         out["option_quotes"] = {d["due"]: d["quote"] for d in choices if d["due"] in out["options"]}
         if restriction := _DECIDE.search(text):

@@ -373,3 +373,30 @@ def test_display_name_fallback_limits_bursts_without_combining_authority(app, tm
     view = quiet.tick(app, now=NOW + DAY)
     assert not view["focus"] and len(view["cards"]) == 2
     assert {x["policy"] for x in view["cards"]} == {"done", "budget"}
+
+
+def test_repeated_dated_subject_only_combines_attention(app, tmp_path):
+    title = "Station: Please confirm by April 5 [Booking #845]"
+    initial = message(title=title, text="Please reply by April 5.")
+    reminder = message(
+        title=title.replace("Station: ", "Station: Reminder - "),
+        key="follow",
+        text="Please confirm by April 5.",
+        at=NOW + DAY,
+    )
+    p, _ = attach(app, tmp_path, [initial])
+    lead = quiet.tick(app)["focus"]
+    write(p, [initial, reminder])
+    stream.sync(app)
+    later = quiet.tick(app, now=NOW + DAY)
+    assert len(later["cards"]) == 2 and later["focus"]["key"] == lead["key"]
+    assert not any(c["can_grant"] or c["due"] for c in later["cards"])
+    amended = message(
+        title=title.replace("April 5", "April 6"),
+        key="new",
+        text="Please reply by April 6.",
+        at=NOW + DAY,
+    )
+    write(p, [initial, reminder, amended])
+    stream.sync(app)
+    assert quiet.tick(app, now=NOW + DAY)["focus"]["topic"] == amended["topic"]

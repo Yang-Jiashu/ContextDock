@@ -334,7 +334,7 @@ def deadlines(text: str, at: datetime, *, zone: str | None = None) -> list[dict]
             tz = timezone_for("-12:00" if name == "AoE" else name) if name else None
         except ValueError:
             name = tz = None
-        due = None
+        due = day = None
         try:
             today = at.astimezone(tz or UTC).date()
             day = _calendar_day(match, today, at.year)
@@ -350,6 +350,9 @@ def deadlines(text: str, at: datetime, *, zone: str | None = None) -> list[dict]
             {
                 "quote": quote,
                 "due": due.isoformat() if due else None,
+                # Calendar day for identifying duplicate notices only. No
+                # assumed wall clock or conversion without time-zone proof.
+                "day": day.isoformat() if day else None,
                 "zone": name,
                 "optional": bool(_OPTIONAL.search(quote)),
                 "revised": bool(_REVISION.search(quote)),
