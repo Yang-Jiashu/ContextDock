@@ -2,22 +2,22 @@
 
 [中文说明](graph.zh-CN.md) · [Set up the personal assistant](personal.md) · [Work through a goal](goals.md)
 
-You saved “One camera and one lens on bike rides.” Which reply prompted it? Did you include that preference when you asked another assistant to check your packing list? **Graph** lets you answer both questions from the records on your computer. Browsing, finding paths and preparing excerpts work without a model.
+You saved “Take the 18:09 train.” Which reply prompted it? Did you attach the time when you asked another assistant to check your plans? **Graph** lets you answer both questions from the records on your computer. Browsing, finding paths and preparing excerpts work without a model.
 
 Connected sources can produce [inferred links](semantics.md). Inspect both quotes in the graph and dismiss mistakes. Local model review for differently worded evidence is opt-in.
 
 ## Find the right records
 
 1. Open the personal web app on your computer or paired phone. To start locally, run `contextdock personal --open`. Select **Graph** at the top. Opening it from an existing chat starts with that chat.
-2. Select a goal such as “Sunrise at the lake”. The canvas shows up to 16 connected records around the focus. Select a record to read its details and **Direct links**. A chat groups turns. Each turn contains a question and, when available, its reply.
-3. Choose **List** to see **all records in the current batch**, including separate groups. Search for a phrase such as “one lens” to look beyond that batch. Search checks titles, questions, answers and saved memories in this workspace. The list labels direct matches. Choose **Recent records** to clear the search.
+2. Select a goal such as “Catch Yan’s debut”. The canvas shows up to 16 connected records around the focus. Select a record to read its details and **Direct links**. A chat groups turns. Each turn contains a question and, when available, its reply.
+3. Choose **List** to see **all records in the current batch**, including separate groups. Search for a time such as “18:09” to look beyond that batch. Search checks titles, questions, answers and saved memories in this workspace. The list labels direct matches. Choose **Recent records** to clear the search.
 4. Select a starting record, choose **Find path**, then select a destination on the canvas or in the list. The search follows links in either direction to find a shortest path in the current batch. Each arrow keeps the direction recorded at the time. A path alone cannot establish cause or prove that a reply was correct.
 
 Drag the background to pan or a record to reposition it. Use the mouse wheel, pinch with two fingers or use the **+** and **−** controls to zoom. **Fit graph** resets the layout without fetching more records. With a keyboard, use **Tab** to focus a record and **Enter** or **Space** to open its details.
 
-![A sample packing goal, its steps, a chat and a saved preference](showcase/graph-en.png)
+![The train time saved from a Codex reply was attached to a request for Claude.](readme/graph-en.png)
 
-[See the same example on a phone](showcase/graph-en-mobile.png)
+[See the same example on a phone](readme/graph-en-compact.png)
 
 ## Read the arrows
 
@@ -63,10 +63,10 @@ Archived, expired and outdated memories stay out of the graph. Replies that depe
 
 In the project directory, run `contextdock board` and open the local address it prints. Choose **EN** if needed, then **Graph**. Select a task under **Focus task**. Select a node to inspect the creator, handoff, recipient, owner or file paths. **Tasks sharing files** lets you move to another visible task that references the same path.
 
-This read-only view uses only the records loaded by the board that match your filters. Reset the filters if a task or handoff seems missing. A shared path alone does not establish a conflict. The board does not offer the personal draft workflow. [View a sample project graph in Chinese](showcase/project-graph-zh.png).
+This read-only view uses only the records loaded by the board that match your filters. Reset the filters if a task or handoff seems missing. A shared path alone does not establish a conflict. The board does not offer the personal draft workflow. [Try a handoff](projects.md) with `contextdock demo --board` and open **Graph** in the temporary dashboard.
 
 ## Design references
 
 [Doc-thinker’s overview](https://github.com/Yang-Jiashu/Doc-thinker/blob/4cf66d69c93b3fe910c5983ad2d8c73734e3a1b3/README.zh-CN.md) describes separate research and knowledge graph views. Its [research retrieval code](https://github.com/Yang-Jiashu/Doc-thinker/blob/4cf66d69c93b3fe910c5983ad2d8c73734e3a1b3/docthinker/server/research_graph_retrieval.py) expands a bounded set of source passages using shared entities. Its [mobile navigation code](https://github.com/Yang-Jiashu/Doc-thinker/blob/4cf66d69c93b3fe910c5983ad2d8c73734e3a1b3/clients/mobile/src/services/graph-navigation.js) searches paths in the loaded graph.
 
-ContextDock draws on the ideas of limiting each lookup, preserving source references and separating navigation from sending. The personal graph reads explicit relationships from one SQLite workspace. It does not infer relationships from similar wording or require a Doc-thinker service. These are design differences. No comparative performance or answer-quality benchmark was run.
+ContextDock draws on the ideas of limiting each lookup, preserving source references and separating navigation from sending. The graph reads relationships stored in the local SQLite workspace. Sync can add [inferred links](semantics.md) with evidence. Browsing the graph does not run inference or require a Doc-thinker service. No comparative performance or answer-quality benchmark was run.

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="250" viewBox="0 0 780 250" role="img" aria-labelledby="name">
+  <title id="name">会议延长一小时，核对合同从 10:00 挪至 11:00，仍留出 45 分钟。</title>
+  <style>
+    text { font: 500 18px system-ui, sans-serif; fill: #ebf1f3 }
+    .time { font: 17px ui-monospace, monospace; fill: #becbd6; text-anchor: middle }
+    .row { font-size: 19px; font-weight: 600 }
+    .task { fill: #152431; font-weight: 650; text-anchor: middle }
+    @media (prefers-reduced-motion: no-preference) {
+      .move { animation: slide 8s cubic-bezier(.5,0,.2,1) infinite }
+      .expand { animation: grow 8s cubic-bezier(.5,0,.2,1) infinite }
+      .extra { animation: reveal 8s ease-in-out infinite }
+    }
+    @keyframes slide { 0%, 12% {transform:translateX(-200px)} 28%, 100% {transform:translateX(0)} }
+    @keyframes grow { 0%, 12% {width:190px} 28%, 100% {width:390px} }
+    @keyframes reveal { 0%, 25% {opacity:0} 35%, 100% {opacity:1} }
+  </style>
+  <defs>
+    <linearGradient id="sky" x2="1" y2="1">
+      <stop stop-color="#0c141d"/><stop offset="1" stop-color="#1b2c39"/>
+    </linearGradient>
+    <linearGradient id="apricot">
+      <stop stop-color="#ffe2b7"/><stop offset="1" stop-color="#ffad70"/>
+    </linearGradient>
+  </defs>
+  <rect width="780" height="250" rx="14" fill="url(#sky)"/>
+  <path d="M124 55h600M124 55v170m200-170v170m200-170v170m200-170v170" fill="none" stroke="#435462"/>
+  <path d="M224 55v170m200-170v170m200-170v170" fill="none" stroke="#364a5b" stroke-dasharray="3 5"/>
+  <g>
+    <text class="time" x="124" y="38">09:00</text>
+    <text class="time" x="324" y="38">10:00</text>
+    <text class="time" x="524" y="38">11:00</text>
+    <text class="time" x="724" y="38">12:00</text>
+    <text class="row" x="32" y="109">原计划</text>
+    <text class="row" x="32" y="197">调整后</text>
+    <rect x="124" y="74" width="190" height="56" rx="9" fill="#30495c"/>
+    <text x="145" y="109">晨会</text>
+    <rect x="324" y="74" width="150" height="56" rx="9" fill="#222e37" stroke="#edba88" stroke-dasharray="5 4"/>
+    <text x="399" y="109" text-anchor="middle" style="fill:#ffd0a1">核对合同</text>
+    <rect class="expand" x="124" y="162" width="390" height="56" rx="9" fill="#30495c"/>
+    <text x="145" y="197">晨会</text>
+    <g class="extra">
+      <text x="489" y="197" text-anchor="end" style="fill:#bdddf0">+60 min</text>
+      <path d="M399 134c0 25 200-8 200 21m-7-6 7 7 7-7" fill="none" stroke="#ffba7d" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <g class="move">
+      <rect x="524" y="162" width="150" height="56" rx="9" fill="url(#apricot)"/>
+      <text class="task" x="599" y="197">核对合同</text>
+    </g>
+  </g>
+</svg>

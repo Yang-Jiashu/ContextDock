@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="../../packaging/release-social-zh.png" width="100%" alt="ContextDock · 你忙的时候，也有人替你留心。">
+  <picture>
+    <source media="(max-width: 600px)" srcset="../readme/frost-zh-compact.webp">
+    <img src="../readme/frost-zh.webp" width="100%" alt="ContextDock · 你忙的时候，也有人替你留心。">
+  </picture>
 </p>
 
 ## ContextDock · Frost
@@ -14,6 +17,7 @@ The six arms of the Frost mark trace the outline in the short film. The personal
 | 深色背景 · Dark surface | [组合标志 · Lockup](lockup-ivory.svg) · [图形 · Symbol](dori-white.svg) |
 | 应用图标 · App icons | [SVG](dori.svg) · [PNG](../../packaging/release-dori.png) · [Windows](../../packaging/dori.ico) · [macOS](../../packaging/dori.icns) |
 | 发布素材 · Release assets | [Dori.zip · GitHub Releases](https://github.com/Yang-Jiashu/ContextDock/releases/latest) |
+| 首页 · Banners | [中文](../readme/frost-zh.webp) · [手机](../readme/frost-zh-compact.webp) · [English](../readme/frost-en.webp) · [Mobile](../readme/frost-en-compact.webp) |
 | 《差一点》 · Film | [海报 · Poster](memory-graph.jpg) · [图谱片段 · Clip](memory-graph.webp) · [制作与素材来源 · Credits](film-credits.txt) |
 
 深墨 Ink `#0D141B` · 象牙 Ivory `#F9F5EB` · 暖光 Apricot `#FFAD70`
@@ -28,24 +32,17 @@ Run the following from the repository root to regenerate platform icons and word
 uv run --no-project --with skia-python --with pillow packaging/render_brand.py
 ```
 
-## 从一张清单到一次交接
+## 同一条记忆 · One memory across two agents
 
-拍日出前，Claude 提醒你带镜头布。回到「今天」点「接着做」，选中拍摄目标，查看完成进度和下一步。勾选答复后可以先看交接文字，再追加到现有草稿。也可以单独把带镜头布的建议改成偏好，保留这句话的来历。
+<picture>
+  <source media="(max-width: 600px)" srcset="../readme/graph-zh-compact.png">
+  <img src="../readme/graph-zh.png" width="100%" alt="从 Codex 的答复，到 18:09 的记忆，再到 Claude 的复核">
+</picture>
 
-<p>
-  <img src="../showcase/continuity-zh.png" width="365" alt="追加到草稿前核对目标、进度及引用的答复">
-  <img src="../showcase/source-zh.png" width="365" alt="回看保存偏好时关联的原始问答">
-</p>
+在[个人图谱](../graph.zh-CN.md)里，沿实线核对出发时间的来源，沿虚线查看哪次请求附上了它。首页使用同一份演示数据，界面截自 v3.3.0 网页应用，答复由脚本写入。
 
-## From a checklist to a handoff
+[English desktop](../readme/graph-en.png) · [Mobile](../readme/graph-en-compact.png) · [How to read the graph](../graph.md). The screenshots show the v3.3.0 web app with sample records and scripted replies.
 
-Claude suggests a lens cloth for the morning dew. Use **Pick up** to bring the goal, its next step and an optional quote into a draft. Save the packing tip as a memory and keep a link back to the exchange. When you select that memory later, the link itself doesn't add the original exchange to the prompt.
-
-<p>
-  <img src="../showcase/continuity-en.png" width="365" alt="Review the goal, next step and optional quote before appending">
-  <img src="../showcase/source-en.png" width="365" alt="Check the original question and the agent's reply">
-</p>
-
-Both walkthroughs use the web app with sample data and scripted replies. The workflow draws on the [DocThinker workbench design](https://github.com/Yang-Jiashu/Doc-thinker/blob/4cf66d69c93b3fe910c5983ad2d8c73734e3a1b3/docs/WORKBENCH_PRODUCT_DESIGN.md). ContextDock keeps its own workspace. [File import](../bridges.md) is optional.
+The workflow draws on the [DocThinker workbench design](https://github.com/Yang-Jiashu/Doc-thinker/blob/4cf66d69c93b3fe910c5983ad2d8c73734e3a1b3/docs/WORKBENCH_PRODUCT_DESIGN.md). ContextDock keeps its own workspace. [File import](../bridges.md) is optional.
 
 [返回首页](../../README.zh-CN.md) · [Home](../../README.md) · [Apache 2.0](../../LICENSE)

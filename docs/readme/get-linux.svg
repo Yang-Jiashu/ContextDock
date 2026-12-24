@@ -1,0 +1,13 @@
+<svg width="330" height="82" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 82" role="img" aria-labelledby="name">
+  <title id="name">Download Linux / Ubuntu · x64  ·  tar.gz</title>
+  <rect x="1" y="1" width="328" height="80" rx="14" fill="#121e29" stroke="#394a59"/>
+  <g transform="translate(21 24)" fill="none" stroke="#f9f5eb" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="1" y="3" width="32" height="27" rx="4"/><path d="m8 11 5 5-5 5m10 0h7"/>
+  </g>
+  <g font-family="system-ui, sans-serif">
+    <text x="74" y="38" fill="#f9f5eb" font-size="21" font-weight="600">Linux / Ubuntu</text>
+    <text x="74" y="61" fill="#bdcbd6" font-size="16">x64  ·  tar.gz</text>
+  </g>
+  <circle cx="288" cy="41" r="20" fill="#ffbf8d"/>
+  <path d="M288 31v14m-6-6 6 6 6-6m-15 7v4h18v-4" stroke="#141e26" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
