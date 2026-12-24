@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.4.0
+
+**[主动发现](docs/quiet.md)** · 记住你在不同日期提过的问题，把新变化和当时的目的放在一起。减少你反复略过的提示，按授权跟进例外。
+
+- Look across authorized sources for conflicting requirements, changes in dependencies, shifts in activity and gaps in recurring updates. Show the owner’s latest question alongside source excerpts.
+- Learn from distinct feedback episodes and completed work blocks. Prioritize direct instructions. Suppress similar low-priority suggestions and allow an immediate correction.
+- Delegate a single private follow-up per topic for 30 days. Withdraw pending work on loss of evidence or permission. Keep learning records and grants out of portable backups.
+- Opt in on the host through Today → Secretary or `contextdock secretary quiet on`. Review via a trusted loopback model separately. See the [replay method and limits](docs/quiet-evaluation.md). Back up your space before upgrading.
+
 ## 3.3.1
 
 **Frost · 让雪花跟随你切换设备。** 更新看板、主屏幕、通知和离线指南。Mac 可选 Finder 应用，Linux 可选桌面菜单安装包，终端和更新程序继续使用原格式。

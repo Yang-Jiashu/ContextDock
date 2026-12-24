@@ -1,0 +1,78 @@
+{
+  "version": "3.4.0",
+  "model": "Qwen3-4B-Instruct-2507",
+  "as_of": "2026-12-24",
+  "synthetic": true,
+  "passed": 4,
+  "totals": {
+    "checks": 41,
+    "processes": 11,
+    "calls": 4,
+    "hits": 4,
+    "missed": 0,
+    "control_windows": 13,
+    "unexpected_focus": 0
+  },
+  "cases": [
+    {
+      "checks": 10,
+      "processes": 2,
+      "calls": 1,
+      "hits": 1,
+      "missed": 0,
+      "control_windows": 4,
+      "unexpected_focus": 0,
+      "journey": "researcher",
+      "failures": [],
+      "first": "2021-08-12",
+      "kind": "trend",
+      "verdict": "confirm",
+      "reason": "2021-08-12 至 2026-09-10，你在 3 个不同日期提及或肯定过这个主题。相同的 2 个来源中，两个连续 56 天的记录日数从 3 变为 8，也可能受数据覆盖影响。"
+    },
+    {
+      "checks": 11,
+      "processes": 3,
+      "calls": 1,
+      "hits": 1,
+      "missed": 0,
+      "control_windows": 4,
+      "unexpected_focus": 0,
+      "journey": "founder",
+      "failures": [],
+      "first": "2020-06-18",
+      "kind": "absence",
+      "verdict": "confirm",
+      "reason": "2020-06-18 至 2026-12-17，你在 3 个不同日期提及或肯定过这个主题。2025-07-02 至 2026-06-27 同一来源有 5 个记录日，通常间隔 90 天；之后 180 天未见新记录。请核对同步和其他渠道。"
+    },
+    {
+      "checks": 10,
+      "processes": 2,
+      "calls": 1,
+      "hits": 1,
+      "missed": 0,
+      "control_windows": 2,
+      "unexpected_focus": 0,
+      "journey": "operations",
+      "failures": [],
+      "first": "2023-04-14",
+      "kind": "conflict",
+      "verdict": "confirm",
+      "reason": "按你在 2025-12-26 确认的第 3 版安排。2026-12-12 和 2026-12-23 的两个来源对「西门冷藏车通行」说法相反，需核对适用条件。"
+    },
+    {
+      "checks": 10,
+      "processes": 4,
+      "calls": 1,
+      "hits": 1,
+      "missed": 0,
+      "control_windows": 3,
+      "unexpected_focus": 0,
+      "journey": "caregiver",
+      "failures": [],
+      "first": "2022-09-16",
+      "kind": "shift",
+      "verdict": "confirm",
+      "reason": "2022-09-16 至 2026-11-29，你在 3 个不同日期提及或肯定过这个主题。2026-12-10 → 2026-12-22，另一来源提到变更，需核对是否适用于原安排。"
+    }
+  ]
+}

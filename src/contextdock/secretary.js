@@ -17,6 +17,7 @@ const Secretary=(()=>{
   }
   function render(){
     if(!state?.stream||readOnly)return clear();
+    if(current?.live())current.refreshQuiet?.();
     if(viewing&&current?.live()&&viewing.token!==state.stream.token){
       // The stream clock also advances once per minute. Refresh its evidence
       // without reopening the sheet or discarding the owner's place in history.
@@ -57,9 +58,12 @@ const Secretary=(()=>{
     try{
       const data=await request("list");
       if(!d.live())return;
-      if(!data.intents.length)d.box.append(section(tr("例如","Example"),
-        el("strong","",tr("每月复盘一次，留出周末陪家人","Protect family weekends")),
-        el("p","",tr("每月最后一天整理下月的出差安排。改票前先问我。","Review next month’s travel at month-end. Ask before changing a ticket."))));
+      if(!data.intents.length){
+        d.example=section(tr("例如","Example"),
+          el("strong","",tr("每月复盘一次，留出周末陪家人","Protect family weekends")),
+          el("p","",tr("每月最后一天整理下月的出差安排。改票前先问我。","Review next month’s travel at month-end. Ask before changing a ticket.")));
+        d.box.append(d.example);
+      }
       const reasons={
         schedule:tr("排期需调整","Schedule needs attention"),owner:tr("需要本人决定","Your decision is needed"),
         conflict:tr("两条依据有冲突","Two sources disagree"),depends:tr("前提可能有变","A prerequisite may have changed"),
@@ -76,8 +80,193 @@ const Secretary=(()=>{
         if(item.state==="active"||item.state==="paused")body.append(el("p","",item.next));
         if(item.next_at)body.append(el("small","",stamp(item.next_at)));
         row.append(body,icon("next"));d.box.append(row);
+        if(item===focus)d.priority=row;
       }
     }catch(e){d.error(e);}
+    if(d.live()&&canEdit())quietPanel(d);
+  }
+  // Only the owner sees inferred interests. Keep the list usable even if
+  // discovery is unavailable, and never retry a write on a stale signal.
+  function quietPanel(d){
+    const panel=el("section","sec-quiet");panel.id="sec-quiet";
+    panel.setAttribute("aria-label",tr("主动发现","Quiet discovery"));
+    panel.append(el("small","",tr("正在读取本机线索…","Checking local signals…")));
+    if(d.priority)d.priority.after(panel);
+    else d.box.prepend(panel);
+    const live=()=>d.live()&&canEdit()&&state.stream&&!readOnly;
+    let token,snapshot,busy=false;
+    async function load(op="quiet",args={}){
+      if(!live()||busy)return;
+      busy=true;token=state.stream.token;
+      panel.setAttribute("aria-busy","true");
+      for(const b of panel.querySelectorAll("button"))b.disabled=true;
+      try{
+        const data=await request(op,{lang:language,...args});
+        if(!live()||token!==state.stream.token)return;
+        const next=JSON.stringify([data.enabled,data.paused,data.focus,data.cards,data.grants,data.history,data.rhythms]);
+        if(next!==snapshot){
+          quietView(panel,data,!!d.priority,load);
+          if(d.example)d.example.hidden=!!data.cards.length;
+          snapshot=next;
+        }
+        if(op==="quiet_feedback"){
+          const replies={useful:tr("已记下这条线索有用。","Marked as useful."),
+            less:tr("已记下你希望少看此类建议。","Preference saved for fewer suggestions like this."),
+            snooze:tr("已推迟 24 小时。","Snoozed for 24 hours."),done:tr("已标记为处理完毕。","Marked as done.")};
+          panel.querySelector('[role="status"]').textContent=replies[args.action];
+        }
+        if(op!=="quiet")refresh();
+      }catch{
+        if(!live())return;
+        snapshot=null;
+        if(d.example)d.example.hidden=false;
+        const warning=el("small","",op==="quiet"?tr("暂时无法读取主动发现。","Discovery is unavailable."):
+          tr("未能确认操作结果，请重新读取。","Couldn’t confirm the change. Reload to check."));
+        warning.setAttribute("role","alert");
+        panel.replaceChildren(warning,button("text",tr("重新读取","Reload"),()=>load()));
+      }finally{
+        busy=false;
+        if(live()){
+          panel.removeAttribute("aria-busy");
+          for(const b of panel.querySelectorAll("button"))b.disabled=false;
+          panel.classList.remove("sec-refreshing");
+          d.refreshQuiet();
+        }
+      }
+    }
+    d.refreshQuiet=()=>{
+      if(!live())return panel.remove();
+      if(token!==state.stream.token){
+        panel.classList.add("sec-refreshing");
+        load();
+      }
+    };
+    load();
+  }
+  function quietView(panel,{enabled,paused,focus,cards,grants,history,rhythms=[]},priority,load){
+    const kinds={conflict:tr("依据有分歧","Conflicting evidence"),absence:tr("缺少近况","Missing update"),
+      shift:tr("重心有变","Shift in focus"),dependency:tr("前提有变","Dependency changed"),
+      trend:tr("近期趋势","Recent trend"),interest:tr("持续关注","Recurring interest")};
+    const actions={grant:tr("已授权跟进","Follow-up allowed"),revoke:tr("已撤销授权","Permission revoked"),
+      created:tr("已添加私密待办","Private to-do added"),updated:tr("已更新私密待办","Private to-do updated"),
+      withdrawn:tr("已撤回待办","To-do withdrawn"),completed:tr("已完成待办","To-do completed"),
+      useful:tr("有用","Useful"),less:tr("减少同类建议","Fewer suggestions"),snooze:tr("稍后再看","Snoozed"),done:tr("已处理","Done")};
+    const title=el("div","line sec-quiet-title"),heading=el("strong","row",tr("主动发现","Quiet discovery"));
+    heading.prepend(icon("branch"));
+    const toggle=button(enabled?"text":"light",enabled?tr("暂停发现","Pause discovery"):
+      paused?tr("继续发现","Resume discovery"):tr("开启发现","Enable discovery"),()=>{
+      if(enabled&&grants.length&&!confirm(tr("暂停会撤销全部自动跟进授权，撤回未完成的自动待办，保留反馈。继续吗？",
+        "Pausing revokes all follow-up permissions and withdraws pending automatic to-dos. Keep your feedback and pause?")))return;
+      load("quiet_set",{enabled:!enabled});
+    });
+    toggle.id="sec-quiet-toggle";title.append(heading,toggle);
+    const open=new Set([...panel.querySelectorAll("details[open]")].map(x=>x.id));
+    const notice=el("small","sec-notice");notice.setAttribute("role","status");
+    panel.replaceChildren(title,notice);
+    function fold(id,caption){
+      const box=el("details","sec-lead");
+      box.id=id;box.open=open.has(id);box.append(el("summary","",caption));return box;
+    }
+    function signal(c){
+      const box=el("div","sec-signal"),key=c.key;
+      const why=el("details","sec-lead");
+      const review={local:tr("本机规则","Local rules"),confirm:tr("本机模型支持跟进","Local model suggests follow-up"),
+        uncertain:tr("本机模型无法判断","Local model uncertain"),dismiss:tr("本机模型建议略过","Local model suggests skipping")};
+      why.append(el("summary","",tr("查看依据","Evidence")+" · "+c.quotes.length),
+        el("small","",[review[c.verdict],tr("置信分 ","Confidence ")+c.confidence+"/100",
+          c.days&&tr("个人记录涉及 "+c.days+" 天","Personal records across "+c.days+(c.days===1?" day":" days"))].filter(Boolean).join(" · ")));
+      for(const q of c.quotes){
+        const cite=el("div","sec-cite");
+        cite.append(el("small","",stamp(q.at)+" · "+q.kind+" #"+q.id),el("p","",q.text));why.append(cite);
+      }
+      box.append(el("small","sec-kind",kinds[c.kind]||c.kind),el("strong","",c.headline),el("p","",c.reason));
+      if(c.anchor)box.append(el("small","sec-anchor",(c.intent_id?tr("你的安排 · ","Your plan · "):tr("你曾提到 · ","You mentioned · "))+c.anchor));
+      if(c.next)box.append(el("p","sec-next",tr("下一步 · ","Next step · ")+c.next));
+      box.append(why);
+      if(c.todo_id)box.append(el("small","sec-handled",tr("已跟进 · 私密待办 #","Handled · Private to-do #")+c.todo_id));
+      const pausedBy={less:actions.less,snooze:tr("已推迟 24 小时","Snoozed for 24 hours"),done:actions.done,completed:actions.completed,
+        owner:tr("请先核对长期意图。","Review the commitment first.")};
+      if(pausedBy[c.policy])box.append(el("small","sec-handled",pausedBy[c.policy]));
+      const votes=el("div","stream-row sec-feedback");
+      for(const [action,caption] of [["useful",actions.useful],["less",tr("少看此类","Show less")],
+        ["snooze",tr("稍后 24 小时","Snooze 24h")],["done",actions.done]]){
+        const b=button("light",caption,()=>load("quiet_feedback",{key,action}));
+        b.dataset.vote=action;votes.append(b);
+      }
+      box.append(votes);
+      if(!["stale","owner"].includes(c.policy)&&!grants.some(g=>g.topic===c.topic)){
+        const detail=el("details","sec-lead sec-permission");
+        detail.append(el("summary","",tr("自动跟进这个主题","Follow this topic automatically")),
+          el("strong","",c.topic),
+          el("p","",tr("有变化需要跟进时，在本机添加或更新一条无日期的私密待办。已授权设备可以看到待办和主题。撤销授权会撤回未完成的自动待办。",
+            "Keep one private, undated to-do on this computer when a change needs follow-up. Authorized devices can see the topic and to-do. Revoking removes the pending automatic to-do.")),
+          el("small","",tr("不发消息、不推送、不改日历。","No messages, alerts or calendar changes.")),
+          button("solid",tr("允许跟进 30 天","Allow for 30 days"),()=>load("quiet_grant",{key})));
+        box.append(detail);
+      }
+      return box;
+    }
+    const lead=priority?null:focus;
+    const timing=tr("标记专注任务完成的时段，会用于优化你另行授权的同主题排期。",
+      "When you mark focus blocks done, the time helps schedule future blocks you authorize for that topic.");
+    if(!enabled)panel.append(el("p","",paused?
+      tr("主动发现已暂停。恢复后，如需自动待办，请重新授权。","Discovery is paused. After resuming, grant new permissions for automatic to-dos."):
+      tr("根据你已授权的来源和跟进中的意图，在本机发现值得关注的变化。",
+        "Spot changes on this computer using sources you’ve authorized and active commitments.")+" "+timing));
+    else if(lead){
+      const item=signal(lead);item.id="sec-signal";panel.append(item);
+    }else if(!priority)panel.append(el("p","",cards.length?
+      tr("目前没有需要你处理的变化。","Nothing needs your attention right now."):
+      tr("暂无线索。可在「洞察」连接来源。","No signals yet. Connect a source in Insights.")));
+    const permissions=grants.length>1?fold("sec-grants",tr("自动跟进权限","Automatic follow-ups")+" · "+grants.length):panel;
+    for(const g of grants){
+      const row=el("div","line sec-grant"),info=el("div","grow");
+      const todo=cards.find(c=>c.topic===g.topic)?.todo_id;
+      info.append(el("strong","",g.topic+(todo?tr(" · 私密待办 #"," · Private to-do #")+todo:"")),
+        el("small","",tr("自动跟进至 ","Automatic until ")+when(g.until)));
+      row.append(info,button("light",tr("撤销授权","Revoke"),()=>load("quiet_revoke",{grant_id:g.id})));permissions.append(row);
+    }
+    if(permissions!==panel)panel.append(permissions);
+    const others=cards.filter(c=>c.key!==lead?.key);
+    if(enabled&&others.length){
+      const topics=fold("sec-interests",(lead?tr("其他关注主题","Other interests"):tr("关注的主题","Interests"))+" · "+others.length);
+      const states={watch:tr("留意中","Watching"),focus:tr("待查看","For review"),
+        handled:tr("已跟进","Handled"),quiet:tr("暂不打扰","Quiet")};
+      for(const c of others){
+        const entry=el("details","sec-lead");
+        entry.append(el("summary","",c.topic+" · "+states[c.state]));
+        entry.ontoggle=()=>{
+          if(entry.open&&!entry.querySelector(".sec-signal"))entry.append(signal(c));
+        };
+        topics.append(entry);
+      }
+      panel.append(topics);
+    }
+    if(enabled&&rhythms.length){
+      const times=fold("sec-rhythms",tr("常用专注时段","Focus patterns")+" · "+rhythms.length);
+      times.append(el("small","",timing));
+      for(const r of rhythms){
+        const period=r.period==="morning"?tr("上午","Morning"):tr("下午","Afternoon");
+        times.append(el("p","",[r.topic,period,r.zone,r.days+tr(" 天"," days")].join(" · ")));
+      }
+      panel.append(times);
+    }
+    if(history.length){
+      const log=fold("sec-quiet-history",tr("近期处理","Recent activity")+" · "+history.length);
+      for(const event of history){
+        const row=el("div","sec-event");
+        row.append(el("strong","",actions[event.action]||event.action),el("span","",event.topic),el("small","",stamp(event.at)));
+        log.append(row);
+      }
+      panel.append(log);
+    }
+    panel.append(el("small","sec-boundary",tr("发现记录仅本机可见。自动待办须逐个主题授权。不发消息、不推送、不改日历。",
+      "Discovery history stays on this computer. Automatic to-dos require permission for each topic. No messages, alerts or calendar changes.")));
+    if(enabled||paused)panel.append(button("text sec-forget",tr("忘记发现记录","Forget discovery history"),()=>{
+      if(confirm(tr("关闭主动发现，清除发现记录、反馈、时段偏好、自动跟进授权和自动待办？原始来源和长期意图会保留。",
+        "Disable discovery and erase its history, feedback, timing patterns, permissions and automatic to-dos? Sources and commitments stay in place.")))
+        load("quiet_forget");
+    }));
   }
   const statuses=()=>({
     progress:tr("有进展","Progress"),waiting:tr("等回复","Waiting"),blocked:tr("遇到阻碍","Blocked"),

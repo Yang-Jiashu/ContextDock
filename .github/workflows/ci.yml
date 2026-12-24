@@ -58,6 +58,7 @@ jobs:
           python examples/stream_demo.py
           python examples/secretary_day.py
           python examples/secretary_year.py
+          python examples/quiet_schedule.py
           python examples/attention_demo.py
           python examples/check_attention_history.py
           python examples/check_remote_cli.py
@@ -107,6 +108,7 @@ jobs:
           python examples/check_graph.py --browser webkit
           python examples/check_memory_v2.py --browser webkit
           python examples/check_stream_ui.py --browser webkit
+          python examples/check_secretary.py --browser webkit
           python examples/check_attention.py --browser webkit
           python examples/check_remote.py --browser webkit
 
@@ -200,6 +202,7 @@ jobs:
           tests/test_stream.py tests/test_stream_mind.py tests/test_stream_actions.py
           tests/test_stream_sources.py tests/test_stream_alerts.py tests/test_sync_stream.py
           tests/test_link_review.py tests/test_secretary_continuity.py tests/test_autonomy.py
+          tests/test_quiet.py tests/test_quiet_mind.py tests/test_quiet_review.py
           tests/test_google_source.py tests/test_stream_graph.py tests/test_secretary.py tests/test_first_song_graph.py
           tests/test_attention.py tests/test_attention_api.py tests/test_attention_links.py
           tests/test_attention_cli.py tests/test_attention_push.py tests/test_attention_backup.py

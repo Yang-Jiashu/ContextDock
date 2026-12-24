@@ -35,6 +35,9 @@ def register(commands):
         "secretary", help="Keep long-running intentions, preferences and private reviews"
     )
     subs = p.add_subparsers(dest="operation", required=True)
+    from . import quiet_cli
+
+    quiet_cli.register(subs)
     _entry(
         subs.add_parser("track", allow_abbrev=False, help="Authorize a recurring private review"),
         True,
@@ -105,6 +108,10 @@ def run(args):
         raise ValueError("Use the standalone personal workspace without an encrypted vault.")
     with closing(assistant.workspace(None, args.home)) as store:
         op = args.operation
+        if op == "quiet":
+            from . import quiet_cli
+
+            return quiet_cli.run(store, args)
         if op == "tick":
             return secretary.tick(store)
         if op == "run":

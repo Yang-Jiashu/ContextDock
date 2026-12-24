@@ -64,6 +64,12 @@ _PARAMETERS = {
     "goal_id",
 }
 FIELDS = {
+    "secretary_quiet": {"lang"},
+    "secretary_quiet_set": {"lang", "enabled"},
+    "secretary_quiet_forget": {"lang"},
+    "secretary_quiet_feedback": {"lang", "key", "action"},
+    "secretary_quiet_grant": {"lang", "key"},
+    "secretary_quiet_revoke": {"lang", "grant_id"},
     "secretary_track": _PARAMETERS | {"request_id"},
     "secretary_revise": _PARAMETERS | {"id", "revision"},
     "secretary_state": {"id", "revision", "state"},
@@ -160,6 +166,10 @@ def _record(db, ident, now, event):
         from . import autonomy
 
         autonomy.invalidate(db, ident, now)
+    if personal._exists(db, "quiet_grants"):
+        from . import quiet_policy
+
+        quiet_policy.invalidate(db, now, intent=ident, topic=intent["topic"])
     return {"intent": intent}
 
 
@@ -294,6 +304,10 @@ def acknowledge(store, ident, revision, review_id, *, now=None):
 
 def reminder_changed(db, item_id, done):
     """Keep to-do edits and their originating review in the same transaction."""
+    if personal._exists(db, "quiet_todos"):
+        from . import quiet_policy
+
+        quiet_policy.reminder_changed(db, item_id, done, _time(None))
     if personal._exists(db, "autonomy_grants"):
         from . import autonomy
 
@@ -685,6 +699,12 @@ def web(store, op, data, *, local=False):
     ):
         raise ValueError("Invalid secretary operation")
     data = dict(data)
+    if op.startswith("secretary_quiet"):
+        if not local:
+            raise ValueError("Use the computer for private review")
+        from . import quiet
+
+        return quiet.web(store, op, data)
     if op == "secretary_list":
         return overview(store, prioritize=local)
     if op == "secretary_track":

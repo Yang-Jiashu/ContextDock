@@ -1,9 +1,10 @@
 """Playwright checks for a local secretary and an opted-in phone on loopback TLS."""
 
 import argparse
+import json
 import os
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,7 +13,7 @@ from loopback_https import HOST, Proxy, certificate, running
 from playwright.sync_api import expect, sync_playwright
 from stream_demo import seed
 
-from contextdock import assistant, autonomy, reminders, secretary, stream
+from contextdock import assistant, autonomy, quiet, reminders, secretary, stream
 from contextdock.listener import AddressHTTPServer
 from contextdock.remote import make_remote_server
 
@@ -33,7 +34,7 @@ def open_page(browser, width, errors):
 
 def fits(page, shots, name):
     overflow = page.evaluate("""() => [document.documentElement, ...document.querySelectorAll(
-    'dialog[open],dialog[open] #sheet-panel,dialog[open] #sheet-controls,.sec-panel,.sec-form,.sec-block')]
+    'dialog[open],dialog[open] #sheet-panel,dialog[open] #sheet-controls,.sec-panel,.sec-form,.sec-block,#sec-quiet,.sec-signal')]
     .filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>[n.id||n.className,n.scrollWidth,n.clientWidth])""")
     assert not overflow, (name, overflow)
     expect(page.locator("#sheet-error")).to_be_empty()
@@ -41,6 +42,96 @@ def fits(page, shots, name):
         shots.mkdir(exist_ok=True, parents=True)
         page.wait_for_timeout(200)
         page.screenshot(path=shots / f"secretary-{name}.png")
+
+
+def discovery(browser, root, app, width, shots):
+    """Real source permissions, feedback, reversible follow-up and session refresh."""
+    messages = [
+        {
+            "role": "user",
+            "topic": topic,
+            "text": text,
+            "at": (datetime.now(UTC) - timedelta(days=age)).isoformat(),
+        }
+        for topic, age, text in (
+            ("澄海", 14, "我负责发布前验收，模拟推送符合标准吗？"),
+            ("澄海", 4, "我想确认模拟推送的验收条件。"),
+            ("廊桥", 10, "我计划秋天去走廊桥。"),
+            ("廊桥", 9, "我想查廊桥沿途的住宿。"),
+        )
+    ]
+    path = root / "messages.json"
+    path.write_text(json.dumps(messages), encoding="utf-8")
+    owner = stream.connect(app, "chat", path, stream.connect(app, "chat", path)["digest"])
+    lang = "zh" if width == 1280 else "en"
+    errors = []
+    with (
+        make_remote_server(app, local=True, personal=True, edit=True, lang=lang) as server,
+        running(server),
+    ):
+        page = open_page(browser, width, errors)
+        find = page.locator
+        page.goto(f"{server.origin}/#pair={server.codes[0]}")
+        find("#secretary-open").click()
+        toggle = find("#sec-quiet-toggle")
+        expect(toggle).to_have_text("开启发现" if lang == "zh" else "Enable discovery")
+        expect(find("#sec-signal")).to_have_count(0)
+        assert not quiet.overview(app)["enabled"]
+        toggle.click()
+        lead = find("#sec-signal")
+        expect(lead).to_contain_text("澄海")
+        expect(find("#sec-interests")).to_contain_text("廊桥")
+        expect(lead.locator("[data-vote]")).to_have_count(4)
+        fits(page, shots, f"quiet-{width}")
+        lead.locator(".sec-lead").first.locator("summary").click()
+        expect(lead.locator(".sec-cite").first).to_contain_text("禁止模拟推送")
+        fits(page, shots, f"proof-{width}")
+        lead.locator('[data-vote="useful"]').click()
+        expect(find("#sec-quiet-history")).to_contain_text("有用" if lang == "zh" else "Useful")
+        lead.locator(".sec-permission summary").click()
+        expect(lead.locator(".sec-permission")).to_contain_text(
+            "已授权设备" if lang == "zh" else "Authorized devices"
+        )
+        assert not reminders.list_items(app)
+        fits(page, shots, f"permission-{width}")
+        lead.locator(".sec-permission button").click()
+        expect(find(".sec-grant")).to_contain_text("澄海")
+        expect(lead).to_have_count(0)
+        find("#sec-quiet-history>summary").click()
+        expect(find("#sec-quiet-history")).to_contain_text(
+            "已添加私密待办" if lang == "zh" else "Private to-do added"
+        )
+        (todo,) = reminders.list_items(app)
+        assert not todo["done"] and not todo["due_at"]
+        fits(page, shots, f"handled-{width}")
+        find(".sec-grant button").click()
+        expect(find(".sec-grant")).to_have_count(0)
+        assert not any(not item["done"] for item in reminders.list_items(app))
+        lead.locator('[data-vote="snooze"]').click()
+        expect(lead).to_have_count(0)
+        toggle.click()
+        expect(toggle).to_have_text("继续发现" if lang == "zh" else "Resume discovery")
+        expect(find("#sec-quiet")).not_to_contain_text("澄海")
+        toggle.click()
+        expect(find("#sec-quiet-history")).to_contain_text("澄海")
+        find("#sec-interests>summary").click()
+        interest = find("#sec-interests>details").filter(has_text="廊桥")
+        for action in ("less", "done"):
+            interest.locator(":scope > summary").click()
+            interest.locator(f'[data-vote="{action}"]').click()
+            expect(interest.locator(":scope > summary")).to_be_visible()
+            expect(find("#sec-quiet")).not_to_have_attribute("aria-busy", "true")
+            assert quiet.overview(app)["history"][0]["action"] == action
+        stream.disconnect(app, owner["id"])
+        expect(find("#sec-interests")).to_have_count(0, timeout=16000)
+        expect(find("#sec-quiet")).not_to_contain_text("廊桥")
+        page.once("dialog", lambda dialog: dialog.accept())
+        find(".sec-forget").click()
+        expect(toggle).to_have_text("开启发现" if lang == "zh" else "Enable discovery")
+        assert not quiet.overview(app)["enabled"]
+        assert len(stream.sources(app)) == 3
+        assert not errors, errors
+        page.close()
 
 
 def progress(page, app, width, shots):
@@ -222,6 +313,8 @@ def remote(browser, tls, app, shots):
             proxy.backend_port = server.server_port
             page = open_page(browser, 375, errors)
             find = page.locator
+            requests = []
+            page.on("request", lambda request: requests.append(request.url))
             page.goto(origin + "/")
             find("#pair-code").fill(server.codes[0])
             find("#pair-submit").tap()
@@ -232,6 +325,7 @@ def remote(browser, tls, app, shots):
             find("#secretary-open").tap()
             expect(find(".sec-panel .stream-card")).to_contain_text("澄海上线验收")
             expect(find("#sec-new")).to_have_count(0)
+            expect(find("#sec-quiet")).to_have_count(0)
             find(".sec-panel .stream-card").tap()
             expect(find(".sec-panel .stream-intro")).to_contain_text("向负责人确认")
             expect(find("#sec-edit")).to_have_count(0)
@@ -247,6 +341,7 @@ def remote(browser, tls, app, shots):
             stream.configure(app, mobile="off")
             expect(find("#goal-sheet")).to_be_hidden(timeout=12000)
             expect(find("#secretary-open")).to_be_hidden()
+            assert not any("/secretary_quiet" in url for url in requests)
             assert not errors, errors
             page.close()
 
@@ -270,6 +365,9 @@ def main():
         for width in (1280, 375):
             with TemporaryDirectory() as folder:
                 root = Path(folder)
+                with closing(assistant.workspace(None, root / "quiet")) as app:
+                    seed(root, app)
+                    discovery(browser, root, app, width, args.shots)
                 with closing(assistant.workspace(None, root / "home")) as app:
                     seed(root, app)
                     local(browser, app, width, args.shots)

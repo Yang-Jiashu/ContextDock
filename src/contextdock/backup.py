@@ -253,6 +253,11 @@ def _copy_rows(db, tables, target, restoring):
                 "UPDATE personal_todos SET title=NULL,due_at=NULL,done=1 WHERE id=?",
                 db.execute("SELECT todo_id FROM autonomy_grants WHERE todo_id IS NOT NULL"),
             )
+        if not restoring and "quiet_todos" in tables:
+            out.executemany(
+                "UPDATE personal_todos SET title=NULL,due_at=NULL,done=1 WHERE id=?",
+                db.execute("SELECT todo_id FROM quiet_todos"),
+            )
         # Preserve high water marks after forgotten memories and other deletions.
         out.execute("DELETE FROM sqlite_sequence")
         out.executemany(

@@ -26,7 +26,23 @@ def _enabled(prefs):
 
 
 def _cards(db, now):
+    # Only reduce optional insight pushes. A task completion, owner reminder or
+    # calendar alarm must never be swallowed by a learned preference.
+    filtered = {}
+    if stream._settings(db).get("quiet") == "on":
+        from . import quiet
+
+        filtered = {
+            (c["topic"].casefold(), c["kind"]): c for c in quiet._ready(db, now, "zh")["cards"]
+        }
     for card in stream._rank(stream._snapshot(db), now=now):
+        match = filtered.get((card["topic"].casefold(), card["kind"]))
+        if (
+            match
+            and match["state"] != "focus"
+            and set(card["evidence"]).intersection(match["signal"])
+        ):
+            continue
         if card["score"] >= _MIN_SCORE and card["kind"] != "reflection":
             yield card["key"]
 

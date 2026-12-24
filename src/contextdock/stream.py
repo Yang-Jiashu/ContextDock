@@ -16,6 +16,11 @@ from . import personal
 from .store import _now
 
 TABLES = {
+    "quiet_rhythms",
+    "quiet_checks",
+    "quiet_events",
+    "quiet_todos",
+    "quiet_grants",
     "stream_link_checks",
     "stream_intervals",
     "stream_semantics",
@@ -269,6 +274,10 @@ def connect(store, kind, path=None, confirm=None):
         ident = db.execute(
             "INSERT INTO stream_sources(kind,path,checked) VALUES(?,?,?)", (kind, location, _now())
         ).lastrowid
+        if personal._exists(db, "quiet_grants"):
+            from . import quiet_policy
+
+            quiet_policy.invalidate(db, datetime.now(UTC), source=ident)
         result = _replace(db, ident, rows)
         if kind == "calendar" and not rows:
             # Even an empty calendar changes the permissions behind each plan.
@@ -292,6 +301,10 @@ def disconnect(store, source_id):
         from . import autonomy
 
         autonomy.calendar_changed(db)
+        if personal._exists(db, "quiet_grants"):
+            from . import quiet_policy
+
+            quiet_policy.invalidate(db, datetime.now(UTC), source=source_id)
         # Votes carry a topic and are private derivatives of the evidence.
         db.execute(
             "DELETE FROM stream_feedback WHERE key IN (SELECT key FROM stream_feedback WHERE instr(sources,?)>0)",
@@ -519,6 +532,11 @@ def cycle(store, *, model=None, port=None, lang="zh"):
     updates = []
     with transaction(store) as db:
         active = personal._exists(db, "stream_plans")
+        learn = _settings(db).get("quiet") == "on"
+    if learn:
+        from . import quiet
+
+        quiet.tick(store, lang=lang)
     if active:
         keys = {i["key"] for i in insights(store)}
         updates = stream_actions.tick(store, keys)
@@ -598,6 +616,8 @@ def badge(store, local):
                     ).fetchone()
                 )
             )
+        if local:
+            meta.append(_settings(db).get("quiet_generation"))
         if personal._exists(db, "autonomy_log") and local:
             meta.append(db.execute("SELECT max(id) FROM autonomy_log").fetchone()[0])
         if personal._exists(db, "secretary_history"):

@@ -1,0 +1,60 @@
+{
+  "version": "3.4.0",
+  "synthetic": true,
+  "role": "Night-shift rail dispatcher",
+  "model_calls": 0,
+  "zone": "+08:00",
+  "first": "2030-01-07",
+  "final_check": "2031-06-15",
+  "columns": [
+    "without_learning",
+    "with_learning"
+  ],
+  "local_start": {
+    "first_review": [
+      "09:00",
+      "09:00"
+    ],
+    "after_two_late_checkoffs": [
+      "09:00",
+      "09:00"
+    ],
+    "open_day": [
+      "09:00",
+      "12:00"
+    ],
+    "busy_until_1430": [
+      "09:00",
+      "14:30"
+    ],
+    "afternoon_full": [
+      "10:15",
+      "10:15"
+    ],
+    "day_full": [
+      null,
+      null
+    ],
+    "before_override": [
+      "09:00",
+      "12:00"
+    ],
+    "explicit_morning": [
+      "09:00",
+      "09:00"
+    ],
+    "override_removed": [
+      "09:00",
+      "12:00"
+    ],
+    "training_forgotten": [
+      "09:00",
+      "09:00"
+    ]
+  },
+  "grants_per_store": {
+    "done": 18,
+    "revoked": 5,
+    "expired": 1
+  }
+}

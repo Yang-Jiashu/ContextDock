@@ -22,16 +22,28 @@
 
 > 要不要把周报先发给大家，问问今晚能不能改成书面同步？
 
-<a href="https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.1/ContextDock-3.3.1-MemoryGraph.mp4">
+<a href="https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.4.0/ContextDock-3.4.0-MemoryGraph.mp4">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/brand/memory-graph.jpg">
     <img width="100%" src="docs/brand/memory-graph.webp" alt="短片《差一点》片段。图谱连起 4 月 25 日、5 月 9 日的婉拒和 5 月 18 日的首演。点击下载全片。">
   </picture>
 </a>
 
-<p align="center"><strong><a href="https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.1/ContextDock-3.3.1-MemoryGraph.mp4">下载全片 · 60 秒</a></strong> · <a href="docs/first-song.md">复跑这一个月</a> · <a href="docs/brand/film-credits.txt">署名</a></p>
+<p align="center"><strong><a href="https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.4.0/ContextDock-3.4.0-MemoryGraph.mp4">下载全片 · 60 秒</a></strong> · <a href="docs/first-song.md">复跑这一个月</a> · <a href="docs/brand/film-credits.txt">署名</a></p>
 
 第六位同事临时反悔，之前的批准随即失效，周会保留。短片是剧情演绎。配套实验用本地 Qwen3、虚构行程和隔离的邮件与日历服务，加速回放了 30 天。
+
+## 你关心的是外公今晚能不能接孩子
+
+夜班前，你问过两次代接资格。托管机构的登记表写着「已通过」，邮件却写着「未通过」。小渡把两份原文和你上次的问题放在一起。同一家机构的美术班招生审核留在后台。
+
+| 你做过什么 | 小渡下次怎么做 |
+| --- | --- |
+| 在不同日期对两次例行缺报点「少看此类」 | 收起同类提示，新的证据冲突仍会单独判断 |
+| 允许跟进一个主题 30 天 | 维护一条无日期的私人待办，资料撤回时收回未完成项 |
+| 同一主题最近三个有完成记录的日期，都在下午勾选任务 | 下次你授权排期时优先试下午，仍遵守日历和明确指令 |
+
+电脑端 **今天 → 秘书 → 主动发现**，默认关闭。[看实际界面和用法](docs/quiet.md) · [复跑长期对照实验](docs/quiet-evaluation.md)
 
 ## 换个 Agent，接着上次的事聊
 
@@ -65,13 +77,13 @@
 
 ## 下载
 
-**独立包已包含 Python。** 运行前请核对 [v3.3.1 发布页][release]、[SHA-256][sha] 和[签名状态](docs/signing.zh-CN.md)。Windows 和 macOS 包未做发行商签名。
+**独立包已包含 Python。** 运行前请核对 [v3.4.0 发布页][release]、[SHA-256][sha] 和[签名状态](docs/signing.zh-CN.md)。Windows 和 macOS 包未做发行商签名。
 
 <p align="center">
-  <a href="https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.1/ContextDock-3.3.1-windows-x86_64.zip"><img width="48%" src="docs/readme/get-win.svg" alt="Windows x64"></a>
-  <a href="https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.1/ContextDock-3.3.1-linux-x86_64.tar.gz"><img width="48%" src="docs/readme/get-linux.svg" alt="Linux / Ubuntu x64"></a><br>
-  <a href="https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.1/ContextDock-3.3.1-macos-arm64.tar.gz"><img width="48%" src="docs/readme/get-arm.svg" alt="macOS · Apple silicon"></a>
-  <a href="https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.1/ContextDock-3.3.1-macos-x86_64.tar.gz"><img width="48%" src="docs/readme/get-intel.svg" alt="macOS · Intel"></a>
+  <a href="https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.4.0/ContextDock-3.4.0-windows-x86_64.zip"><img width="48%" src="docs/readme/get-win.svg" alt="Windows x64"></a>
+  <a href="https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.4.0/ContextDock-3.4.0-linux-x86_64.tar.gz"><img width="48%" src="docs/readme/get-linux.svg" alt="Linux / Ubuntu x64"></a><br>
+  <a href="https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.4.0/ContextDock-3.4.0-macos-arm64.tar.gz"><img width="48%" src="docs/readme/get-arm.svg" alt="macOS · Apple silicon"></a>
+  <a href="https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.4.0/ContextDock-3.4.0-macos-x86_64.tar.gz"><img width="48%" src="docs/readme/get-intel.svg" alt="macOS · Intel"></a>
 </p>
 
 **桌面图标**　Windows 自带雪花图标。Mac 可下载 [M 系列应用][app-arm] 或 [Intel 应用][app-intel]，解压后将 ContextDock.app 拖到「应用程序」。[Linux 桌面包][menu] 解压后运行 `sh install-desktop.sh`，仅为当前用户添加菜单入口。
@@ -127,18 +139,18 @@ contextdock --lang zh personal --open
 
 [使用指南](docs/personal.zh-CN.md) · [更新日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [品牌素材](docs/brand/README.md) · [Apache 2.0](LICENSE)
 
-[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v3.3.1
-[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.1/ContextDock-3.3.1-windows-x86_64.zip
-[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.1/ContextDock-3.3.1-macos-arm64.tar.gz
-[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.1/ContextDock-3.3.1-macos-x86_64.tar.gz
-[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.1/ContextDock-3.3.1-linux-x86_64.tar.gz
-[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.1/ContextDock-3.3.1-Starter.zip
-[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.1/SHA256SUMS
-[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.1/ContextDock-3.3.1.zip
-[android]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.1/ContextDock-3.3.1-android-test.apk
-[ios]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.1/ContextDock-3.3.1-ios-unsigned.ipa
-[sim]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.1/ContextDock-3.3.1-ios-simulator.zip
-[wheel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.1/contextdock-3.3.1-py3-none-any.whl
-[app-arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.1/ContextDock-3.3.1-macos-arm64-app.zip
-[app-intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.1/ContextDock-3.3.1-macos-x86_64-app.zip
-[menu]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.3.1/ContextDock-3.3.1-linux-x86_64-desktop.tar.gz
+[release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v3.4.0
+[win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.4.0/ContextDock-3.4.0-windows-x86_64.zip
+[arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.4.0/ContextDock-3.4.0-macos-arm64.tar.gz
+[intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.4.0/ContextDock-3.4.0-macos-x86_64.tar.gz
+[linux]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.4.0/ContextDock-3.4.0-linux-x86_64.tar.gz
+[starter]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.4.0/ContextDock-3.4.0-Starter.zip
+[sha]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.4.0/SHA256SUMS
+[source]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.4.0/ContextDock-3.4.0.zip
+[android]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.4.0/ContextDock-3.4.0-android-test.apk
+[ios]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.4.0/ContextDock-3.4.0-ios-unsigned.ipa
+[sim]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.4.0/ContextDock-3.4.0-ios-simulator.zip
+[wheel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.4.0/contextdock-3.4.0-py3-none-any.whl
+[app-arm]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.4.0/ContextDock-3.4.0-macos-arm64-app.zip
+[app-intel]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.4.0/ContextDock-3.4.0-macos-x86_64-app.zip
+[menu]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.4.0/ContextDock-3.4.0-linux-x86_64-desktop.tar.gz

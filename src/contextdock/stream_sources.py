@@ -203,8 +203,13 @@ def _events(kind, text, suffix):
                     raise _SourceError("Unknown conversation role.")
                 if role in ("system", "tool"):
                     continue
+                # This marker is provenance for downstream readers. Never let
+                # role-less text claim it, even after _record strips whitespace.
+                # Conversations stay atomic (no chunks starting midway in a quote).
                 if role:
                     body = f"{role} · " + body
+                elif isinstance(body, str) and body.lstrip().startswith("user · "):
+                    body = "unknown · " + body
             if not title:
                 title = topic or _line(body)
             yield _record(key or _id(at, body), at, title, body, topic)

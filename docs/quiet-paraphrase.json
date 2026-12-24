@@ -1,0 +1,96 @@
+{
+  "version": "3.4.0",
+  "synthetic": true,
+  "model": "Qwen3-4B-Instruct-2507",
+  "passed": 8,
+  "cases": [
+    {
+      "role": "随迁家长",
+      "observation": "电子疫苗接种凭证审核",
+      "local": false,
+      "verdict": "confirm",
+      "calls": 1,
+      "focus": true,
+      "unapproved_tasks": 0,
+      "expected": true,
+      "passed": true
+    },
+    {
+      "role": "随迁家长",
+      "observation": "电子校报投稿审核",
+      "local": false,
+      "verdict": "dismiss",
+      "calls": 1,
+      "focus": false,
+      "unapproved_tasks": 0,
+      "expected": false,
+      "passed": true
+    },
+    {
+      "role": "Touring sound engineer",
+      "observation": "wireless ticket scanner clearance",
+      "local": false,
+      "verdict": "uncertain",
+      "calls": 1,
+      "focus": false,
+      "unapproved_tasks": 0,
+      "expected": false,
+      "passed": true
+    },
+    {
+      "role": "Touring sound engineer",
+      "observation": "wireless microphone clearance",
+      "local": false,
+      "verdict": "confirm",
+      "calls": 1,
+      "focus": true,
+      "unapproved_tasks": 0,
+      "expected": true,
+      "passed": true
+    },
+    {
+      "role": "果蔬批发商",
+      "observation": "低温库制冷系统验收",
+      "local": false,
+      "verdict": "confirm",
+      "calls": 1,
+      "focus": true,
+      "unapproved_tasks": 0,
+      "expected": true,
+      "passed": true
+    },
+    {
+      "role": "果蔬批发商",
+      "observation": "办公区供暖系统验收",
+      "local": false,
+      "verdict": "dismiss",
+      "calls": 1,
+      "focus": false,
+      "unapproved_tasks": 0,
+      "expected": false,
+      "passed": true
+    },
+    {
+      "role": "Documentary translator",
+      "observation": "English catering brochure approval",
+      "local": false,
+      "verdict": "uncertain",
+      "calls": 1,
+      "focus": false,
+      "unapproved_tasks": 0,
+      "expected": false,
+      "passed": true
+    },
+    {
+      "role": "Documentary translator",
+      "observation": "English subtitle approval",
+      "local": false,
+      "verdict": "confirm",
+      "calls": 1,
+      "focus": true,
+      "unapproved_tasks": 0,
+      "expected": true,
+      "passed": true
+    }
+  ]
+}

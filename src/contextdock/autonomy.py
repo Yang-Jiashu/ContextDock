@@ -127,6 +127,10 @@ def _update(db, g, now, state, reason, *, intent=None, start=None, preference=""
                 VALUES(?,?,?,?,?,?)""",
         (g["id"], now.isoformat(), state, reason, a, b),
     )
+    if state == "done" and g["start"] and personal._exists(db, "quiet_rhythms"):
+        from . import quiet_policy
+
+        quiet_policy.record_completion(db, g, now)
     return _read(_get(db, g["id"]))
 
 
@@ -183,6 +187,9 @@ def _plan(db, now):
         return changes
     scope, failed = _calendar_scope(db)
     events = clock.calendar(db) if not failed else []
+    from . import quiet_policy
+
+    learned = {(r["topic"], r["zone"]): r["period"] for r in quiet_policy.rhythms(db, now)}
     reserved = []
     # In-progress work is not displaced to make room for a different grant.
     rows.sort(key=lambda g: not (g["start"] and clock.absolute(g["start"]) <= now))
@@ -195,6 +202,8 @@ def _plan(db, now):
             value = pref["value"]
             if pref["stale"] or pref["possible_change"] or value not in ("morning", "afternoon"):
                 value = ""
+            if not value and not pref["explicit"] and not pref["possible_change"]:
+                value = learned.get((intent["topic"], intent["zone"]), "")
             busy = [*clock.in_zone(events, intent["zone"]), *reserved]
             start, reason, refs = clock.choose(g, intent["zone"], now, busy, value)
             if start:

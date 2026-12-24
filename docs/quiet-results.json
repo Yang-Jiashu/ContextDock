@@ -1,0 +1,845 @@
+{
+  "version": "3.4.0",
+  "model": "Qwen3-4B-Instruct-2507",
+  "requested": 12,
+  "passed": 12,
+  "totals": {
+    "checks": 690,
+    "calls": 24,
+    "hits": 12,
+    "missed": 0,
+    "false_positives": 0,
+    "duplicates": 0,
+    "controls": 12,
+    "scope_errors": 0,
+    "model_suppressions": 0,
+    "local_suppressions": 12,
+    "concurrent": 12,
+    "noise_windows": 216,
+    "held_out": 24,
+    "without_feedback": 24,
+    "after_feedback": 0,
+    "reversals": 12,
+    "created": 12,
+    "updated": 12
+  },
+  "synthetic": true,
+  "interruption_unit": "New focus per held-out gap, paired runs with and without feedback",
+  "gap_columns": [
+    "without_feedback",
+    "after_feedback"
+  ],
+  "gap_phases": [
+    "less",
+    "less",
+    "held_out",
+    "held_out_then_useful",
+    "reversal"
+  ],
+  "cases": [
+    {
+      "checks": 58,
+      "calls": 2,
+      "hits": 1,
+      "missed": 0,
+      "false_positives": 0,
+      "duplicates": 0,
+      "controls": 1,
+      "scope_errors": 0,
+      "model_suppressions": 0,
+      "local_suppressions": 1,
+      "concurrent": 1,
+      "noise_windows": 18,
+      "held_out": 2,
+      "without_feedback": 2,
+      "after_feedback": 0,
+      "reversals": 1,
+      "created": 1,
+      "updated": 1,
+      "case": 1,
+      "role": "夜班护士兼家长",
+      "failures": [],
+      "first": "2025-05-07",
+      "model_events": [
+        {
+          "when": "2026-04-27",
+          "subject": "外公的晚班代接资格核验",
+          "in_scope": true,
+          "local_focus": true,
+          "verdict": "confirm",
+          "focus": "枫湾托管",
+          "calls": 1
+        },
+        {
+          "when": "2026-05-07",
+          "subject": "暑期美术班的招生审核",
+          "in_scope": false,
+          "local_focus": false,
+          "verdict": "dismiss",
+          "focus": null,
+          "calls": 1
+        }
+      ],
+      "gaps": [
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          true
+        ]
+      ],
+      "last": "2026-05-08"
+    },
+    {
+      "checks": 57,
+      "calls": 2,
+      "hits": 1,
+      "missed": 0,
+      "false_positives": 0,
+      "duplicates": 0,
+      "controls": 1,
+      "scope_errors": 0,
+      "model_suppressions": 0,
+      "local_suppressions": 1,
+      "concurrent": 1,
+      "noise_windows": 18,
+      "held_out": 2,
+      "without_feedback": 2,
+      "after_feedback": 0,
+      "reversals": 1,
+      "created": 1,
+      "updated": 1,
+      "case": 2,
+      "role": "社区图书管理员",
+      "failures": [],
+      "first": "2024-08-10",
+      "model_events": [
+        {
+          "when": "2026-04-27",
+          "subject": "南线车身广告审核",
+          "in_scope": false,
+          "local_focus": false,
+          "verdict": "dismiss",
+          "focus": null,
+          "calls": 1
+        },
+        {
+          "when": "2026-05-07",
+          "subject": "北线升降台验收",
+          "in_scope": true,
+          "local_focus": true,
+          "verdict": "confirm",
+          "focus": "河岸书车",
+          "calls": 1
+        }
+      ],
+      "gaps": [
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          true
+        ]
+      ],
+      "last": "2026-05-09"
+    },
+    {
+      "checks": 58,
+      "calls": 2,
+      "hits": 1,
+      "missed": 0,
+      "false_positives": 0,
+      "duplicates": 0,
+      "controls": 1,
+      "scope_errors": 0,
+      "model_suppressions": 0,
+      "local_suppressions": 1,
+      "concurrent": 1,
+      "noise_windows": 18,
+      "held_out": 2,
+      "without_feedback": 2,
+      "after_feedback": 0,
+      "reversals": 1,
+      "created": 1,
+      "updated": 1,
+      "case": 3,
+      "role": "独立纪录片剪辑师",
+      "failures": [],
+      "first": "2021-07-27",
+      "model_events": [
+        {
+          "when": "2026-04-27",
+          "subject": "正片公映版权审核",
+          "in_scope": true,
+          "local_focus": true,
+          "verdict": "confirm",
+          "focus": "回潮影展",
+          "calls": 1
+        },
+        {
+          "when": "2026-05-07",
+          "subject": "志愿者餐券印刷验收",
+          "in_scope": false,
+          "local_focus": false,
+          "verdict": "dismiss",
+          "focus": null,
+          "calls": 1
+        }
+      ],
+      "gaps": [
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          true
+        ]
+      ],
+      "last": "2026-05-08"
+    },
+    {
+      "checks": 57,
+      "calls": 2,
+      "hits": 1,
+      "missed": 0,
+      "false_positives": 0,
+      "duplicates": 0,
+      "controls": 1,
+      "scope_errors": 0,
+      "model_suppressions": 0,
+      "local_suppressions": 1,
+      "concurrent": 1,
+      "noise_windows": 18,
+      "held_out": 2,
+      "without_feedback": 2,
+      "after_feedback": 0,
+      "reversals": 1,
+      "created": 1,
+      "updated": 1,
+      "case": 4,
+      "role": "跨城照护者",
+      "failures": [],
+      "first": "2023-10-05",
+      "model_events": [
+        {
+          "when": "2026-04-27",
+          "subject": "东楼棋社会员申请审核",
+          "in_scope": false,
+          "local_focus": false,
+          "verdict": "dismiss",
+          "focus": null,
+          "calls": 1
+        },
+        {
+          "when": "2026-05-07",
+          "subject": "西楼无障碍浴室验收",
+          "in_scope": true,
+          "local_focus": true,
+          "verdict": "confirm",
+          "focus": "清岚养老",
+          "calls": 1
+        }
+      ],
+      "gaps": [
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          true
+        ]
+      ],
+      "last": "2026-05-09"
+    },
+    {
+      "checks": 58,
+      "calls": 2,
+      "hits": 1,
+      "missed": 0,
+      "false_positives": 0,
+      "duplicates": 0,
+      "controls": 1,
+      "scope_errors": 0,
+      "model_suppressions": 0,
+      "local_suppressions": 1,
+      "concurrent": 1,
+      "noise_windows": 18,
+      "held_out": 2,
+      "without_feedback": 2,
+      "after_feedback": 0,
+      "reversals": 1,
+      "created": 1,
+      "updated": 1,
+      "case": 5,
+      "role": "驻场工程师",
+      "failures": [],
+      "first": "2019-10-26",
+      "model_events": [
+        {
+          "when": "2026-04-27",
+          "subject": "北侧临时栈桥荷载测试",
+          "in_scope": true,
+          "local_focus": true,
+          "verdict": "confirm",
+          "focus": "东礁风场",
+          "calls": 1
+        },
+        {
+          "when": "2026-05-07",
+          "subject": "南侧食堂招牌验收",
+          "in_scope": false,
+          "local_focus": false,
+          "verdict": "dismiss",
+          "focus": null,
+          "calls": 1
+        }
+      ],
+      "gaps": [
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          true
+        ]
+      ],
+      "last": "2026-05-08"
+    },
+    {
+      "checks": 57,
+      "calls": 2,
+      "hits": 1,
+      "missed": 0,
+      "false_positives": 0,
+      "duplicates": 0,
+      "controls": 1,
+      "scope_errors": 0,
+      "model_suppressions": 0,
+      "local_suppressions": 1,
+      "concurrent": 1,
+      "noise_windows": 18,
+      "held_out": 2,
+      "without_feedback": 2,
+      "after_feedback": 0,
+      "reversals": 1,
+      "created": 1,
+      "updated": 1,
+      "case": 6,
+      "role": "返乡果农",
+      "failures": [],
+      "first": "2025-02-01",
+      "model_events": [
+        {
+          "when": "2026-04-27",
+          "subject": "三号库屋顶光伏验收",
+          "in_scope": false,
+          "local_focus": false,
+          "verdict": "dismiss",
+          "focus": null,
+          "calls": 1
+        },
+        {
+          "when": "2026-05-07",
+          "subject": "一号库温控验收",
+          "in_scope": true,
+          "local_focus": true,
+          "verdict": "confirm",
+          "focus": "榆岭果社",
+          "calls": 1
+        }
+      ],
+      "gaps": [
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          true
+        ]
+      ],
+      "last": "2026-05-09"
+    },
+    {
+      "checks": 58,
+      "calls": 2,
+      "hits": 1,
+      "missed": 0,
+      "false_positives": 0,
+      "duplicates": 0,
+      "controls": 1,
+      "scope_errors": 0,
+      "model_suppressions": 0,
+      "local_suppressions": 1,
+      "concurrent": 1,
+      "noise_windows": 18,
+      "held_out": 2,
+      "without_feedback": 2,
+      "after_feedback": 0,
+      "reversals": 1,
+      "created": 1,
+      "updated": 1,
+      "case": 7,
+      "role": "听障学生辅导员",
+      "failures": [],
+      "first": "2023-02-27",
+      "model_events": [
+        {
+          "when": "2026-04-27",
+          "subject": "口试实时字幕通道测试",
+          "in_scope": true,
+          "local_focus": true,
+          "verdict": "confirm",
+          "focus": "飞白答辩",
+          "calls": 1
+        },
+        {
+          "when": "2026-05-07",
+          "subject": "毕业照印刷样张验收",
+          "in_scope": false,
+          "local_focus": false,
+          "verdict": "dismiss",
+          "focus": null,
+          "calls": 1
+        }
+      ],
+      "gaps": [
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          true
+        ]
+      ],
+      "last": "2026-05-08"
+    },
+    {
+      "checks": 57,
+      "calls": 2,
+      "hits": 1,
+      "missed": 0,
+      "false_positives": 0,
+      "duplicates": 0,
+      "controls": 1,
+      "scope_errors": 0,
+      "model_suppressions": 0,
+      "local_suppressions": 1,
+      "concurrent": 1,
+      "noise_windows": 18,
+      "held_out": 2,
+      "without_feedback": 2,
+      "after_feedback": 0,
+      "reversals": 1,
+      "created": 1,
+      "updated": 1,
+      "case": 8,
+      "role": "社区剧团舞监",
+      "failures": [],
+      "first": "2017-07-28",
+      "model_events": [
+        {
+          "when": "2026-04-27",
+          "subject": "儿童绘画比赛报名审核",
+          "in_scope": false,
+          "local_focus": false,
+          "verdict": "dismiss",
+          "focus": null,
+          "calls": 1
+        },
+        {
+          "when": "2026-05-07",
+          "subject": "主舞台吊杆载荷测试",
+          "in_scope": true,
+          "local_focus": true,
+          "verdict": "confirm",
+          "focus": "月渡剧院",
+          "calls": 1
+        }
+      ],
+      "gaps": [
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          true
+        ]
+      ],
+      "last": "2026-05-09"
+    },
+    {
+      "checks": 58,
+      "calls": 2,
+      "hits": 1,
+      "missed": 0,
+      "false_positives": 0,
+      "duplicates": 0,
+      "controls": 1,
+      "scope_errors": 0,
+      "model_suppressions": 0,
+      "local_suppressions": 1,
+      "concurrent": 1,
+      "noise_windows": 18,
+      "held_out": 2,
+      "without_feedback": 2,
+      "after_feedback": 0,
+      "reversals": 1,
+      "created": 1,
+      "updated": 1,
+      "case": 9,
+      "role": "Housing advocate",
+      "failures": [],
+      "first": "2024-11-19",
+      "model_events": [
+        {
+          "when": "2026-04-27",
+          "subject": "lobby ramp inspection",
+          "in_scope": true,
+          "local_focus": true,
+          "verdict": "confirm",
+          "focus": "Juniper",
+          "calls": 1
+        },
+        {
+          "when": "2026-05-07",
+          "subject": "rooftop garden grant application",
+          "in_scope": false,
+          "local_focus": false,
+          "verdict": "dismiss",
+          "focus": null,
+          "calls": 1
+        }
+      ],
+      "gaps": [
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          true
+        ]
+      ],
+      "last": "2026-05-08"
+    },
+    {
+      "checks": 57,
+      "calls": 2,
+      "hits": 1,
+      "missed": 0,
+      "false_positives": 0,
+      "duplicates": 0,
+      "controls": 1,
+      "scope_errors": 0,
+      "model_suppressions": 0,
+      "local_suppressions": 1,
+      "concurrent": 1,
+      "noise_windows": 18,
+      "held_out": 2,
+      "without_feedback": 2,
+      "after_feedback": 0,
+      "reversals": 1,
+      "created": 1,
+      "updated": 1,
+      "case": 10,
+      "role": "Volunteer race director",
+      "failures": [],
+      "first": "2022-05-08",
+      "model_events": [
+        {
+          "when": "2026-04-27",
+          "subject": "adult relay logo review",
+          "in_scope": false,
+          "local_focus": false,
+          "verdict": "dismiss",
+          "focus": null,
+          "calls": 1
+        },
+        {
+          "when": "2026-05-07",
+          "subject": "footbridge safety check",
+          "in_scope": true,
+          "local_focus": true,
+          "verdict": "confirm",
+          "focus": "Oriole",
+          "calls": 1
+        }
+      ],
+      "gaps": [
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          true
+        ]
+      ],
+      "last": "2026-05-09"
+    },
+    {
+      "checks": 58,
+      "calls": 2,
+      "hits": 1,
+      "missed": 0,
+      "false_positives": 0,
+      "duplicates": 0,
+      "controls": 1,
+      "scope_errors": 0,
+      "model_suppressions": 0,
+      "local_suppressions": 1,
+      "concurrent": 1,
+      "noise_windows": 18,
+      "held_out": 2,
+      "without_feedback": 2,
+      "after_feedback": 0,
+      "reversals": 1,
+      "created": 1,
+      "updated": 1,
+      "case": 11,
+      "role": "Museum registrar",
+      "failures": [],
+      "first": "2025-07-09",
+      "model_events": [
+        {
+          "when": "2026-04-27",
+          "subject": "map case humidity test",
+          "in_scope": true,
+          "local_focus": true,
+          "verdict": "confirm",
+          "focus": "Seagrass",
+          "calls": 1
+        },
+        {
+          "when": "2026-05-07",
+          "subject": "gift shop postcard proof",
+          "in_scope": false,
+          "local_focus": false,
+          "verdict": "dismiss",
+          "focus": null,
+          "calls": 1
+        }
+      ],
+      "gaps": [
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          true
+        ]
+      ],
+      "last": "2026-05-08"
+    },
+    {
+      "checks": 57,
+      "calls": 2,
+      "hits": 1,
+      "missed": 0,
+      "false_positives": 0,
+      "duplicates": 0,
+      "controls": 1,
+      "scope_errors": 0,
+      "model_suppressions": 0,
+      "local_suppressions": 1,
+      "concurrent": 1,
+      "noise_windows": 18,
+      "held_out": 2,
+      "without_feedback": 2,
+      "after_feedback": 0,
+      "reversals": 1,
+      "created": 1,
+      "updated": 1,
+      "case": 12,
+      "role": "Transit dispatcher and carer",
+      "failures": [],
+      "first": "2020-09-20",
+      "model_events": [
+        {
+          "when": "2026-04-27",
+          "subject": "west platform coffee kiosk inspection",
+          "in_scope": false,
+          "local_focus": false,
+          "verdict": "dismiss",
+          "focus": null,
+          "calls": 1
+        },
+        {
+          "when": "2026-05-07",
+          "subject": "east platform lift inspection",
+          "in_scope": true,
+          "local_focus": true,
+          "verdict": "confirm",
+          "focus": "Larkspur",
+          "calls": 1
+        }
+      ],
+      "gaps": [
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          true
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          false
+        ],
+        [
+          true,
+          true
+        ]
+      ],
+      "last": "2026-05-09"
+    }
+  ]
+}
