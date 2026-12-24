@@ -182,7 +182,7 @@ jobs:
           contextdock desktop --help
           python packaging/build_quickstart.py
           python packaging/check_launcher.py
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@v7
         with:
           name: migration-sample
           path: sample/
@@ -298,7 +298,7 @@ jobs:
       attestations: write
       id-token: write
     steps:
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@v7
         with:
           pattern: contextdock-*
           path: builds
