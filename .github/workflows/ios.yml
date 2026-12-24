@@ -2,6 +2,8 @@ name: iPhone companion
 
 'on':
   push:
+    # Release tags reuse the exact, tested main commit. Avoid a second runner queue.
+    branches: ["**"]
     paths:
       - mobile/ios/**
       - packaging/sign_native.py

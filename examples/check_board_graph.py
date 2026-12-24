@@ -170,13 +170,16 @@ def main() -> None:
                 page = browser.new_page(locale="zh-CN", viewport={"width": 1360, "height": 902})
                 errors = []
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
-                page.on(
-                    "request",
-                    lambda r: (
-                        errors.append(r.url) if r.url not in (url, url + "api/board") else None
-                    ),
-                )
+                allowed = {
+                    url + path
+                    for path in ("", "api/board", "frost-192.png", "frost-touch.png", "favicon.ico")
+                }
+                page.on("request", lambda r: errors.append(r.url) if r.url not in allowed else None)
                 page.goto(url)
+                expect(page.locator('link[rel="icon"]')).to_have_attribute("href", "/frost-192.png")
+                expect(page.locator('link[rel="apple-touch-icon"]')).to_have_attribute(
+                    "href", "/frost-touch.png"
+                )
                 page.locator("#graph-open").click()
                 expect(page.locator("#graph-detail")).to_contain_text("创建任务")
                 expect(page.locator(".graph-node")).to_have_count(0)

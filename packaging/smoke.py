@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import struct
 import subprocess
 import sys
 import tempfile
@@ -12,7 +13,31 @@ from pathlib import Path
 from PyInstaller.archive.readers import CArchiveReader
 
 
+def check_windows_icon(binary: Path) -> None:
+    """Compare every embedded Windows RT_ICON resource to the shipping ICO."""
+    import pefile  # Installed with PyInstaller on Windows.
+
+    raw = Path(__file__).with_name("dori.ico").read_bytes()
+    expected = []
+    for index in range(struct.unpack_from("<H", raw, 4)[0]):
+        size, offset = struct.unpack_from("<II", raw, 6 + index * 16 + 8)
+        expected.append(raw[offset : offset + size])
+    with pefile.PE(str(binary), fast_load=True) as image:
+        image.parse_data_directories(
+            directories=[pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_RESOURCE"]]
+        )
+        entries = image.DIRECTORY_ENTRY_RESOURCE.entries
+        icons = next(e.directory.entries for e in entries if e.id == 3)
+        actual = []
+        for icon in icons:
+            resource = icon.directory.entries[0].data.struct
+            actual.append(image.get_data(resource.OffsetToData, resource.Size))
+        assert sorted(actual) == sorted(expected), "Wrong Windows executable icon"
+
+
 def check(binary: Path) -> None:
+    if binary.suffix == ".exe":
+        check_windows_icon(binary)
     with binary.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     checksum = binary.with_name(binary.name + ".sha256").read_text(encoding="ascii")
@@ -113,6 +138,9 @@ def check(binary: Path) -> None:
         "icon-192.png",
         "icon-512.png",
         "wordmark.png",
+        "frost-touch.png",
+        "frost-badge.png",
+        "frost-maskable.png",
     ):
         asset = next(k for k in archive.toc if k.replace("\\", "/") == f"contextdock/{name}")
         source = Path(__file__).resolve().parents[1] / "src/contextdock" / name

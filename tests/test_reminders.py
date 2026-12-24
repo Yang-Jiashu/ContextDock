@@ -298,6 +298,8 @@ async function check(payload, tag, hash, expected) {
   assert.equal(shown.tag,tag);
   assert(!JSON.stringify(shown).includes("私人提醒"));
   assert.equal(shown.title,"ContextDock");
+  assert.equal(shown.icon,"/frost-192.png");
+  assert.equal(shown.badge,"/frost-badge.png");
   const notification={...shown,close:()=>{}};
   tab=undefined; message=undefined;
   handlers.notificationclick({notification,waitUntil});

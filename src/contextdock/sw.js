@@ -34,7 +34,8 @@ self.addEventListener("push",event=>{
   if (scope && (task||todo||watch||insight)) tag+="-"+scope;
   event.waitUntil((async()=>{
     await self.registration.showNotification("ContextDock",{
-    body,icon:"/icon-192.png",tag,data:insight ? {insight:1,scope} : todo ? {todo,scope} : watch ? {watch,scope} : {task,scope}
+      body,icon:"/frost-192.png",badge:"/frost-badge.png",tag,
+      data:insight ? {insight:1,scope} : todo ? {todo,scope} : watch ? {watch,scope} : {task,scope}
     });
     if(probe){
       // The browser accepted showNotification. This cannot attest to an OS lock screen.

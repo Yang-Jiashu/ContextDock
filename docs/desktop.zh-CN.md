@@ -4,7 +4,7 @@
 
 直接打开已核验的独立程序，在[快速启动包](../packaging/quickstart/README.md)中选 **3 桌面窗口**，或运行 `contextdock --lang zh desktop`。在 ContextDock 控制窗口选择设备和模型、启动或停止服务。个人助理小渡（Dori）在浏览器里打开。
 
-![v1.5.0 桌面窗口，选择手机只读模式](desktop-window-zh.png)
+![桌面控制窗口，选择手机只读模式](desktop-window-zh.png)
 
 ## 先在电脑上试用
 

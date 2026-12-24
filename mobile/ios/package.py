@@ -27,6 +27,12 @@ def validate_product(
     for field, value in expected.items():
         if info.get(field) != value:
             raise ValueError(f"Unexpected {field} in {app}, expected {value}")
+    primary = info.get("CFBundleIcons", {}).get("CFBundlePrimaryIcon", {})
+    if primary.get("CFBundleIconName") != "AppIcon":
+        raise ValueError(f"Missing primary AppIcon in {app}")
+    for name in primary.get("CFBundleIconFiles", []):
+        if not any(app.glob(f"{name}*.png")):
+            raise ValueError(f"Missing compiled launcher icon {name} in {app}")
     number = info.get("CFBundleVersion", "")
     if not number.isdecimal():
         raise ValueError(f"Invalid build number in {app}")

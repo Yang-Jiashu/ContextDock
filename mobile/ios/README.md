@@ -1,6 +1,6 @@
 # ContextDock iPhone 伴侣
 
-> 使用[持续关注 1.0](../../docs/attention.zh-CN.md)时，请将电脑和原生客户端都升级到 v3.3.0，选择「手机可操作」并重新配对。原生应用在前台同步关注，锁屏推送请在手机网页版开启。
+> 使用[持续关注 1.0](../../docs/attention.zh-CN.md)时，请将电脑和原生客户端都升级到 v3.3.1，选择「手机可操作」并重新配对。原生应用在前台同步关注，锁屏推送请在手机网页版开启。
 
 **3.0 的[洞察](../../docs/stream-mind.zh-CN.md)使用手机网页版。** 在电脑本机的普通个人空间里，打开「洞察 → 设备与提醒」，核实所有可编辑配对设备都可信后再授权手机访问。手机端请使用 Safari 添加到主屏幕后的网页应用。当前原生伴侣没有洞察面板。
 
@@ -8,11 +8,11 @@
 
 **想使用 SwiftUI 原生客户端？** 需要 iOS 17 或更高版本。请按下表选择。原生应用只提供本机待办提醒。网页版与原生客户端分别配对，各占一个设备名额。
 
-| 适用场景 | [GitHub 发布页](https://github.com/Yang-Jiashu/ContextDock/releases/tag/v3.3.0)中的文件 | 安装条件 |
+| 适用场景 | [GitHub 发布页](https://github.com/Yang-Jiashu/ContextDock/releases/tag/v3.3.1)中的文件 | 安装条件 |
 | --- | --- | --- |
-| 在自己的 iPhone 上运行 | `ContextDock-3.3.0.zip` 中的 `mobile/ios` 源码 | [在 Mac 的 Xcode 中选择自己的开发团队并签名](#在-mac-构建) |
-| 已有 iOS 签名和设备部署流程 | `ContextDock-3.3.0-ios-unsigned.ipa` | iPhone 真机用的 arm64 Release 包。没有签名或描述文件，不能直接点击安装 |
-| 在 Mac 的 iPhone 模拟器上运行 | `ContextDock-3.3.0-ios-simulator.zip` | 解压后将 `ContextDock.app` 拖到已启动的 iOS 17 或更高版本模拟器。支持 Intel 和 Apple 芯片 |
+| 在自己的 iPhone 上运行 | `ContextDock-3.3.1.zip` 中的 `mobile/ios` 源码 | [在 Mac 的 Xcode 中选择自己的开发团队并签名](#在-mac-构建) |
+| 已有 iOS 签名和设备部署流程 | `ContextDock-3.3.1-ios-unsigned.ipa` | iPhone 真机用的 arm64 Release 包。没有签名或描述文件，不能直接点击安装 |
+| 在 Mac 的 iPhone 模拟器上运行 | `ContextDock-3.3.1-ios-simulator.zip` | 解压后将 `ContextDock.app` 拖到已启动的 iOS 17 或更高版本模拟器。支持 Intel 和 Apple 芯片 |
 
 IPA 内含 `Payload/ContextDock.app`。开发者需使用自己团队的合法签名身份和适用的描述文件，核对 App ID、授权设备与签名权限。没有发布到 TestFlight 或 App Store。请在本机保管证书、密钥和 Apple 账号信息。
 

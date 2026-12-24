@@ -1,14 +1,20 @@
 # Standalone desktop and CLI
 
-[Stable releases](https://github.com/Yang-Jiashu/ContextDock/releases/latest) · [Verify a download](https://github.com/Yang-Jiashu/ContextDock/blob/v3.3.0/docs/signing.md) · [Desktop updates](https://github.com/Yang-Jiashu/ContextDock/blob/v3.3.0/docs/updates.md)
+[Stable releases](https://github.com/Yang-Jiashu/ContextDock/releases/latest) · [Verify a download](https://github.com/Yang-Jiashu/ContextDock/blob/v3.3.1/docs/signing.md) · [Desktop updates](https://github.com/Yang-Jiashu/ContextDock/blob/v3.3.1/docs/updates.md)
 
-Opening a standalone binary without arguments starts the personal desktop window. Use `--help` for the CLI or `--lang zh desktop` for Chinese controls. Python installations can open the same window with `contextdock desktop` if Tk is available. The [desktop guide](https://github.com/Yang-Jiashu/ContextDock/blob/v3.3.0/docs/desktop.md) covers local and phone access.
+Opening a standalone binary without arguments starts the personal desktop window. Use `--help` for the CLI or `--lang zh desktop` for Chinese controls. Python installations can open the same window with `contextdock desktop` if Tk is available. The [desktop guide](https://github.com/Yang-Jiashu/ContextDock/blob/v3.3.1/docs/desktop.md) covers local and phone access.
 
-For a local chat, start the service and choose **Connect an agent** in the browser. For a phone session, choose your assistants in the desktop window before starting. **Set API** configures a model for this session. See [API connections and named profiles](https://github.com/Yang-Jiashu/ContextDock/blob/v3.3.0/docs/providers.md) and [DeepSeek Harness setup](https://github.com/Yang-Jiashu/ContextDock/blob/v3.3.0/docs/deepseek-harness.md). Keep keys on the computer.
+For a local chat, start the service and choose **Connect an agent** in the browser. For a phone session, choose your assistants in the desktop window before starting. **Set API** configures a model for this session. See [API connections and named profiles](https://github.com/Yang-Jiashu/ContextDock/blob/v3.3.1/docs/providers.md) and [DeepSeek Harness setup](https://github.com/Yang-Jiashu/ContextDock/blob/v3.3.1/docs/deepseek-harness.md). Keep keys on the computer.
+
+## Desktop icons
+
+Windows embeds the Frost icon directly in the EXE. For Finder, use the matching `-app.zip`, extract it and copy **ContextDock.app** to Applications. Use the original `.tar.gz` for terminal commands and update staging. A local ad hoc signature on a Mac application does not identify a publisher. Check the release notes before opening it.
+
+The optional Linux `-desktop.tar.gz` contains the same verified executable, the Frost icon and `install-desktop.sh`. Verify the archive against the official checksums first. Then extract it and run `sh install-desktop.sh` as your desktop user. The launcher appears in the application menu. Repeat after an upgrade. To uninstall, remove `contextdock/contextdock`, `contextdock/LICENSES.txt`, `applications/org.contextdock.ContextDock.desktop` and `icons/hicolor/512x512/apps/org.contextdock.ContextDock.png` under `$XDG_DATA_HOME` (default `~/.local/share`). Personal records live separately.
 
 ## Get a build from GitHub Actions
 
-Open **Actions → Test and package ContextDock**, select the run for your commit and look under **Artifacts**. A push to `main`, a push of a `v*` tag or a manual run builds native executables. The initial push of `main` is sufficient even when [GitHub omits events for a batch of tags](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#push).
+Open **Actions → Test and package ContextDock**, select the run for your commit and look under **Artifacts**. A push to `main` or a manual run builds native executables. Releases reuse the green run on the tagged commit.
 
 Each platform publishes its artifact after its own tests and packaging checks pass. Check that the entire run passed before redistributing a download. Artifacts expire according to repository settings. GitHub sign-in may be required to download them.
 
@@ -31,11 +37,11 @@ Artifacts may lose Unix executable permissions. On Linux or macOS run `chmod +x 
 
 ## Verify the publisher and build source
 
-Use the [verification guide](https://github.com/Yang-Jiashu/ContextDock/blob/v3.3.0/docs/signing.md) to check the **extracted executable** before opening it. For official builds the CI workflow checks all four SHA-256 digests and requests GitHub build provenance. Verify the executable against the expected commit using `gh attestation verify`. When GitHub cannot issue a proof, the run summary says **No verified provenance**. A matching checksum alone only establishes consistency with the supplied digest.
+Use the [verification guide](https://github.com/Yang-Jiashu/ContextDock/blob/v3.3.1/docs/signing.md) to check the **extracted executable** before opening it. For official builds the CI workflow checks all four SHA-256 digests and requests GitHub build provenance. Verify the executable against the expected commit using `gh attestation verify`. When GitHub cannot issue a proof, the run summary says **No verified provenance**. A matching checksum alone only establishes consistency with the supplied digest.
 
-Windows Authenticode and Apple Developer ID signing with notarization require [publisher credentials](https://github.com/Yang-Jiashu/ContextDock/blob/v3.3.0/docs/signing.md#maintainers). Builds with no credentials for a platform have no publisher signature for that platform. Check the signing step and the operating system's assessment for the specific download. Only redistribute tested files from a trusted source.
+Windows Authenticode and Apple Developer ID signing with notarization require [publisher credentials](https://github.com/Yang-Jiashu/ContextDock/blob/v3.3.1/docs/signing.md#maintainers). Builds with no credentials for a platform have no publisher signature for that platform. Check the signing step and the operating system's assessment for the specific download. Only redistribute tested files from a trusted source.
 
-For future stable releases, standalone desktop users can opt into [update checks and verified downloads](https://github.com/Yang-Jiashu/ContextDock/blob/v3.3.0/docs/updates.md). Opening the new version requires confirmation.
+For future stable releases, standalone desktop users can opt into [update checks and verified downloads](https://github.com/Yang-Jiashu/ContextDock/blob/v3.3.1/docs/updates.md). Opening the new version requires confirmation.
 
 ## Build and check an executable
 
@@ -64,7 +70,7 @@ Build the launcher from a clean checkout in a Python 3.11+ virtual environment. 
 
 ```sh
 python -m pip wheel --no-deps . --wheel-dir dist
-python -m pip install dist/contextdock-3.3.0-py3-none-any.whl
+python -m pip install dist/contextdock-3.3.1-py3-none-any.whl
 python packaging/build_quickstart.py
 python packaging/check_launcher.py
 ```

@@ -97,6 +97,14 @@ def test_only_static_shell_is_public(tmp_path, desktop):
         assert status == 200 and b"ContextDock" in body
         assert note["body"].encode() not in body and client.ticket.encode() not in body
         assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
+        assert "img-src 'self'" in headers["Content-Security-Policy"]
+        assert b'href="/frost-192.png"' in body and b'href="/frost-touch.png"' in body
+        for icon in ("/frost-192.png", "/frost-touch.png", "/favicon.ico"):
+            status, image, metadata = client.request(icon)
+            assert status == 200 and image.startswith(b"\x89PNG")
+            assert metadata["Content-Type"] == "image/png"
+            assert metadata["Cache-Control"] == "no-store"
+            assert client.request(icon, headers={"Host": "wrong.invalid"})[0] == 403
         for token in (None, "invalid", client.ticket):
             client.denied("/api/board", token)
         client.denied("/api/pair", "invalid", {})

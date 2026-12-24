@@ -20,6 +20,7 @@ from .listener import AddressHTTPServer
 from .notifications import Notifications
 from .phone import PhoneRequest, _write
 from .store import Store
+from .web_icons import web_icons
 from .webpush import PushSender
 
 _COOKIE = "__Host-contextdock"
@@ -27,8 +28,6 @@ _SCOPE_HEADER = "X-ContextDock-Scope"
 _PUBLIC = {
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
     "/sw.js": ("sw.js", "text/javascript"),
-    "/icon-192.png": ("icon-192.png", "image/png"),
-    "/icon-512.png": ("icon-512.png", "image/png"),
 }
 _SESSION_ROUTES = {
     "/api/pair",
@@ -80,8 +79,7 @@ def _document(scope, personal=False):
             "<head>",
             """<head>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/icon-192.png">
-<meta name="theme-color" content="#141519">
+<meta name="theme-color" content="#0d141b">
 <meta name="apple-mobile-web-app-capable" content="yes">""",
             1,
         )
@@ -158,6 +156,7 @@ class RemoteServer(AddressHTTPServer):
             k: (files("contextdock").joinpath(f).read_bytes(), mime)
             for k, (f, mime) in _PUBLIC.items()
         }
+        self.public.update(web_icons(installable=True))
         if personal:
             for name in (
                 "personal.html",

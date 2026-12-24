@@ -131,7 +131,7 @@ def check(page, server, writer):
       while (Date.now() < end) {
         const shown = await self.registration.getNotifications();
         if (shown.length>=3) return shown.map(n=>({
-          title:n.title, body:n.body, tag:n.tag, icon:n.icon, data:n.data
+          title:n.title, body:n.body, tag:n.tag, icon:n.icon, badge:n.badge, data:n.data
         }));
         await new Promise(resolve=>setTimeout(resolve,100));
       }
@@ -154,9 +154,9 @@ def check(page, server, writer):
     assert len(notices) == len(expected)
     for notice in notices:
         body, data = expected.pop(notice["tag"])
-        assert (
-            notice["title"] == "ContextDock" and notice["icon"] == server.origin + "/icon-192.png"
-        )
+        assert notice["title"] == "ContextDock"
+        assert notice["icon"] == server.origin + "/frost-192.png"
+        assert notice["badge"] == server.origin + "/frost-badge.png"
         assert notice["body"] == body and notice["data"] == data
 
 

@@ -189,3 +189,45 @@ def test_profile_and_signature_never_reach_public_artifact(tmp_path, private):
     with pytest.raises(ValueError, match="Rebuild"):
         packaging.package(tmp_path, tmp_path / "public.ipa", "1.0", device=True)
     assert not (tmp_path / "public.ipa").exists()
+
+
+@pytest.mark.parametrize(
+    ("device", "bundle"),
+    [(False, "org.contextdock.personal"), (True, "org.contextdock.personal"), (True, BUNDLE)],
+)
+def test_product_requires_declared_frost_launcher(tmp_path, monkeypatch, device, bundle):
+    # The Ad Hoc app has a different bundle ID but uses the same primary icon.
+    app = tmp_path / "Payload" / "ContextDock.app"
+    app.mkdir(parents=True)
+    primary = {"CFBundleIconName": "AppIcon", "CFBundleIconFiles": ["AppIcon60x60"]}
+    info = {
+        "CFBundleExecutable": "ContextDock",
+        "CFBundleIdentifier": bundle,
+        "CFBundlePackageType": "APPL",
+        "CFBundleVersion": "1",
+        "CFBundleShortVersionString": "1.0",
+        "CFBundleSupportedPlatforms": ["iPhoneOS" if device else "iPhoneSimulator"],
+        "CFBundleIcons": {"CFBundlePrimaryIcon": primary},
+    }
+    (app / "Assets.car").write_bytes(b"fixture")
+    exe = app / "ContextDock"
+    exe.touch(mode=0o755)
+    launcher = app / "AppIcon60x60@2x.png"
+    launcher.touch()
+    checked = []
+    monkeypatch.setattr(
+        packaging, "subprocess", SimpleNamespace(run=lambda cmd, check: checked.append(cmd))
+    )
+
+    def validate():
+        (app / "Info.plist").write_bytes(plistlib.dumps(info))
+        return packaging.validate_product(app, "1.0", device=device, bundle_id=bundle)
+
+    assert validate() == "1"
+    launcher.unlink()
+    with pytest.raises(ValueError, match="compiled launcher icon"):
+        validate()
+    primary["CFBundleIconName"] = "OldIcon"
+    with pytest.raises(ValueError, match="primary AppIcon"):
+        validate()
+    assert len(checked) == 1

@@ -29,13 +29,22 @@ def check_theme():
     theme = ET.parse(APP / "res/values/styles.xml")
     colors = {node.get("name"): node.text for node in theme.findall("color")}
     android = "{http://schemas.android.com/apk/res/android}"
-    icon = ET.parse(APP / "res/drawable/logo.xml")
-    background = icon.find("background").get(android + "drawable")
-    assert background == "@color/ink"
+    application = ET.parse(APP / "AndroidManifest.xml").find("application")
+    assert application.get(android + "icon") == "@drawable/logo"
+    for folder in ("drawable", "drawable-v33"):
+        icon = ET.parse(APP / "res" / folder / "logo.xml")
+        assert icon.find("background").get(android + "drawable") == "@color/ink"
+        foreground = icon.find("foreground/inset")
+        assert foreground.get(android + "drawable") == "@drawable/dori"
+        if folder == "drawable-v33":
+            mono = icon.find("monochrome/inset")
+            assert mono.get(android + "drawable") == "@drawable/status"
+            assert mono.get(android + "inset") == foreground.get(android + "inset")
     artwork = ET.parse(ROOT / "docs/brand/dori.svg")
     assert colors["ink"].lower() == artwork.find("{*}rect").get("fill").lower()
     assert colors["ivory"].lower() == artwork.find("{*}path").get("fill").lower()
     glyph = ET.parse(APP / "res/drawable/status.xml")
+    assert glyph.find("path").get(android + "fillType") == "evenOdd"
     assert glyph.find("path").get(android + "pathData") == artwork.find("{*}path").get("d")
 
     def luminance(rgb):

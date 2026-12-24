@@ -91,6 +91,8 @@ def test_assistant_authentication_and_revocation(private, local):
             assert asset.headers["cache-control"] == "no-store"
             assert all(code not in asset.text for code in server.codes)
             if path == "/":
+                assert 'href="/frost-192.png"' in asset.text
+                assert 'href="/frost-touch.png"' in asset.text
                 policy = asset.headers["content-security-policy"]
                 assert "'self'" in policy.split("style-src")[1].split(";")[0]
         assert client.get(API).status_code == 401

@@ -252,7 +252,7 @@ body[data-view=chat] #content {
 .turn.reply small { display:flex; align-items:center; gap:7px }
 .turn.reply small::before {
   content:""; display:block; width:24px; height:24px; border-radius:8px;
-  background:url(/icon-192.png) center/cover;
+  background:url(/frost-192.png) center/cover;
 }
 .turn.reply .row { margin-top:8px; color:var(--muted) }
 .turn.reply .row button { color:inherit }

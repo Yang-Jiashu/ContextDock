@@ -1574,7 +1574,7 @@ def run_desktop(lang=None, *, home=None):
             else "Install Tk support for Python or run contextdock personal."
         ) from None
     try:
-        root = tk.Tk()
+        root = tk.Tk(className="ContextDock")
     except tk.TclError:
         raise ValueError(
             "请在带 Tk 的图形桌面打开，或运行 contextdock personal。"

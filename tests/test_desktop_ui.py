@@ -48,6 +48,10 @@ def test_harness_picker_and_session_only_api_settings(tmp_path, monkeypatch, lan
 
     editor = None
     try:
+        for artwork in (window.logo, window.mark):
+            mid = artwork.width() // 2
+            assert artwork.get(mid, mid) == (13, 20, 27)
+            assert artwork.get(mid, mid // 2) == pytest.approx((249, 245, 235), abs=10)
         window.choose.invoke()
         root.update()
         assert not any(value.get() for value in window.models.values())

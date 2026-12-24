@@ -83,16 +83,36 @@ def native(folder, out, stem, platform):
                 item.external_attr = (0o100755 if path == exe else 0o100644) << 16
                 z.writestr(item, path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
     else:
-        with (
-            gzip.GzipFile(out / (name + ".tar.gz"), "wb", mtime=0) as stream,
-            tarfile.open(fileobj=stream, mode="w") as archive,
-        ):
-            for path in files:
-                item = tarfile.TarInfo(path.name)
-                item.mode = 0o755 if path == exe else 0o644
-                item.size = path.stat().st_size
-                with path.open("rb") as source:
-                    archive.addfile(item, source)
+        # Keep the four-file archive stable for existing verified updaters.
+        desktop_tar(out / (name + ".tar.gz"), files)
+        if platform.startswith("macos-"):
+            from mac_app import check_zip
+
+            bundle = folder / (binary + "-app.zip")
+            check_zip(bundle, stem.removeprefix("ContextDock-"))
+            shutil.copyfile(bundle, out / (name + "-app.zip"))
+        elif platform == "linux-x86_64":
+            icon = folder / "contextdock.png"
+            shutil.copyfile(ROOT / "src/contextdock/icon-512.png", icon)
+            desktop_tar(
+                out / (name + "-desktop.tar.gz"),
+                [*files, icon, ROOT / "packaging/install-desktop.sh"],
+            )
+
+
+def desktop_tar(target, files):
+    with (
+        gzip.GzipFile(target, "wb", mtime=0) as stream,
+        tarfile.open(fileobj=stream, mode="w") as archive,
+    ):
+        for path in files:
+            item = tarfile.TarInfo(path.name)
+            item.mode = (
+                0o755 if path in (files[0], ROOT / "packaging/install-desktop.sh") else 0o644
+            )
+            item.size = path.stat().st_size
+            with path.open("rb") as source:
+                archive.addfile(item, source)
 
 
 def brand_kit(out, stem):
@@ -107,6 +127,9 @@ def brand_kit(out, stem):
         "lockup-ivory.svg": "docs/brand/lockup-ivory.svg",
         "dori.icns": "packaging/dori.icns",
         "dori.ico": "packaging/dori.ico",
+        "frost-badge.png": "src/contextdock/frost-badge.png",
+        "frost-touch.png": "src/contextdock/frost-touch.png",
+        "frost-maskable.png": "src/contextdock/frost-maskable.png",
         "dori-square.png": "mobile/ios/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
         "cover-zh.png": "docs/showcase/cover-zh.png",
         "cover-zh-mobile.png": "docs/showcase/cover-zh-mobile.png",
@@ -232,6 +255,9 @@ def prepare(out):
     expected.update(
         {
             wheel,
+            stem + "-macos-arm64-app.zip",
+            stem + "-macos-x86_64-app.zip",
+            stem + "-linux-x86_64-desktop.tar.gz",
             movie,
             quick,
             stem + ".zip",

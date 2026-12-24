@@ -1,14 +1,14 @@
 # ContextDock for Android · 原生伴侣测试版
 
-> 使用[持续关注 1.0](../../docs/attention.zh-CN.md)时，请将电脑和原生客户端都升级到 v3.3.0，选择「手机可操作」并重新配对。原生应用在前台同步关注，锁屏推送请在手机网页版开启。
+> 使用[持续关注 1.0](../../docs/attention.zh-CN.md)时，请将电脑和原生客户端都升级到 v3.3.1，选择「手机可操作」并重新配对。原生应用在前台同步关注，锁屏推送请在手机网页版开启。
 
 **3.0 的[洞察](../../docs/stream-mind.zh-CN.md)使用手机网页版。** 在电脑本机的普通个人空间里，打开「洞察 → 设备与提醒」，核实所有可编辑配对设备都可信后再授权手机访问。手机端请使用 Chrome。当前原生伴侣没有洞察面板。
 
 Android 8.0 及以上。界面为简体中文，使用 Android 平台控件和 HTTPS API。电脑保管工作空间、模型凭证和任务记录。手机可以使用移动数据，无需和电脑连接同一 Wi-Fi。
 
-## 安装 v3.3.0
+## 安装 v3.3.1
 
-在 [GitHub Release](https://github.com/Yang-Jiashu/ContextDock/releases/tag/v3.3.0) 下载 `ContextDock-3.3.0-android-test.apk`，用同一发布页的 `SHA256SUMS` 核对文件。每次构建使用独立的临时测试签名。**若已安装其他测试包，请先在旧应用断开配对，卸载后再安装新版。** 电脑上的对话、待办和记忆会保留。安装后用新的配对码连接。
+在 [GitHub Release](https://github.com/Yang-Jiashu/ContextDock/releases/tag/v3.3.1) 下载 `ContextDock-3.3.1-android-test.apk`，用同一发布页的 `SHA256SUMS` 核对文件。每次构建使用独立的临时测试签名。**若已安装其他测试包，请先在旧应用断开配对，卸载后再安装新版。** 电脑上的对话、待办和记忆会保留。安装后用新的配对码连接。
 
 ## 从手机连接
 
@@ -138,7 +138,7 @@ contextdock personal --remote --adapter "摘录=$PWD/examples/stdio_agent.py"
 )
 ```
 
-生成 `mobile/android/build/ContextDock-3.3.0-android-release.apk`。交付前可用 Android SDK 的 `apksigner verify --verbose --print-certs` 检查 APK 的唯一签名者，并再次比对证书指纹。只使用当前构建成功后的文件。
+生成 `mobile/android/build/ContextDock-3.3.1-android-release.apk`。交付前可用 Android SDK 的 `apksigner verify --verbose --print-certs` 检查 APK 的唯一签名者，并再次比对证书指纹。只使用当前构建成功后的文件。
 
 受信任的自动构建可以使用密钥库的单行 Base64 值 `CD_ANDROID_KEYSTORE_B64` 替代本地绝对路径 `CD_ANDROID_KEYSTORE_PATH`，两者只提供一项。其余变量相同。`--release` 不会生成密钥。缺少发布者配置、密码或指纹不匹配、签名验证失败时，构建会中止。只有在未传入发布凭据时才能构建默认测试版。
 
@@ -149,7 +149,7 @@ The app uses Java and Android platform APIs. There is no WebView, analytics libr
 ```sh
 cd mobile/android
 bash build.sh
-sha256sum build/ContextDock-3.3.0-android-test.apk
+sha256sum build/ContextDock-3.3.1-android-test.apk
 ```
 
 In preview mode the script generates a temporary test key, signs the APK, verifies the signature and ZIP alignment, and checks the signed package ID, version code and version name. It deletes the key on exit. Every build has a different signature and hash. **Uninstall the previous preview before installing another build.** This is a sideloaded test package. Run `bash build.sh --release` with a persistent, privately backed-up publisher key to build the separate `io.github.yangjiashu.contextdock.release` app. Use the same signing identity and a higher version code for updates. Provide an absolute `CD_ANDROID_KEYSTORE_PATH` or a single line of `CD_ANDROID_KEYSTORE_B64`, plus `CD_ANDROID_KEY_ALIAS`, `CD_ANDROID_STORE_PASSWORD` and the independently recorded SHA-256 certificate fingerprint `CD_ANDROID_CERT_SHA256`. Set `CD_ANDROID_KEY_PASSWORD` only when different from the store password.

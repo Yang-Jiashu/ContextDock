@@ -258,6 +258,7 @@ def page(guide: bool) -> bytes:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
+<link rel="icon" type="image/png" href="{logo}">
 <title>ContextDock · {title}</title><style>{CSS}</style></head>
 <body><header><img alt="" src="{logo}"><img class="wordmark" alt="ContextDock" src="{wordmark}"><span>v{VERSION}</span></header>
 <main><section>{body}</section></main>

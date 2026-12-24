@@ -78,8 +78,9 @@ def render(data, other=None):
     if data.get("synthetic") is not True or [s["day"] for s in data["stages"]] != [145, 146, 149]:
         raise ValueError("Use a synthetic contract_demo report")
     stages = data["stages"]
-    logo = Path(__file__).resolve().parents[2] / "docs" / "brand" / "dori.svg"
-    icon = base64.b64encode(logo.read_bytes()).decode()
+    brand = Path(__file__).resolve().parents[2] / "docs" / "brand"
+    icon = base64.b64encode((brand / "dori.svg").read_bytes()).decode()
+    logo = base64.b64encode((brand / "lockup.svg").read_bytes()).decode()
     cohort, usage = stages[0]["trends"]
     gap = stages[0]["gap"]
     prior = cohort["before"]["云端托管"]
@@ -107,8 +108,9 @@ def render(data, other=None):
     return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,{icon}">
     <title>ContextDock · 四十八万元的决定</title><style>{css}</style></head>
-    <body><main><header><div class="brand"><img alt="" src="data:image/svg+xml;base64,{icon}">ContextDock</div>
+    <body><main><header><img class="brand" alt="ContextDock" src="data:image/svg+xml;base64,{logo}">
     <span>模拟采购　/　运行记录</span></header>
     <div class="intro"><div><div class="tag">岚图　·　{int(stages[0]["sources"])} 个模拟来源　·　{purpose}</div>
     <h1>试用量还在涨，<br>这笔 <em>48 万</em> 年约<br>该签吗？</h1></div>

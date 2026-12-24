@@ -7,12 +7,30 @@ import secrets
 import shutil
 import subprocess
 import tempfile
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 
 ANDROID = Path(__file__).resolve().parents[1]
 ROOT = ANDROID.parents[1]
 PACKAGE = "io.github.yangjiashu.contextdock"
 ALIAS = "ci-validation-only"
+
+
+def check_apk_artwork(apk):
+    """Check the compiled resources, including possible density-specific overrides."""
+    mark = ET.parse(ROOT / "docs/brand/dori.svg").find("{*}path").get("d")
+    shared = ROOT / "src/contextdock"
+    with zipfile.ZipFile(apk) as archive:
+        files = archive.namelist()
+        for name, png in (("dori", "icon-512.png"), ("wordmark", "wordmark.png")):
+            # build.sh uses aapt2 --no-crunch so the supplied PNG is preserved exactly.
+            (entry,) = [item for item in files if item.endswith(f"/{name}.png")]
+            assert "/drawable-nodpi" in entry and archive.read(entry) == (shared / png).read_bytes()
+        (status,) = [item for item in files if item.endswith("/status.xml")]
+        compiled = archive.read(status)
+        assert any(mark.encode(enc) in compiled for enc in ("utf-8", "utf-16-le"))
+        assert "res/drawable-v33/logo.xml" in files
 
 
 def main():
@@ -101,6 +119,7 @@ def main():
                 [tools / "apksigner", "verify", "--print-certs", apk], text=True
             )
             assert (f"Signer #1 certificate SHA-256 digest: {pin}" in signed) != preview
+            check_apk_artwork(apk)
             apk.unlink()
 
         build(env, fail=True)

@@ -14,6 +14,8 @@ on:
       - examples/loopback_https.py
       - .github/workflows/android.yml
   push:
+    # Release tags reuse the exact, tested main commit. Avoid a second runner queue.
+    branches: ["**"]
     paths:
       - mobile/android/**
       - src/contextdock/**
@@ -54,7 +56,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ContextDock-Android-Preview
-          path: mobile/android/build/ContextDock-3.3.0-android-test.apk
+          path: mobile/android/build/ContextDock-*-android-test.apk
           if-no-files-found: error
           retention-days: 7
 

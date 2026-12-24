@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.3.1
+
+**Frost · 让雪花跟随你切换设备。** 更新看板、主屏幕、通知和离线指南。Mac 可选 Finder 应用，Linux 可选桌面菜单安装包，终端和更新程序继续使用原格式。
+
+- Use fresh icon URLs for browser and Home Screen caches. Older installs can still request the original paths. If a pinned icon stays stale, remove the shortcut, add it again and reconnect.
+- Add a dedicated Apple touch icon, a maskable launcher and monochrome notification artwork. Android 13+ themed launchers can tint the Frost silhouette.
+- Check embedded EXE images, Finder bundles, mobile resources and desktop launcher packages during CI. A release tag now reuses the tested branch commit.
+
 ## 3.3.0
 
 **[跨年意图、语义图谱与限权排期](docs/secretary-field.md)** · 记住当初为什么改主意，按新的约束安排下一步。可用 `contextdock secretary focus` 查看一件需要本人决定的事。

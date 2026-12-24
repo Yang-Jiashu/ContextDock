@@ -14,6 +14,7 @@ from threading import Lock
 
 from .listener import AddressHTTPServer
 from .store import Store
+from .web_icons import web_icons
 
 _MAX_BODY = 32 * 1024
 
@@ -98,6 +99,7 @@ class PhoneServer(AddressHTTPServer):
         self.store = store
         self.tls = tls
         self.document = _document()
+        self.icons = web_icons()
         self.lock = Lock()
         self.code = secrets.token_urlsafe(32)
         self.session = None
@@ -200,14 +202,12 @@ class PhoneRequest(BaseHTTPRequestHandler):
         # Never log incoming URLs, headers or submitted notes.
         pass
 
-    def _respond(self, status, data, *, tag=None):
-        html = isinstance(data, bytes)
-        mime = "text/html" if html else "application/json"
-        payload = data if html else json.dumps(data, ensure_ascii=False).encode("utf-8")
+    def _respond(self, status, data, *, mime="application/json; charset=utf-8", tag=None):
+        payload = data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False).encode()
         if status == 304:
             payload = b""
         self.send_response(status)
-        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Type", mime)
         if status != 304:
             self.send_header("Content-Length", str(len(payload)))
         if tag:
@@ -219,7 +219,7 @@ class PhoneRequest(BaseHTTPRequestHandler):
         self.send_header(
             "Content-Security-Policy",
             "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-            "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+            "img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
         )
         self.end_headers()
         if payload:
@@ -239,7 +239,10 @@ class PhoneRequest(BaseHTTPRequestHandler):
         if not self._same_site():
             return self._respond(403, {"error": "Invalid origin"})
         if self.path == "/":
-            return self._respond(200, server.document)
+            return self._respond(200, server.document, mime="text/html; charset=utf-8")
+        if self.path in server.icons:
+            data, mime = server.icons[self.path]
+            return self._respond(200, data, mime=mime)
         if self.path != "/api/board":
             return self._respond(404, {"error": "Unknown endpoint"})
         if not self._active():

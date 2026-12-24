@@ -222,6 +222,12 @@ def test_only_shell_and_static_assets_are_public(live, project):
         "/manifest.webmanifest",
         "/icon-192.png",
         "/icon-512.png",
+        "/frost-192.png",
+        "/frost-512.png",
+        "/frost-touch.png",
+        "/frost-maskable.png",
+        "/frost-badge.png",
+        "/favicon.ico",
     ):
         status, body, headers = client.request(path)
         assert status == 200 and body
@@ -230,6 +236,10 @@ def test_only_shell_and_static_assets_are_public(live, project):
         assert headers["Cache-Control"] == "no-store"
         assert headers["Referrer-Policy"] == "no-referrer"
         assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
+        if path.endswith((".png", ".ico")):
+            assert headers["Content-Type"] == "image/png" and body.startswith(b"\x89PNG")
+        if path == "/":
+            assert b'href="/frost-192.png"' in body and b'href="/frost-touch.png"' in body
     client.api("board", expect=401)
     for path in ("preview", "task", "assign", "dispatch", "push/test", "push/subscribe", "handoff"):
         client.api(path, {}, expect=401)

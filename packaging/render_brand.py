@@ -88,6 +88,10 @@ def render():
     master.save(KIT / "dori.icns")
     square = raster(icon(IVORY, True, 0), 1024, 1024).convert("RGB")
     square.save(IOS / "AppIcon.appiconset/AppIcon.png")
+    # Home-screen masks are added by the OS. Android notification badges use alpha only.
+    raster(icon(IVORY), 96, 96).save(WEB / "frost-badge.png")
+    for size, name in ((180, "touch"), (512, "maskable")):
+        raster(icon(IVORY, True, 0), size, size).convert("RGB").save(WEB / f"frost-{name}.png")
     for size in (192, 512):
         raster(regular, size, size).save(WEB / f"icon-{size}.png")
     (IOS / "Dori.imageset/Dori.png").write_bytes((WEB / "icon-512.png").read_bytes())

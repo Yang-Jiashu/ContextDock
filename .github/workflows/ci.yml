@@ -3,8 +3,10 @@ name: Test and package ContextDock
 on:
   pull_request:
   push:
+    # Release tags reuse the exact, tested main commit. Avoid a second runner queue.
+    branches: ["**"]
     paths-ignore:
-      - packaging/release*
+      - packaging/release.json
       - .github/workflows/release.yml
   workflow_dispatch:
 
@@ -83,6 +85,7 @@ jobs:
         run: |
           python -m pip install . playwright
           python -m playwright install --with-deps chromium webkit
+          python examples/check_board_graph.py
           python examples/check_dock.py
           python examples/check_push_delivery.py
           python examples/check_secretary.py
@@ -149,8 +152,6 @@ jobs:
       run:
         shell: bash
     env:
-      # First publication pushes main plus seven tags. GitHub may omit tag
-      # events for multi-tag pushes, so main independently triggers packaging.
       BUILD_NATIVE: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))) }}
     steps:
       - uses: actions/checkout@v6
@@ -190,6 +191,7 @@ jobs:
       - name: Test personal data, backup safeguards, import, search and scheduling
         run: >-
           python -m pytest -q --durations=5 -o faulthandler_timeout=8
+          tests/test_frost_downloads.py tests/test_brand_assets.py
           tests/test_desktop.py tests/test_maintenance.py tests/test_updates.py tests/test_signing.py tests/test_ios_signing.py tests/test_vault.py
           tests/test_relay.py tests/test_devices.py tests/test_phone_setup.py tests/test_release_150.py tests/test_updates_staging.py
           tests/test_assistant.py tests/test_personal.py tests/test_personal_observer.py
@@ -263,7 +265,9 @@ jobs:
           CD_APPLE_API_KEY_B64: ${{ secrets.CD_APPLE_API_KEY_B64 }}
           CD_APPLE_KEY_ID: ${{ secrets.CD_APPLE_KEY_ID }}
           CD_APPLE_ISSUER_ID: ${{ secrets.CD_APPLE_ISSUER_ID }}
-        run: python packaging/sign_native.py
+        run: |
+          python packaging/sign_native.py
+          python packaging/mac_app.py dist/${{ matrix.file }}
       - name: Verify final checksum, Tk, bundled assets, CLI and MCP
         if: env.BUILD_NATIVE == 'true'
         run: |
@@ -278,6 +282,7 @@ jobs:
             dist/${{ matrix.file }}
             dist/${{ matrix.file }}.sha256
             dist/LICENSES.txt
+            dist/${{ matrix.file }}-app.zip
 
   provenance:
     name: Attest and verify standalone executables

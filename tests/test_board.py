@@ -27,6 +27,14 @@ def test_loopback_board(tmp_path):
             status, body, headers = request("/")
             assert status == 200 and b"ContextDock" in body and b"<tag>" not in body
             assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
+            assert "img-src 'self'" in headers["Content-Security-Policy"]
+            assert b'href="/frost-192.png"' in body and b'href="/frost-touch.png"' in body
+            for icon in ("/frost-192.png", "/frost-touch.png", "/favicon.ico"):
+                status, image, metadata = request(icon)
+                assert status == 200 and image.startswith(b"\x89PNG")
+                assert metadata["Content-Type"] == "image/png"
+                assert metadata["Cache-Control"] == "no-store"
+                assert request(icon, headers={"Host": "wrong.invalid"})[0] == 403
             status, body, headers = request("/api/board")
             assert status == 200 and headers["Cache-Control"] == "no-store"
             assert json.loads(body)["notes"][0]["body"] == "接手 <tag>"

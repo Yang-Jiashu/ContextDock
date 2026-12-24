@@ -7,11 +7,13 @@ from importlib.resources import files
 
 from .listener import AddressHTTPServer
 from .store import Store
+from .web_icons import web_icons
 
 
 def make_server(store: Store, port: int = 8765) -> AddressHTTPServer:
     if not 0 <= port <= 65535:
         raise ValueError("Port must be in 0..65535")
+    icons = web_icons()
     document = files("contextdock").joinpath("dashboard.html").read_bytes()
 
     class Board(BaseHTTPRequestHandler):
@@ -25,18 +27,20 @@ def make_server(store: Store, port: int = 8765) -> AddressHTTPServer:
             if host not in hosts or (origin and origin != "http://" + host):
                 return self.send_error(403)
             if self.path == "/":
-                payload, mime = document, "text/html"
+                payload, mime = document, "text/html; charset=utf-8"
+            elif self.path in icons:
+                payload, mime = icons[self.path]
             elif self.path == "/api/board":
                 try:
                     data = store.read(limit=300, board=True)
                 except sqlite3.Error:
                     return self.send_error(503)
                 payload = json.dumps(data, ensure_ascii=False).encode()
-                mime = "application/json"
+                mime = "application/json; charset=utf-8"
             else:
                 return self.send_error(404)
             self.send_response(200)
-            self.send_header("Content-Type", mime + "; charset=utf-8")
+            self.send_header("Content-Type", mime)
             self.send_header("Content-Length", str(len(payload)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
@@ -44,7 +48,7 @@ def make_server(store: Store, port: int = 8765) -> AddressHTTPServer:
             self.send_header(
                 "Content-Security-Policy",
                 "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-                "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+                "img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
             )
             self.end_headers()
             self.wfile.write(payload)
