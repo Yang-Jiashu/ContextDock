@@ -133,7 +133,7 @@ jobs:
 
   native:
     needs: migration
-    name: Desktop and CLI / ${{ matrix.os }}
+    name: Desktop and CLI / ${{ matrix.os == 'macos-15' && 'Apple silicon' || matrix.os }}
     strategy:
       fail-fast: false
       matrix:
@@ -142,11 +142,13 @@ jobs:
             file: contextdock-linux-x86_64
           - os: windows-2022
             file: contextdock-windows-x86_64.exe
-          - os: macos-26
+          - os: macos-15
             file: contextdock-macos-arm64
           - os: macos-15-intel
             file: contextdock-macos-x86_64
-    runs-on: ${{ matrix.os }}
+    # Keep a stable matrix key across reruns. If the hosted queue stalls,
+    # retry the same Apple silicon job on a second ARM64 image.
+    runs-on: ${{ matrix.os == 'macos-15' && github.run_attempt > 1 && 'macos-26' || matrix.os }}
     timeout-minutes: 45
     defaults:
       run:
