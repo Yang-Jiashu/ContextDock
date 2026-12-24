@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.5.0
+
+**[按事项跟进](docs/quiet.md)** · 区分自己的承诺、等待他人的回复、团队的责任和待确认的选择。核对截止原文、时区和重试结果，针对一件事授权本机跟进。
+
+- Fix Gmail collector validation when a long title is clipped at whitespace. Add an opt-in plain-text context mode with account-scoped threads, mailbox direction and bounded excerpts. Preserve ISO timestamps while masking common contact data.
+- Link Gmail conversations, scoped references and exact Actions runs in the graph. The [Actions reader](docs/operations.md) requests recent runs and failed job names without opening URLs from messages.
+- Follow provisional commitments through partial delivery and replies, distinguish different cutoffs and show source evidence. Keep a bounded, device-only transition history and make a verification draft available on the host.
+- Rotate eligible items across attention windows. Suppress unsupported gaps during quiet discovery. Bind new follow-up grants to individual matters and remove pending automatic tasks when their evidence disappears or recovers.
+- Extend Linux, Windows, macOS, Chromium and WebKit checks. Public tests use fictional fixtures.
+
 ## 3.4.0
 
 **[主动发现](docs/quiet.md)** · 记住你在不同日期提过的问题，把新变化和当时的目的放在一起。减少你反复略过的提示，按授权跟进例外。

@@ -6,6 +6,15 @@
 
 **默认关闭。** 在电脑上用 `contextdock --lang zh personal --open` 打开独立个人空间。前往「今天 → 秘书 → 主动发现 → 开启发现」。如需添加来源，先在「今天 → 洞察 → 信息来源」核对预览，逐项[授权读取](stream-sources.zh-CN.md)。开启发现不会连接新账户，也不会自动添加待办。
 
+### 从一封通知跟到事情结束
+
+1. 在电脑上[单独接入收件箱和已发送](google.md#可选的-gmail-正文和会话)，选择同一账户。只有显式使用 `--context` 的 Gmail 来源才包含正文窗口、方向和会话依据。旧快照保持原样。查看[构建状态](operations.md)需另外接入对应仓库。
+2. 打开一张事项卡。读原文、条件、原始时区和本地截止时间。若有多个候选时间，展开对照每条引文。时间或时区不明的线索仅供核对。回复、部分交付、致谢和全部完成各有不同含义。角色和判断均可能出错。
+3. 卡片里的核实草稿是本机模板。它不读通讯录，不保存到邮箱草稿箱。选择「仅跟进这件事」后，秘书最多维护一条无日期的核对待办，授权最长 30 天。已有待办权限的设备只能看到这类新待办的通用步骤。追踪编号、截止时间或来源变化可能需要重新授权。
+4. 新的失败、回复、重试结果在下一次成功采集并同步后生效。缺少原始记录时，请回原服务核对。滚动窗口移出一封信不代表任务完成。自动跟进不会提交表单、选定方案、改变订单、付款、合并代码或对外发送内容。
+
+这六个环节在每次检查时重新核对。采集读取已同意的文件。关系图区分同名事项。角色判断根据方向和原话提出假设。本机历史保留最多 4096 条阶段和展示记录，每张卡最多显示八条。注意力排序考虑时限、偏好和已展示记录。最后一步只执行当前授权允许的本地操作。图中的连线不能作为授权。
+
 ### 先看依据，再决定是否委托
 
 以[澄海发布示例](../examples/check_secretary.py)为例。你在两个不同日期问过模拟推送能否用于验收。一个来源写着「允许模拟推送」，另一个来源后来写着「必须真机验收，禁止模拟推送」。
@@ -18,7 +27,7 @@
 
 ### 为什么有时很安静
 
-- 先处理[长期意图](secretary.md)中需要你决定的事项。主动发现一次最多置顶一条，通常在 24 小时内不再换成另一条。新冲突可以例外。反复提到的主题可能只出现在关注列表。没有看到定期更新，也可能只是导出或同步滞后。
+- 先处理[长期意图](secretary.md)中需要你决定的事项。主动发现一次最多置顶一条，通常在 24 小时内不再换成另一条。新冲突或一天内到期的紧急事项可以例外。同一截止时间的事项可展开核对。反复提到的主题可能只出现在关注列表。没有看到定期更新，也可能只是导出或同步滞后。
 - 90 天内，同主题同类变化的最近两次偏好反馈都选了「少看此类」，且来自不同日期、不同事件，秘书会减少类似提示。新冲突仍可出现。置信分用于辅助判断，不能证明结论正确。
 - 开启期间，若同一主题和时区在过去 180 天内最近三个有记录的日期都在上午或都在下午标记专注任务完成，这个时段可优先用于你[另行授权的排期](autonomy.md)。它不会自行取得排期权限。
 
@@ -29,6 +38,16 @@
 「忘记发现记录」会关闭发现，清除该功能的记录、偏好、授权和自动待办。原始来源和长期意图保留，再次开启后可能重新发现同一主题。要停止读取某个来源，请在「洞察」中断开。发现数据保存在本机明文数据库中，不随个人便携备份迁移。项目空间和启用运行时加密库的个人空间不支持此功能。
 
 ## English
+
+### Follow a matter from notice to reply
+
+Connect [inbox and sent mail](google.md) separately for the same account. Only the opt-in Gmail context mode adds direction, conversation identifiers and a bounded plain-text passage. Connect [Actions](operations.md) independently for run status. Existing snapshots keep their original scope.
+
+1. Open a card and compare the suggested role, original passage, conditions, local cutoff and source zone. Expand any alternative times to see each citation. Incomplete times stay provisional. A reply is evidence of contact. It cannot certify full delivery.
+2. Use the local verification draft as a starting point. This is a template, never a draft in your mailbox. **Follow just this matter** permits one undated check for up to 30 days. Devices with to-do access see a generic step for these new checks. A different reference, deadline or source may require new approval.
+3. New evidence takes effect after a successful collection and sync. Check the original service if a record leaves the rolling window. Discovery cannot submit forms, select an option, change orders, make payments, merge code or send messages.
+
+Intake, graph links and role inference use authorized records. A link never grants permission. The local timeline retains at most 4,096 transitions and display records, with up to eight entries shown per card. Deadline proximity, feedback and prior highlights guide attention. The final permission check runs against live evidence before local changes.
 
 **Off by default.** On the host computer, run `contextdock --lang en personal --open` to open a standalone personal workspace. Choose **Today → Secretary → Quiet discovery → Enable discovery**. To add a source, review its preview in **Today → Insights → Sources** or [connect it individually](stream-sources.md). Enabling discovery grants no new account access or automatic to-do permissions.
 
@@ -44,7 +63,7 @@ In the [Chenghai release example](../examples/check_secretary.py), you asked on 
 
 ### Why it may stay quiet
 
-- Decisions about [existing commitments](secretary.md) take priority. Discovery highlights at most one issue at a time and usually waits 24 hours before highlighting a different one. A new conflict can break that interval. A recurring interest may stay in the list. A missing update could reflect an outdated export or a sync delay.
+- Decisions about [existing commitments](secretary.md) take priority. Discovery highlights at most one issue at a time and usually waits 24 hours before highlighting a different one. New conflicts and urgent cutoffs within a day can break that interval. Expand simultaneous cutoffs together. A recurring interest may stay in the list. A missing update could reflect an outdated export or a sync delay.
 - Choosing **Show less** on the last two distinct events of the same topic and kind, on different dates within 90 days, reduces similar suggestions. New conflicts can still surface. Confidence scores are estimates.
 - While discovery is enabled, marking focus blocks done consistently in the morning or afternoon can guide [separately authorized scheduling](autonomy.md). The last three recorded dates in the past 180 days must agree for the same topic and time zone. This pattern grants no scheduling permission.
 
@@ -71,7 +90,7 @@ Choose individual actions below. Replace `KEY` with the current card’s `key` a
 | 操作 · Action | 命令 · Command |
 | --- | --- |
 | 记录反馈 · Also accepts `less`, `snooze`, `done` | `contextdock secretary quiet feedback KEY useful` |
-| 授权此主题 30 天 · Allow this topic for 30 days | `contextdock secretary quiet grant KEY` |
+| 跟进事项或主题 30 天 · Follow a matter or topic for 30 days | `contextdock secretary quiet grant KEY` |
 | 撤销授权 · Revoke permission | `contextdock secretary quiet revoke ID` |
 | 前台持续检查 · Check every minute in the foreground | `contextdock secretary quiet run --interval 60` |
 | 暂停 · Pause | `contextdock secretary quiet off` |
@@ -93,4 +112,14 @@ contextdock secretary quiet run --model Qwen3-4B-Instruct-2507 --port 18876 --in
 - `tick --model` reviews one batch only. The default limit is one, with `--limit` accepting 1–10. An unchanged evidence set can reuse a decision for the same model and port. A model cannot grant permission.
 - `run --model` makes other polling services wait for that reviewer. After you stop it, new unreviewed signals wait. Restart it to continue, or use `run` without `--model` to return to local rules. Pause and resume also restore rules and require fresh permission for automatic follow-ups.
 
-[评测方法与边界 · Evaluation and limits](quiet-evaluation.md)
+### 复跑与隐私 · Replay and privacy
+
+安装当前 wheel、pytest 和 Playwright 后，在源码目录使用虚构快照测试。浏览器检查使用本机服务器和模拟的 Google 回复。不会登录你的邮箱。历史版本的[长期评测](quiet-evaluation.md)只描述对应版本。个人回放的输入、输出和统计均不随代码发布。
+
+From a source checkout with the current wheel, pytest, Playwright and its browsers installed, use the commands below. The browser check runs a local server with fictional Google responses. It never signs in. [Earlier evaluation](quiet-evaluation.md) describes the version named there. Individual histories, model responses and private results stay out of public fixtures.
+
+```sh
+python -m pytest -q tests/test_matters.py tests/test_pledges.py tests/test_matter_graph.py tests/test_operations.py tests/test_grounded_time.py tests/test_google_source.py
+python examples/check_matters.py
+python examples/check_matters.py --browser webkit
+```

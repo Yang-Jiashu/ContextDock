@@ -151,6 +151,12 @@ def refresh(db):
                 break
         by_type.pop(row["kind"], None)
         by_type[row["kind"]] = row
+    from . import matter_graph
+
+    for a, b, detail in matter_graph.links(stream._attach_context(db, rows)):
+        versions = _versions(a, b)
+        if versions not in rejected:
+            edges[versions] = _encode(a, b, detail)
     model_links = {}
     for versions, meta in existing.items():
         a, b = versions[:2]

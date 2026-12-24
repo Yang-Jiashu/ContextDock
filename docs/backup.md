@@ -2,9 +2,9 @@
 
 [简体中文](backup.zh-CN.md) · [Desktop](desktop.md) · [Personal assistant](personal.md)
 
-ContextDock **v3.4.0** can move ordinary and encrypted personal spaces on Windows, macOS and Linux. Version 1.4.1 only handled plaintext backups. ContextDock does not upload these files. Keep them private and only restore files you trust.
+ContextDock **v3.5.0** can move ordinary and encrypted personal spaces on Windows, macOS and Linux. Version 1.4.1 only handled plaintext backups. ContextDock does not upload these files. Keep them private and only restore files you trust.
 
-**Before upgrading to 3.4.0**, stop all older clients and save a separate backup with your current version. Keep it for rollback. Personal backups include memory revisions, links and imported references. If you have saved [watches](attention.md), use v3.4.0 on both computers to keep the watch settings and links. Project journals and DocThinker source databases need their own backups. Never open an upgraded space with a 1.x client. It cannot enforce the new retirement rules.
+**Before upgrading to 3.5.0**, stop all older clients and save a separate backup with your current version. Keep it for rollback. Personal backups include memory revisions, links and imported references. If you have saved [watches](attention.md), use v3.5.0 on both computers to keep the watch settings and links. Project journals and DocThinker source databases need their own backups. Never open an upgraded space with a 1.x client. It cannot enforce the new retirement rules.
 Use a separate [encrypted project backup](project-backup.md) for shared notes, tasks and project memory. If you used `contextdock --project DIR personal`, also make a [private backup for that project](attached-backup.md).
 
 **Source connections stay on the original device.** [Proactive reviews](stream-mind.md) keep paths, cached evidence, feedback, model suggestions and plans on that computer. Reconnect sources on the destination. Explicitly saved memories and to-dos move like other personal records.

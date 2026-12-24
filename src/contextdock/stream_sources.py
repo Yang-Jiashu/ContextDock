@@ -71,16 +71,45 @@ def _line(value):
     return " ".join(_text(value, "source field", 12_000).split())
 
 
-def _record(key, at, title, text, topic=None, *, until=None):
+def _clip_line(value, limit):
+    # A trailing space would vanish on collector revalidation. Keep the full
+    # width so the graph still recognizes a potentially truncated topic.
+    clipped = value[:limit]
+    return clipped[:-1] + "…" if clipped.endswith(" ") else clipped
+
+
+def _mail_meta(meta):
+    """Keep provenance separate from the untrusted message text."""
+    if (
+        not isinstance(meta, dict)
+        or not meta
+        or set(meta) - {"account", "thread", "direction", "body"}
+    ):
+        raise _SourceError("Malformed mail metadata.")
+    for key in ("account", "thread"):
+        if key in meta and (
+            not isinstance(meta[key], str) or not re.fullmatch("[a-f0-9]{64}", meta[key])
+        ):
+            raise _SourceError("Invalid mail identifier.")
+    if ("direction" in meta and meta["direction"] not in ("sent", "received")) or (
+        "body" in meta and meta["body"] not in ("excerpt", "text")
+    ):
+        raise _SourceError("Invalid mail metadata.")
+    return dict(meta)
+
+
+def _record(key, at, title, text, topic=None, *, until=None, meta=None):
     title = _line(title)
     record = {
         "key": _identifier(key),
         "at": _stamp(at),
-        "title": title[:160],
+        "title": _clip_line(title, 160),
         "text": _text(text, "source text", 1800),
-        "topic": (_line(topic) if topic is not None else title)[:100],
+        "topic": _clip_line(_line(topic) if topic is not None else title, 100),
     }
 
+    if meta is not None:
+        record["meta"] = _mail_meta(meta)
     if until is not None:
         # YYYY-MM-DD is an exclusive floating date. Timed ends must carry offsets.
         stamp = datetime.fromisoformat(record["at"])
@@ -358,6 +387,7 @@ def _collected(kind, raw):
         if (
             not isinstance(row, dict)
             or (kind != "calendar" and "until" in row)
+            or (kind != "mail" and "meta" in row)
             or _record(**row) != row
         ):
             raise _SourceError("Malformed collector record.")

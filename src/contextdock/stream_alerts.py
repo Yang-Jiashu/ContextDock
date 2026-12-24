@@ -35,7 +35,7 @@ def _cards(db, now):
         filtered = {
             (c["topic"].casefold(), c["kind"]): c for c in quiet._ready(db, now, "zh")["cards"]
         }
-    for card in stream._rank(stream._snapshot(db), now=now):
+    for card in stream._rank(stream._snapshot(db), now=now, db=db):
         match = filtered.get((card["topic"].casefold(), card["kind"]))
         if (
             match

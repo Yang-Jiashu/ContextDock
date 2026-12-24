@@ -146,7 +146,22 @@ const Secretary=(()=>{
   function quietView(panel,{enabled,paused,focus,cards,grants,history,rhythms=[]},priority,load){
     const kinds={conflict:tr("依据有分歧","Conflicting evidence"),absence:tr("缺少近况","Missing update"),
       shift:tr("重心有变","Shift in focus"),dependency:tr("前提有变","Dependency changed"),
-      trend:tr("近期趋势","Recent trend"),interest:tr("持续关注","Recurring interest")};
+      trend:tr("近期趋势","Recent trend"),interest:tr("持续关注","Recurring interest"),
+      promise:tr("可能的承诺","Possible commitment"),deadline:tr("截止时间","Deadline"),
+      warning:tr("风险提示","Service warning"),incident:tr("工作流运行","Workflow run"),
+      request:tr("可能的请求","Possible request")};
+    const roles={owner:tr("承诺人","Person who made the commitment"),recipient:tr("收件人","Recipient"),
+      coordinator:tr("协调人","Coordinator"),choice:tr("决策人","Decision maker"),
+      maintainer:tr("维护者","Maintainer"),waiting:tr("请求发起人","Requester")};
+    const stages={shown:tr("已置顶","Shown for review"),promised:tr("待履行","Delivery pending"),
+      recheck:tr("需重新核对","Recheck needed"),partial:tr("可能只交付了部分","Possibly sent in part"),
+      partial_ack:tr("部分交付后收到回复","Reply after partial delivery"),acknowledged:tr("收到回应","Reply received"),
+      sent:tr("已发出","Sent"),answered:tr("已回复","Answered"),risk:tr("可能受影响","At risk"),
+      revised:tr("时间可能有变","Time may have changed"),dated:tr("原文已注明","Time identified"),
+      verify:tr("时间待核实","Verify timing"),open:tr("待排查","Needs investigation"),
+      pending:tr("重试中","Retry in progress"),resolved:tr("已恢复","Recovered"),
+      requested:tr("待查看","For review"),coordinating:tr("待协调","Coordination needed"),
+      waiting:tr("等待对方回复","Awaiting their reply")};
     const actions={grant:tr("已授权跟进","Follow-up allowed"),revoke:tr("已撤销授权","Permission revoked"),
       created:tr("已添加私密待办","Private to-do added"),updated:tr("已更新私密待办","Private to-do updated"),
       withdrawn:tr("已撤回待办","To-do withdrawn"),completed:tr("已完成待办","To-do completed"),
@@ -167,21 +182,89 @@ const Secretary=(()=>{
       const box=el("details","sec-lead");
       box.id=id;box.open=open.has(id);box.append(el("summary","",caption));return box;
     }
+    function localTime(iso){
+      const time=el("time","",stamp(iso));
+      time.dateTime=iso;
+      return time;
+    }
+    function matter(box,why,c){
+      if(roles[c.role])box.append(el("small","sec-role",tr("可能的角色 · ","Possible role · ")+roles[c.role]));
+      if(c.due){
+        const due=el("div","sec-due");
+        due.append(el("small","",tr("本地截止时间（待核实）","Possible cutoff in your time zone")),localTime(c.due));
+        if(c.zone)due.append(el("small","sec-zone",tr("原文时区 · ","Source time zone · ")+c.zone));
+        box.append(due);
+      }
+      if(c.coinciding?.length){
+        const others=el("details","sec-lead sec-coinciding"),list=el("ul");
+        for(const peer of c.coinciding)list.append(el("li","",peer.topic));
+        others.append(el("summary","",tr("同一时间的其他事项","Other items at this time")+" · "+c.coinciding.length),list);
+        box.append(others);
+      }
+      if(c.options?.some(iso=>iso!==c.due)){
+        const choices=el("details","sec-lead sec-options"),times=el("ul");
+        for(const iso of c.options){
+          const item=el("li"),time=el("time","",iso);
+          time.dateTime=iso;item.append(time);
+          if(c.option_quotes?.[iso])item.append(el("blockquote","",c.option_quotes[iso]));
+          times.append(item);
+        }
+        choices.append(el("summary","",tr("待核实的备选时间（UTC）","Unconfirmed times (UTC)")+" · "+c.options.length),times);
+        box.append(choices);
+      }
+      box.append(el("p","",c.reason));
+      // Source passages are untrusted. Keep them separate from the suggested step.
+      if(c.note||c.condition){
+        const excerpt=el("div","sec-excerpt");
+        if(c.note&&c.condition&&(c.note.includes(c.condition)||c.condition.includes(c.note))){
+          excerpt.append(el("small","",tr("原文中的条件 · 未核实","Unverified condition in the source")),
+            el("blockquote","sec-note sec-condition",c.note.length>c.condition.length?c.note:c.condition));
+        }else{
+          if(c.note)excerpt.append(el("small","",tr("原文摘录 · 未核实","Unverified source text")),
+            el("blockquote","sec-note",c.note));
+          if(c.condition)excerpt.append(el("small","",tr("原文中的条件 · 未核实","Unverified condition in the source")),
+            el("blockquote","sec-condition",c.condition));
+        }
+        box.append(excerpt);
+      }
+      if(c.observed){
+        const observed=el("small","sec-observed",tr("来源时间 · ","Source time · "));
+        observed.append(localTime(c.observed));why.append(observed);
+      }
+      if(c.timeline?.length){
+        const changes=el("ol","sec-timeline");
+        for(const event of c.timeline){
+          const item=el("li");
+          item.append(el("span","",stages[event.stage]||tr("状态更新","Status update")),localTime(event.at));
+          changes.append(item);
+        }
+        why.append(el("small","",tr("本机状态记录","Local timeline")),changes);
+      }
+    }
     function signal(c){
       const box=el("div","sec-signal"),key=c.key;
       const why=el("details","sec-lead");
       const review={local:tr("本机规则","Local rules"),confirm:tr("本机模型支持跟进","Local model suggests follow-up"),
         uncertain:tr("本机模型无法判断","Local model uncertain"),dismiss:tr("本机模型建议略过","Local model suggests skipping")};
+      why.classList.add("sec-proof");
       why.append(el("summary","",tr("查看依据","Evidence")+" · "+c.quotes.length),
-        el("small","",[review[c.verdict],tr("置信分 ","Confidence ")+c.confidence+"/100",
+        el("small","",[review[c.verdict],tr("启发式评分 ","Heuristic score ")+c.confidence+"/100",
           c.days&&tr("个人记录涉及 "+c.days+" 天","Personal records across "+c.days+(c.days===1?" day":" days"))].filter(Boolean).join(" · ")));
+      const label=[kinds[c.kind]||c.kind,stages[c.stage]].filter(Boolean).join(" · ");
+      box.append(el("small","sec-kind",label),el("strong","",c.headline));
+      if(c.stage)matter(box,why,c);
+      else box.append(el("p","",c.reason));
       for(const q of c.quotes){
         const cite=el("div","sec-cite");
         cite.append(el("small","",stamp(q.at)+" · "+q.kind+" #"+q.id),el("p","",q.text));why.append(cite);
       }
-      box.append(el("small","sec-kind",kinds[c.kind]||c.kind),el("strong","",c.headline),el("p","",c.reason));
-      if(c.anchor)box.append(el("small","sec-anchor",(c.intent_id?tr("你的安排 · ","Your plan · "):tr("你曾提到 · ","You mentioned · "))+c.anchor));
+      if(c.anchor&&!c.note)box.append(el("small","sec-anchor",(c.intent_id?tr("你的安排 · ","Your plan · "):tr("你曾提到 · ","You mentioned · "))+c.anchor));
       if(c.next)box.append(el("p","sec-next",tr("下一步 · ","Next step · ")+c.next));
+      if(c.draft){
+        const draft=el("details","sec-lead sec-draft");
+        draft.append(el("summary","",tr("核实草稿 · 仅本机，未发送","Verification draft · Local, unsent")),el("p","",c.draft));
+        box.append(draft);
+      }
       box.append(why);
       if(c.todo_id)box.append(el("small","sec-handled",tr("已跟进 · 私密待办 #","Handled · Private to-do #")+c.todo_id));
       const pausedBy={less:actions.less,snooze:tr("已推迟 24 小时","Snoozed for 24 hours"),done:actions.done,completed:actions.completed,
@@ -194,11 +277,11 @@ const Secretary=(()=>{
         b.dataset.vote=action;votes.append(b);
       }
       box.append(votes);
-      if(!["stale","owner"].includes(c.policy)&&!grants.some(g=>g.topic===c.topic)){
+      if(c.can_grant!==false&&!["stale","owner"].includes(c.policy)&&!grants.some(g=>g.topic===c.topic)){
         const detail=el("details","sec-lead sec-permission");
-        detail.append(el("summary","",tr("自动跟进这个主题","Follow this topic automatically")),
+        detail.append(el("summary","",c.episode?tr("仅跟进这件事","Follow just this matter"):tr("自动跟进这个主题","Follow this topic automatically")),
           el("strong","",c.topic),
-          el("p","",tr("有变化需要跟进时，在本机添加或更新一条无日期的私密待办。已授权设备可以看到待办和主题。撤销授权会撤回未完成的自动待办。",
+          el("p","",c.episode?tr("仅维护一条无日期的核对待办，完成或撤权后停止。获准查看待办的设备只会看到通用步骤。","Keep one undated check until completion or revocation. Authorized devices see only the general step."):tr("有变化需要跟进时，在本机添加或更新一条无日期的私密待办。已授权设备可以看到待办和主题。撤销授权会撤回未完成的自动待办。",
             "Keep one private, undated to-do on this computer when a change needs follow-up. Authorized devices can see the topic and to-do. Revoking removes the pending automatic to-do.")),
           el("small","",tr("不发消息、不推送、不改日历。","No messages, alerts or calendar changes.")),
           button("solid",tr("允许跟进 30 天","Allow for 30 days"),()=>load("quiet_grant",{key})));
@@ -221,7 +304,7 @@ const Secretary=(()=>{
     const permissions=grants.length>1?fold("sec-grants",tr("自动跟进权限","Automatic follow-ups")+" · "+grants.length):panel;
     for(const g of grants){
       const row=el("div","line sec-grant"),info=el("div","grow");
-      const todo=cards.find(c=>c.topic===g.topic)?.todo_id;
+      const todo=cards.find(c=>c.topic===g.topic&&c.todo_id)?.todo_id;
       info.append(el("strong","",g.topic+(todo?tr(" · 私密待办 #"," · Private to-do #")+todo:"")),
         el("small","",tr("自动跟进至 ","Automatic until ")+when(g.until)));
       row.append(info,button("light",tr("撤销授权","Revoke"),()=>load("quiet_revoke",{grant_id:g.id})));permissions.append(row);

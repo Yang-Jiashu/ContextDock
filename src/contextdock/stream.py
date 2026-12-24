@@ -21,7 +21,10 @@ TABLES = {
     "quiet_events",
     "quiet_todos",
     "quiet_grants",
+    "quiet_bindings",
     "stream_link_checks",
+    "stream_context",
+    "quiet_transitions",
     "stream_intervals",
     "stream_semantics",
     "stream_link_feedback",
@@ -54,6 +57,9 @@ _SCHEMA = (
     REFERENCES stream_sources(id) ON DELETE CASCADE, key TEXT NOT NULL, version INTEGER NOT NULL,
     at TEXT NOT NULL,title TEXT NOT NULL,text TEXT NOT NULL,topic TEXT NOT NULL,
     UNIQUE(source,key))""",
+    """CREATE TABLE IF NOT EXISTS stream_context(
+    record INTEGER PRIMARY KEY REFERENCES stream_records(id) ON DELETE CASCADE,
+    data TEXT NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS stream_intervals(
     record INTEGER PRIMARY KEY REFERENCES stream_records(id) ON DELETE CASCADE,
     until TEXT NOT NULL)""",
@@ -180,7 +186,8 @@ def _replace(db, ident, rows):
     before = {
         r["key"]: dict(r)
         for r in db.execute(
-            """SELECT r.*, i.until FROM stream_records r
+            """SELECT r.*, i.until, m.data AS meta FROM stream_records r
+                  LEFT JOIN stream_context m ON m.record=r.id
                   LEFT JOIN stream_intervals i ON i.record=r.id WHERE r.source=?""",
             (ident,),
         )
@@ -188,9 +195,11 @@ def _replace(db, ident, rows):
     changed = 0
     for row in rows:
         old = before.pop(row["key"], None)
+        meta = json.dumps(row["meta"], sort_keys=True) if row.get("meta") else None
         if (
             old
             and old["until"] == row.get("until")
+            and old["meta"] == meta
             and all(old[k] == row[k] for k in ("at", "title", "text", "topic"))
         ):
             continue
@@ -201,6 +210,14 @@ def _replace(db, ident, rows):
             at=:at,title=:title,text=:text,topic=:topic""",
             {**row, "source": ident},
         )
+        if meta:
+            db.execute(
+                """INSERT OR REPLACE INTO stream_context(record,data)
+                SELECT id,? FROM stream_records WHERE source=? AND key=?""",
+                (meta, ident, row["key"]),
+            )
+        elif old and old["meta"]:
+            db.execute("DELETE FROM stream_context WHERE record=?", (old["id"],))
         # Keep calendar boundaries outside the human-authored evidence.
         if row.get("until") is not None:
             db.execute(
@@ -361,6 +378,17 @@ def sync(store):
     return results
 
 
+def _attach_context(db, records):
+    # The envelope is separate from prose. A message quoting our UI or a
+    # forwarded "From:" line can never turn itself into a sent item.
+    if personal._exists(db, "stream_context"):
+        context = dict(db.execute("SELECT record,data FROM stream_context"))
+        for r in records:
+            if r["id"] in context:
+                r["meta"] = json.loads(context[r["id"]])
+    return records
+
+
 def _snapshot(db):
     if not personal._exists(db, "stream_sources"):
         return [], [], None
@@ -369,6 +397,7 @@ def _snapshot(db):
         for r in db.execute("""SELECT r.*,s.kind FROM stream_records r
         JOIN stream_sources s ON r.source=s.id WHERE s.error=0 ORDER BY r.at DESC,r.id DESC""")
     ]
+    _attach_context(db, records)
     if any(r["kind"] == "personal" for r in records):
         # Suppress corrected, expired or deleted journal evidence even between polls.
         live = {r["key"]: r for r in _journal(db)}
@@ -392,12 +421,29 @@ def _snapshot(db):
     return records, votes, model
 
 
-def _rank(snapshot, lang="zh", now=None):
+def _rank(snapshot, lang="zh", now=None, *, db=None):
     from . import stream_mind
 
     records, votes, model = snapshot
     now = now or datetime.now(UTC)
     cards = stream_mind.analyze(records, votes, now, lang=lang)
+    if (
+        db is not None
+        and _settings(db).get("quiet") == "on"
+        and any(c["kind"] == "absence" for c in cards)
+    ):
+        # A regular newsletter stopping is not evidence that the owner was
+        # waiting for it. Require an independent expression of interest.
+        from . import quiet_mind, semantic
+
+        roots = {semantic.folded(r["topic"]) for r in quiet_mind._rows(records, now) if r["owner"]}
+        roots.update(semantic.folded(v["topic"]) for v in votes if v["action"] == "useful")
+        if personal._exists(db, "secretary_intents"):
+            roots.update(
+                semantic.folded(json.loads(r[0])["topic"])
+                for r in db.execute("SELECT config FROM secretary_intents WHERE state='active'")
+            )
+        cards = [c for c in cards if c["kind"] != "absence" or semantic.folded(c["topic"]) in roots]
     if model and datetime.fromisoformat(model["at"]) > now - timedelta(days=1):
         card = json.loads(model["answer"])
         if card and set(card["evidence"]) <= {r["id"] for r in records}:
@@ -417,11 +463,11 @@ def _rank(snapshot, lang="zh", now=None):
 def insights(store, lang="zh"):
     with transaction(store) as db:
         snapshot = _snapshot(db)
-    return _rank(snapshot, lang)
+        return _rank(snapshot, lang, db=db)
 
 
-def _pick(snapshot, key, lang):
-    found = next((c for c in _rank(snapshot, lang) if c["key"] == key), None)
+def _pick(snapshot, key, lang, db):
+    found = next((c for c in _rank(snapshot, lang, db=db) if c["key"] == key), None)
     if not found:
         raise ValueError("Evidence changed or insight closed. Refresh before continuing.")
     return found
@@ -430,7 +476,7 @@ def _pick(snapshot, key, lang):
 def detail(store, key, lang="zh"):
     with transaction(store) as db:
         snapshot = _snapshot(db)
-    card = _pick(snapshot, key, lang)
+        card = _pick(snapshot, key, lang, db)
     return {"insight": card, "records": [r for r in snapshot[0] if r["id"] in card["evidence"]]}
 
 
@@ -439,7 +485,7 @@ def feedback(store, key, action):
         raise ValueError("Unknown feedback")
     with transaction(store, True) as db:
         snapshot = _snapshot(db)
-        card = _pick(snapshot, key, "zh")
+        card = _pick(snapshot, key, "zh", db)
         vote_key = card.get("feedback_key", key)
         ids = sorted({r["source"] for r in snapshot[0] if r["id"] in card["evidence"]})
         if not any(
@@ -468,7 +514,7 @@ def keep(store, key, lang="zh", *, refreshed=False):
     if not refreshed:
         sync(store)
     with transaction(store, True) as db:
-        card = _pick(_snapshot(db), key, lang)
+        card = _pick(_snapshot(db), key, lang, db)
         body = (card["headline"] + "\n" + card["reason"])[:500]
         return personal._remember(db, body=body, request_id="insight-" + key[:32], kind="finding")
 

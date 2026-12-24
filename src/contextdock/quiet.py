@@ -3,7 +3,7 @@
 import json
 from datetime import datetime
 
-from . import personal, quiet_review, secretary, stream, stream_graph
+from . import matters, personal, quiet_review, secretary, stream, stream_graph
 from . import quiet_policy as policy
 
 _NEXT = {
@@ -90,6 +90,17 @@ def _snapshot(db, now, lang):
                 and items[b]["version"] == bv
             ):
                 rejected.add((a, b))
+    from .semantic import folded
+
+    for c in matters.discover(records, now, rejected):
+        topics = {folded(c["topic"])} | {folded(items[i]["topic"]) for i in c["evidence"]}
+        targets = [i for i in intents if folded(i["topic"]) in topics]
+        if len(targets) > 1 or (targets and targets[0]["state"] != "active"):
+            continue
+        if targets:
+            c.update(intent_id=targets[0]["id"], revision=targets[0]["revision"])
+        matters.describe(c, lang)
+        decisions.append(c)
     settings = stream._settings(db)
     required = settings.get("quiet_reviewer")
     scope = policy.scope(db)
@@ -106,11 +117,16 @@ def _snapshot(db, now, lang):
         topic = c["topic"]
         epoch = [topic, c["kind"], c["intent_id"], c["revision"]]
         evidence = stream._hash([epoch, versions(refs), versions(c["signal"])])
+        if "episode" in c:
+            evidence = stream._hash([evidence, c["stage"], c["role"], c["episode"]])
         c["key"] = stream._hash([settings["quiet_session"], scope, evidence])
         # New owner notes can change support, but not revive a closed incident.
         c["signal_key"] = c["kind"] + ":" + stream._hash([epoch, versions(c["signal"] or refs)])
         c["sources"] = "," + ",".join(map(str, sorted({items[i]["source"] for i in refs}))) + ","
-        c["next"] = _NEXT[c["kind"]][lang == "en"]
+        if "episode" in c:
+            c["signal_key"] = c["kind"] + ":" + c["episode"]
+        else:
+            c["next"] = _NEXT[c["kind"]][lang == "en"]
         c["quotes"] = [
             {
                 "kind": items[i]["kind"],
@@ -151,8 +167,25 @@ def _snapshot(db, now, lang):
             )
         ):
             c.update(state="quiet", policy="stale" if incomplete else "owner")
+        if "episode" in c:
+            matters.prepare(c, lang)
         cards.append(c)
-    cards.sort(key=lambda c: (-c["score"], -c["confidence"], c["key"]))
+    cards.sort(
+        key=lambda c: (
+            -c["score"],
+            c.get("due") or "~",
+            -c["confidence"],
+            c.get("observed", ""),
+            c.get("episode", c["key"]),
+        )
+    )
+    # Limit presentation after policy and deadline ordering. An off-screen
+    # grant must still be reviewed and withdrawn only on real state changes.
+    if len(cards) > 40:
+        active = policy.active(db)
+        cards = [c for c in cards if any(policy.applies(g, c) for g in active)][:40] + [
+            c for c in cards if not any(policy.applies(g, c) for g in active)
+        ][:40]
     return cards, items, by_id, events
 
 
@@ -170,14 +203,15 @@ def _ready(db, now, lang, *, write=False):
             "history": [],
         }
     cards, _, intents, _ = _snapshot(db, now, lang)
+    seen = matters.remember(db, cards, now, write)
     grants = []
-    by_topic = {c["topic"]: c for c in cards}
     scope = policy.scope(db)
     for grant in policy.active(db):
-        c = by_topic.get(grant["topic"])
+        c = next((candidate for candidate in cards if policy.applies(grant, candidate)), None)
         stale = (
             not grant["since"] <= now.isoformat() < grant["until"]
             or grant["sources"] != scope
+            or (grant.get("episode") and not c)
             or (
                 grant["intent_id"] is not None
                 and (
@@ -187,12 +221,12 @@ def _ready(db, now, lang, *, write=False):
             )
             or (c and (c["intent_id"], c["revision"]) != (grant["intent_id"], grant["revision"]))
         )
-        if write and (stale or not c or c["policy"] != "budget"):
+        if write and (stale or not c or c["policy"] != "budget" or not policy.grantable(c)):
             policy.withdraw(db, grant, now, revoke=bool(stale))
         if stale:
             continue
         grants.append({k: grant[k] for k in ("topic", "id", "until")})
-        if c and c["policy"] == "budget":
+        if c and c["policy"] == "budget" and policy.grantable(c):
             tid = (
                 policy.follow_up(db, grant, c, now, lang)
                 if write
@@ -207,27 +241,66 @@ def _ready(db, now, lang, *, write=False):
         booked = bool(secretary._focus(db, list(intents.values()), open_rows, now))
     previous = json.loads(stream._settings(db).get("quiet_last", "null"))
     focus = None
-    for c in cards:
+    current = next(
+        (
+            c
+            for c in cards
+            if previous and c["signal_key"] == previous[0] and c["policy"] == "budget"
+        ),
+        None,
+    )
+    within = previous and now - datetime.fromisoformat(previous[1]) < policy.DAY
+    # Keep one stable lead for the day. At the next window, let the next
+    # unseen question surface before repeating an unchanged one.
+    candidates = [c for c in cards if c is not current] + ([current] if current else [])
+    for c in candidates:
         if c["policy"] != "budget" or booked:
             continue
-        if (
-            previous
-            and previous[0] != c["signal_key"]
-            and now - datetime.fromisoformat(previous[1]) < policy.DAY
-            and c["kind"] != "conflict"
-        ):
-            continue
+        if c is not current:
+            if c.get("episode") in seen or c.get("attention") in seen:
+                continue
+            if within and c["kind"] != "conflict":
+                if (
+                    not c.get("due")
+                    or c["score"] < 95
+                    or not now < datetime.fromisoformat(c["due"]) <= now + policy.DAY
+                ):
+                    continue
+                if current and current.get("due") and current["due"] <= c["due"]:
+                    continue
+            if (
+                within
+                and current
+                and c["kind"] == "conflict"
+                and current["kind"] == "conflict"
+                and current["score"] >= c["score"]
+            ):
+                continue
         focus = c
+        if c.get("due"):
+            c["coinciding"] = [
+                {"key": peer["key"], "topic": peer["topic"]}
+                for peer in cards
+                if peer is not c
+                and peer.get("due") == c["due"]
+                and peer["policy"] == "budget"
+                and not (c.get("attention") and peer.get("attention") == c["attention"])
+            ]
         c.update(state="focus", policy="decision")
         if write and (not previous or previous[0] != c["signal_key"]):
+            if "episode" in c:
+                matters.record(db, c, "shown", now)
             stream._set(db, "quiet_last", json.dumps([c["signal_key"], now.isoformat()]))
             policy.changed(db)
         break
     for card in cards:
+        card["can_grant"] = policy.grantable(card) and not any(
+            g["topic"] == card["topic"] for g in grants
+        )
         if reason := _REASONS.get(card["policy"]):
             card["reason"] += " " + reason[lang == "en"]
-        for key in ("sources", "signal_key", "fingerprint"):
-            card.pop(key)
+        for key in ("sources", "signal_key", "fingerprint", "attention"):
+            card.pop(key, None)
     history = [
         dict(r)
         for r in db.execute("SELECT topic,action,at FROM quiet_events ORDER BY id DESC LIMIT 20")
@@ -279,10 +352,10 @@ def grant(store, key, *, now=None):
     now = secretary._time(now)
     with stream.transaction(store, True) as db:
         c = _pick(db, key, now)
-        if c["policy"] in ("stale", "owner"):
+        if not policy.grantable(c):
             raise ValueError("Refresh the sources or review the commitment first.")
         for g in policy.active(db):
-            if g["topic"] == c["topic"]:
+            if g["topic"] == c["topic"] or policy.applies(g, c):
                 if g["until"] > now.isoformat():
                     raise ValueError("Revoke the current permission before granting another.")
                 policy.withdraw(db, g, now, revoke=True)
@@ -294,6 +367,9 @@ def grant(store, key, *, now=None):
           VALUES(?,?,?,?,?,?)""",
             (c["topic"], now.isoformat(), until, c["intent_id"], c["revision"], policy.scope(db)),
         ).lastrowid
+        if c.get("episode"):
+            db.execute(policy.BINDINGS)
+            db.execute("INSERT INTO quiet_bindings VALUES(?,?)", (gid, c["episode"]))
         policy.log(db, now, c, "grant")
         return {"id": gid, "topic": c["topic"], "until": until}
 
@@ -317,9 +393,18 @@ def feedback(store, key, action, *, now=None):
     with stream.transaction(store, True) as db:
         c = _pick(db, key, now)
         policy.log(db, now, c, action)
+        if (
+            c.get("episode")
+            and action in {"snooze", "useful"}
+            and personal._exists(db, "quiet_transitions")
+        ):
+            db.execute(
+                "DELETE FROM quiet_transitions WHERE episode IN (?,?) AND stage IN ('shown','group')",
+                (c["episode"], c.get("attention")),
+            )
         if action != "useful":
             for g in policy.active(db):
-                if g["topic"] == c["topic"]:
+                if policy.applies(g, c):
                     policy.withdraw(db, g, now)
         return {"action": action, "key": key}
 

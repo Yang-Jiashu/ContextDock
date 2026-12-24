@@ -32,6 +32,10 @@ class _Failure(Exception):
     """Public explanation without provider errors, URLs, locations or credentials."""
 
 
+class _ResponseTooLarge(_Failure):
+    """A provider may support retrying with a smaller projection."""
+
+
 def _check(ok, reason):
     if not ok:
         raise _Failure(reason)
@@ -100,10 +104,9 @@ def _get(url, headers, deadline, *, public_proxy=False):
                 "Compressed responses are unsupported.",
             )
             for part in response.iter_raw():
-                _check(
-                    time.monotonic() < deadline and len(data) + len(part) <= sources._FILE,
-                    "Response too large or too slow. Narrow the source.",
-                )
+                _check(time.monotonic() < deadline, "Response too slow. Narrow the source.")
+                if len(data) + len(part) > sources._FILE:
+                    raise _ResponseTooLarge("Response too large. Narrow the source.")
                 data.extend(part)
         finally:
             response.close()
@@ -234,6 +237,12 @@ def _google(args, deadline):
     yield from fetch(args, deadline)
 
 
+def _actions(args, deadline):
+    from contextdock.operations import fetch
+
+    yield from fetch(args, deadline)
+
+
 def collect(args):
     _check(1 <= args.limit <= 100, "Limit must be between 1 and 100.")
     path = args.out.expanduser().absolute()
@@ -248,6 +257,7 @@ def collect(args):
         "imap": ("mail", _imap),
         "ical": ("calendar", _ical),
         "github": ("github", _github),
+        "github-actions": ("github", _actions),
         "gmail": ("mail", _google),
         "google-calendar": ("calendar", _google),
     }[args.source]
@@ -260,6 +270,9 @@ def collect(args):
     identity = sources._id(
         kind, *(getattr(args, k, None) for k in ("host", "account", "folder", "repo", "feed_env"))
     )
+    if args.source == "gmail" and getattr(args, "context", False):
+        # Never change what a connected snippet-only file can expose by polling it.
+        identity = sources._id("gmail-context", identity)
     previous = _existing(path, kind, identity)
     deadline = time.monotonic() + _DEADLINE
     body = bytearray()
@@ -314,7 +327,7 @@ class _Parser(argparse.ArgumentParser):
 def parser():
     p = _Parser(prog="contextdock collect", description=__doc__, allow_abbrev=False)
     sub = p.add_subparsers(dest="source", required=True)
-    for name in ("imap", "ical", "github", "gmail", "google-calendar"):
+    for name in ("imap", "ical", "github", "github-actions", "gmail", "google-calendar"):
         op = sub.add_parser(name, allow_abbrev=False)
         op.add_argument("--out", required=True, type=Path, help="Private local .jsonl snapshot")
         op.add_argument(
@@ -328,15 +341,19 @@ def parser():
                 op.add_argument(
                     "--label", dest="folder", default="INBOX", help="One Gmail label ID"
                 )
+                op.add_argument("--limit", type=int, default=20, help="Recent messages (1–100)")
                 op.add_argument(
-                    "--limit", type=int, default=20, help="Recent subjects and snippets (1–100)"
+                    "--context",
+                    action="store_true",
+                    help="Read full Gmail messages for filtered plain text and thread context. "
+                    "Use a separate private snapshot.",
                 )
             else:
                 op.set_defaults(limit=1)
             continue
         if name != "ical":
             op.add_argument(
-                "--limit", type=int, default=25, help="Recent messages or issues (1–100)"
+                "--limit", type=int, default=25, help="Recent messages, issues or runs (1–100)"
             )
         else:
             op.set_defaults(limit=1)
@@ -353,6 +370,8 @@ def parser():
                 "--feed-env", required=True, help="Name of the HTTPS calendar URL variable"
             )
         else:
+            if name == "github-actions":
+                op.set_defaults(host="github-actions")
             op.add_argument("--repo", required=True)
             op.add_argument(
                 "--public-proxy",

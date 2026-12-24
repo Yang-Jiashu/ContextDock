@@ -5,6 +5,9 @@ from datetime import datetime, timedelta
 from . import personal, reminders, stream
 from .store import clean
 
+BINDINGS = """CREATE TABLE IF NOT EXISTS quiet_bindings(
+    grant_id INTEGER PRIMARY KEY REFERENCES quiet_grants(id) ON DELETE CASCADE,
+    episode TEXT NOT NULL)"""
 SCHEMA = (
     """CREATE TABLE IF NOT EXISTS quiet_events(
         id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, topic TEXT NOT NULL,
@@ -20,6 +23,7 @@ SCHEMA = (
     """CREATE TABLE IF NOT EXISTS quiet_rhythms(
           grant_id INTEGER PRIMARY KEY, topic TEXT NOT NULL, zone TEXT NOT NULL,
           at TEXT NOT NULL, day TEXT NOT NULL, period TEXT NOT NULL)""",
+    BINDINGS,
     reminders._SCHEMA,
 )
 DAY = timedelta(days=1)
@@ -61,7 +65,29 @@ def scope(db):
 
 
 def active(db):
-    return [dict(row) for row in db.execute("SELECT * FROM quiet_grants ORDER BY id")]
+    bound = {}
+    if personal._exists(db, "quiet_bindings"):
+        bound = dict(db.execute("SELECT grant_id,episode FROM quiet_bindings"))
+    return [
+        dict(row, episode=bound.get(row["id"]))
+        for row in db.execute("SELECT * FROM quiet_grants ORDER BY id")
+    ]
+
+
+def applies(grant, card):
+    if grant.get("episode"):
+        return grant["episode"] == card.get("episode")
+    return not card.get("episode") and grant["topic"] == card["topic"]
+
+
+def grantable(card):
+    if "episode" not in card:
+        return card["policy"] not in ("stale", "owner")
+    return (
+        card["policy"] in {"budget", "decision"}
+        and card["stage"] in {"dated", "revised", "risk", "open", "promised"}
+        and (card["kind"] != "deadline" or bool(card["due"]))
+    )
 
 
 def withdraw(db, grant, now, *, revoke=False):
@@ -83,6 +109,8 @@ def reset(db, now, *, erase=False):
         withdraw(db, grant, now, revoke=True)
     db.execute("DELETE FROM stream_settings WHERE name IN ('quiet_runner','quiet_reviewer')")
     if erase:
+        if personal._exists(db, "quiet_transitions"):
+            db.execute("DELETE FROM quiet_transitions")
         db.execute("DELETE FROM quiet_checks")
         db.execute("DELETE FROM quiet_rhythms")
         db.execute("DELETE FROM quiet_events")
@@ -106,6 +134,8 @@ def invalidate(db, now, *, source=None, intent=None, topic=None):
         ):
             withdraw(db, grant, now, revoke=True)
     if source is not None:
+        if personal._exists(db, "quiet_transitions"):
+            db.execute("DELETE FROM quiet_transitions WHERE instr(sources,?)>0", (f",{source},",))
         db.execute("DELETE FROM quiet_events WHERE instr(sources,?)>0", (f",{source},",))
     changed(db)
 
@@ -116,7 +146,9 @@ def evaluate(card, votes, order, now):
     card["policy"] = "observe"
     recent = {}
     for v in votes:
-        if v["topic"] != card["topic"] or v["kind"] != card["kind"]:
+        if v["kind"] != card["kind"] or (
+            v["topic"] != card["topic"] and v["signal"] != card["signal_key"]
+        ):
             continue
         if v["signal"] == card["signal_key"] and v["action"] in ("done", "completed"):
             card.update(state="quiet", policy=v["action"])
@@ -157,7 +189,12 @@ def follow_up(db, grant, card, now, lang):
     stamp = reminders._stamp(now)
     if grant["todo_id"] is not None and grant["signal"] == card["signal_key"]:
         return grant["todo_id"]
-    title = clean((card["topic"][:100] + " · " + card["next"])[:240], "follow-up", 240)
+    label = (
+        card["topic"][:100]
+        if "episode" not in card
+        else ("Private check" if lang == "en" else "私密跟进")
+    )
+    title = clean((label + " · " + card["next"])[:240], "follow-up", 240)
     tid = grant["todo_id"]
     if tid is None:
         import secrets

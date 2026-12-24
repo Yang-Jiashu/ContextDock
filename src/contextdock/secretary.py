@@ -513,7 +513,7 @@ def overview(store, *, prioritize=False, now=None):
 
 def _live_context(db, topic, now):
     """Resolve leads only on read so revocations never leave a cached quote in the agenda."""
-    leads = stream._rank(stream._snapshot(db), now=now)
+    leads = stream._rank(stream._snapshot(db), now=now, db=db)
     return [lead for lead in leads if lead["topic"] == topic][:3]
 
 

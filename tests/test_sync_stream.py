@@ -110,6 +110,17 @@ def test_github_explicit_token_and_refresh_boundaries(read, source, tmp_path, mo
     assert scan("github", path) == []
 
 
+def test_actions_cannot_reuse_an_issues_snapshot(read, source, tmp_path):
+    path = tmp_path / "issues.jsonl"
+    assert run(read, GITHUB, path) == 0
+    before = path.read_bytes()
+    options = ["github-actions", "--repo", "org/sample", "--limit", "3", "--public-proxy"]
+    args = read.parser().parse_args([*options, "--out", str(path)])
+    assert args.host == "github-actions" and args.public_proxy and args.limit == 3
+    assert run(read, options, path) == 1
+    assert path.read_bytes() == before and len(source["calls"]) == 1
+
+
 def test_collected_calendar_connect_updates_and_withdraws(
     read, source, tmp_path, monkeypatch, capsys
 ):

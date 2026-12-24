@@ -126,7 +126,7 @@ def _current(db, review):
 
     return any(
         card["key"] == review["key"] and card["evidence"] == review["evidence"]
-        for card in stream._rank(stream._snapshot(db))
+        for card in stream._rank(stream._snapshot(db), db=db)
     )
 
 
