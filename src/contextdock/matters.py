@@ -364,7 +364,7 @@ def _notice(case, rows, now):
         for d in dates:
             if d["due"] and datetime.fromisoformat(d["due"]) <= now:
                 continue
-            if not d["due"] and (age > 3 * DAY or certain):
+            if not d["due"] and (age > 3 * DAY or certain or grounded_time.day_has_passed(d, now)):
                 continue
             choices.append(d)
         if not choices:
