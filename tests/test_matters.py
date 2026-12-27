@@ -22,6 +22,7 @@ from contextdock import (
 )
 
 NOW = datetime(2032, 4, 1, 8, tzinfo=UTC)
+INVITED_AT = datetime(2032, 12, 27, 8, tzinfo=UTC)
 DAY = timedelta(days=1)
 SUBJECT = "Harbour access renewal"
 ASK = "Please choose one entrance by April 6, 2032 at 14:30 UTC."
@@ -189,6 +190,113 @@ def test_unknown_clock_or_zone_remains_a_check(app, tmp_path):
     assert c["stage"] == "verify" and not c["can_grant"] and c["due"] is None
     with pytest.raises(ValueError):
         quiet.grant(app, c["key"])
+
+
+def interview_mail(request, followup):
+    initial = message(
+        "拟于12月28日面试。" + request,
+        title="制图岗面试意向征询",
+        key="proposal",
+        at=INVITED_AT,
+    )
+    confirmed = message(
+        "面试时间已确认为1月8日北京时间10:00。" + followup,
+        title="制图岗正式面试邀请函",
+        key="confirmed",
+        at=INVITED_AT + DAY,
+    )
+    return initial, confirmed
+
+
+def test_changed_interview_dates_alone_are_not_reply_deadlines(app, tmp_path):
+    rows = interview_mail("请确认是否方便。", "")
+    attach(app, tmp_path, rows)
+    assert not quiet.tick(app, now=INVITED_AT)["cards"]
+    assert not quiet.tick(app, now=INVITED_AT + DAY)["cards"]
+    assert not reminders.list_items(app)
+
+
+@pytest.mark.parametrize(
+    "zone,day_end",
+    [
+        ("北京时间", datetime(2032, 12, 28, 16, tzinfo=UTC)),
+        ("", datetime(2032, 12, 29, 12, tzinfo=UTC)),
+    ],
+)
+def test_interview_confirmation_does_not_extend_a_reply_check(app, tmp_path, zone, day_end):
+    request = f"请于{zone}12月28日前回复。"
+    initial, confirmed = interview_mail(request, "\n> " + request)
+    p, _ = attach(app, tmp_path, [initial])
+    first = quiet.tick(app, now=INVITED_AT)["focus"]
+    assert first["stage"] == "verify" and not first["can_grant"] and first["due"] is None
+
+    write(p, [initial, confirmed])
+    stream.sync(app)
+    # An event time is neither a reply nor a deadline. The old check expires on its own.
+    (pending,) = quiet.tick(app, now=day_end - timedelta(seconds=1))["cards"]
+    assert pending["key"] == first["key"]
+    expired = quiet.tick(app, now=day_end)
+    assert not expired["cards"] and not expired["focus"] and not reminders.list_items(app)
+
+
+def test_rescheduled_interview_keeps_replies_in_their_own_mailbox_and_thread(app, tmp_path):
+    initial, revised = interview_mail(
+        "请于12月28日前回复。", "回复截止时间由12月28日调整至1月7日。"
+    )
+    # The second mailbox reuses the same raw thread ID and subject.
+    title = revised["topic"]
+    mailbox = {"title": title, "thread": "confirmed", "account": "two"}
+    other = message("请于1月7日前回复。", key="other", at=INVITED_AT, **mailbox)
+    reply = message("我能参加。", key="reply", label="SENT", at=INVITED_AT + 2 * DAY, **mailbox)
+    separate = message("请于1月7日前回复。", title="排版岗面试邀约", key="layout", at=INVITED_AT)
+    attach(app, tmp_path, [initial, other, separate, revised, reply])
+    view = quiet.tick(app, now=datetime(2032, 12, 29, 12, tzinfo=UTC))
+    assert sorted((c["topic"], c["stage"]) for c in view["cards"]) == sorted(
+        [(title, "revised"), (title, "answered"), (separate["topic"], "verify")]
+    )
+    changed = next(c for c in view["cards"] if c["stage"] == "revised")
+    assert len(changed["evidence"]) == 1 and "1月7日" in changed["note"]
+    assert not changed["due"] and not changed["can_grant"]
+
+
+def test_only_a_known_replacement_day_can_shorten_the_review_window(app, tmp_path):
+    absolute = message("回复截止时间从今天调整至4月2日。", key="absolute", title="确认甲")
+    relative = message("回复截止时间从4月1日调整至明天。", key="relative", title="确认乙")
+    invalid = message("回复截止时间调整至4月31日。", key="invalid", title="确认丙")
+    attach(app, tmp_path, [absolute, relative, invalid])
+    assert len(quiet.tick(app)["cards"]) == 3
+    view = quiet.tick(app, now=NOW + 2 * DAY + timedelta(hours=4))
+    assert {c["topic"] for c in view["cards"]} == {relative["topic"], invalid["topic"]}
+    assert not quiet.tick(app, now=NOW + 4 * DAY)["cards"]
+
+
+def test_cross_thread_interview_revision_needs_its_own_grant(app, tmp_path):
+    change = "回复截止时间由12月28日北京时间18:00调整至1月7日北京时间19:00"
+    initial, confirmed = interview_mail("请于12月28日北京时间18:00前回复。", change + "。")
+    p, _ = attach(app, tmp_path, [initial])
+    first = quiet.tick(app, now=INVITED_AT)["focus"]
+    assert first["stage"] == "dated" and first["due"] == "2032-12-28T10:00:00+00:00"
+    quiet.grant(app, first["key"], now=INVITED_AT)
+    tid = quiet.tick(app, now=INVITED_AT)["cards"][0]["todo_id"]
+    assert tid
+
+    write(p, [initial, confirmed])
+    stream.sync(app)
+    now = INVITED_AT + DAY
+    view = quiet.tick(app, now=now)
+    revised = view["focus"]
+    assert revised["topic"] == confirmed["topic"] and revised["stage"] == "revised"
+    assert revised["due"] == "2033-01-07T11:00:00+00:00"
+    assert revised["options"] == [revised["due"]] and revised["note"] == change
+    assert revised["case"] != first["case"] and revised["episode"] != first["episode"]
+    assert revised["can_grant"] and not revised["todo_id"]
+    assert [c["todo_id"] for c in view["cards"] if c["key"] == first["key"]] == [tid]
+
+    quiet.feedback(app, first["key"], "done", now=now)
+    assert quiet.tick(app, now=now)["focus"]["key"] == revised["key"]
+    assert not reminders.list_items(app)
+    later = quiet.tick(app, now=now + DAY)
+    assert not later["grants"] and [c["key"] for c in later["cards"]] == [revised["key"]]
 
 
 def test_quote_per_option_and_priority(app, tmp_path):

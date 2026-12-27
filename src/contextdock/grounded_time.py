@@ -319,6 +319,17 @@ def _instant(wall, tz):
     return possible.pop() if len(possible) == 1 else None
 
 
+def day_has_passed(proof, now):
+    """Retire a tentative check without inventing a time for scheduling."""
+    name = proof["zone"]
+    # A relative date depends on the sender's local day at receipt.
+    if not proof["day"] or (not name and proof["relative"]):
+        return False
+    # Without a zone, wait until the stated date has ended everywhere.
+    tz = timezone_for("-12:00" if not name or name == "AoE" else name)
+    return date.fromisoformat(proof["day"]) < now.astimezone(tz).date()
+
+
 def deadlines(text: str, at: datetime, *, zone: str | None = None) -> list[dict]:
     """Resolve future deadlines using only an explicit zone or the supplied local zone.
 
@@ -350,9 +361,9 @@ def deadlines(text: str, at: datetime, *, zone: str | None = None) -> list[dict]
             {
                 "quote": quote,
                 "due": due.isoformat() if due else None,
-                # Calendar day for identifying duplicate notices only. No
-                # assumed wall clock or conversion without time-zone proof.
+                # Calendar day for grouping and expiry, never a scheduled instant.
                 "day": day.isoformat() if day else None,
+                "relative": bool(match["rel"] or match["week"]),
                 "zone": name,
                 "optional": bool(_OPTIONAL.search(quote)),
                 "revised": bool(_REVISION.search(quote)),
