@@ -63,6 +63,12 @@ If you saved a trip checklist as a [goal](goals.md) on your computer, you can re
 
 **Drafts are kept per browser tab.** With suggestions enabled, draft text goes to the computer hosting Dori for local matching. On paired phones this requires opting in for the session. Today and each chat keep separate drafts as you switch between them, including the linked goal step and selected memories. Reloading the page, closing the tab or disconnecting clears these drafts. They do not sync to another tab or device. Save important information as a goal, to-do or memory before switching devices.
 
+## Attach document sources
+
+In [OpenCoconut](https://github.com/Yang-Jiashu/OpenCoconut), save an excerpt and copy its reference. In a local, writable Dori session, open **Add content → Document sources**, paste 1–10 `oc:` references and click **Check sources**. Select excerpts across projects and insert them into the current draft. Review before sending. Reference IDs alone require access to the original local excerpt library. Paste a reference into the OpenCoconut home search to return to the passage.
+
+Dori reads only those local excerpts. Previewing them does not send a message or write a long-term memory. Optional Python packages in the ContextDock environment add keyword search over selected quotes and notes ([DocThinker](https://github.com/Yang-Jiashu/Doc-thinker)) and rule-based suggestions about people and relationships from the quotes ([WorkplaceThinker](https://github.com/Yang-Jiashu/WorkplaceThinker)). Verify suggestions against the numbered sources. Neither package is bundled in standalone clients.
+
 ## Keep a memory linked to its reply
 
 On a reply in the web app, choose **Remember**. Edit the suggested text before saving. The draft includes up to the first 500 characters of the answer. **Link original conversation** is checked by default. Clear it to save just the edited text.

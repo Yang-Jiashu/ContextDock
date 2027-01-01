@@ -14,6 +14,7 @@ _RELAY = {"text", "agent", "reviewer", "lang"}
 _WATCH = {"intent", "expectation", "check_at", "step", "memory"}
 _REF = {"watch_id", "expected_revision"}
 _FIELDS = {
+    "document_evidence": {"items", "action", "query"},
     **stream.FIELDS,
     **secretary.FIELDS,
     **autonomy.FIELDS,
@@ -132,6 +133,12 @@ def mutate(store, path, data, device, *, planner=None, local=False):
     key = path.removeprefix("/api/personal/")
     if key not in _FIELDS:
         raise ValueError("Unexpected or missing fields")
+    if key == "document_evidence":
+        if not local:
+            raise ValueError("Open document references on the local computer")
+        from . import document_evidence
+
+        return document_evidence.run(data)
     if key.startswith("autonomy_"):
         if not local or not stream.eligible(store):
             raise ValueError("Manage delegation on your computer")

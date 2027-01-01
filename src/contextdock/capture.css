@@ -23,6 +23,29 @@
 #capture-count { font-variant-numeric:tabular-nums }
 #capture-dialog .actions { margin-top:16px }
 #capture-dialog .actions button { min-width:0 }
+#capture-evidence { margin:0 0 14px; border:1px solid var(--line); border-radius:14px }
+#capture-evidence summary {
+  padding:12px 14px; cursor:pointer; font-size:15px; font-weight:600; color:var(--action);
+}
+#capture-evidence[open] { padding:0 14px 14px }
+#capture-evidence[open] summary { margin:0 -14px }
+#capture-evidence label { display:flex; align-items:center; gap:9px; font-size:14px; line-height:1.5 }
+#capture-evidence-refs { margin:6px 0; max-height:24vh; max-height:24dvh; font-family:ui-monospace,monospace }
+#capture-evidence-preview { width:100% }
+#capture-evidence-status:not(:empty) { margin-top:8px }
+#capture-evidence-result,#capture-evidence-analysis {
+  margin:10px 0; max-height:29vh; max-height:29dvh; overflow:auto;
+  line-height:1.55; font-size:14px; overflow-wrap:anywhere; white-space:pre-wrap;
+}
+#capture-evidence-result article { background:var(--paper); padding:12px; border-radius:10px }
+#capture-evidence-result article + article { margin-top:8px }
+#capture-evidence-result code { display:block; margin:6px 0; color:var(--muted); font-size:12px }
+#capture-evidence-tools { display:flex; flex-wrap:wrap; gap:6px; margin:7px 0 12px }
+#capture-evidence-tools button { flex:1 1 auto; padding-inline:9px }
+#capture-evidence-analysis:empty { display:none }
+#capture-evidence-analysis div { padding:3px 0; border-bottom:1px solid var(--line) }
+#capture-evidence-analysis button { min-width:38px; text-decoration:underline; text-underline-offset:3px }
+#capture-evidence-count { display:block; margin-top:5px; font-variant-numeric:tabular-nums }
 @media (hover:hover) {
   #capture-dialog #capture-choose:enabled:hover { background:var(--tint); border-color:var(--action) }
 }
