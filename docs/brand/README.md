@@ -45,4 +45,4 @@ uv run --no-project --with skia-python --with pillow packaging/render_brand.py
 
 The workflow draws on the [DocThinker workbench design](https://github.com/Yang-Jiashu/Doc-thinker/blob/4cf66d69c93b3fe910c5983ad2d8c73734e3a1b3/docs/WORKBENCH_PRODUCT_DESIGN.md). ContextDock keeps its own workspace. [File import](../bridges.md) is optional.
 
-[返回首页](../../README.zh-CN.md) · [Home](../../README.md) · [Apache 2.0](../../LICENSE)
+[返回首页](../../README.zh-CN.md) · [Home](../../README.md) · [许可条款 · License](../../LICENSE)

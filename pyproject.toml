@@ -7,7 +7,7 @@ name = "contextdock"
 version = "3.5.0"
 description = "Local personal memory, shared project recall and explicit handoffs for CLI and MCP agents."
 readme = "README.md"
-license = "Apache-2.0"
+license = "LicenseRef-Yang-Jiashu-Noncommercial-1.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{name = "ContextDock contributors"}]
 requires-python = ">=3.11"

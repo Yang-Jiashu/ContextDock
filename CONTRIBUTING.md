@@ -32,3 +32,9 @@ For the live dashboard, follow [the Playwright smoke check](examples/check_dashb
 - For a new distribution target, include a clean install and `contextdock demo` on that platform. See the [build guide](packaging/README.md).
 
 Keep unrelated formatting changes out of a pull request. State which clients you actually ran and which configurations you only inspected.
+
+## Licensing contributions
+
+Keep third-party notices intact and identify material you did not author. For new contributions, please state in the pull request whether you own or control the rights and agree to the [noncommercial license](LICENSE) and to the maintainer offering your contribution as part of this project under separate commercial terms. The maintainer should obtain written permission before including outside contributions in commercial licenses. Copyright stays with the contributor.
+
+For commercial inquiries, [open a public request](https://github.com/Yang-Jiashu/ContextDock/issues/new?template=licensing.yml) with the product, deployment type and intended use. Keep customer data and financial terms private. A public request does not authorize commercial use.

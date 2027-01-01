@@ -89,7 +89,7 @@ footer{padding:0 var(--gutter) 40px;text-align:center}
   pre{padding:12px}
 }
 """
-NOTES = f"""ContextDock {VERSION}  |  私人助理  |  Apache-2.0
+NOTES = f"""ContextDock {VERSION}  |  私人助理  |  仅非商业用途免费，含内部业务在内的商用须事先书面授权，详见 LICENSE
 
 1　先把整个压缩包解压。在浏览器打开 Personal-Guide.zh-CN.html 查看图解。
 　　想了解个人助理的设计、参考资料和项目接入，可读 Personal-Agent.zh-CN.html。
@@ -262,7 +262,7 @@ def page(guide: bool) -> bytes:
 <title>ContextDock · {title}</title><style>{CSS}</style></head>
 <body><header><img alt="" src="{logo}"><img class="wordmark" alt="ContextDock" src="{wordmark}"><span>v{VERSION}</span></header>
 <main><section>{body}</section></main>
-<footer>ContextDock · Apache-2.0　此页可离线阅读。打开外部链接、首次安装快速启动包与远程连接需要网络。</footer>
+<footer>ContextDock · 仅非商业用途免费，含内部业务在内的商用须事先书面授权，详见 LICENSE　此页可离线阅读。打开外部链接、首次安装快速启动包与远程连接需要网络。</footer>
 </body></html>""".encode()
 
 

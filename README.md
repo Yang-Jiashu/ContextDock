@@ -151,7 +151,9 @@ To see two MCP clients hand off a task, run `contextdock demo --board` in anothe
 
 ---
 
-[User guide](docs/personal.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Brand kit](docs/brand/README.md) · [Apache 2.0](LICENSE)
+[User guide](docs/personal.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Brand kit](docs/brand/README.md)
+
+**[License](LICENSE)**　Source available. Free self-hosting is limited to noncommercial use. Internal business use, paid services, resale and commercial integration require [prior written permission](https://github.com/Yang-Jiashu/ContextDock/issues/new?template=licensing.yml). Fees or revenue sharing are negotiated separately. Earlier releases under [Apache-2.0](https://github.com/Yang-Jiashu/ContextDock/blob/v3.5.0/LICENSE) retain their original terms.
 
 [release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v3.5.0
 [win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.5.0/ContextDock-3.5.0-windows-x86_64.zip

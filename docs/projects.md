@@ -185,4 +185,4 @@ To disconnect a copy, stop clients using it and run `contextdock --project ./cop
 - Use a trusted local account. Labels do not authenticate participants. The project journal and JSON exports are plaintext. Local processes can reach a running dashboard. Keep secrets out of notes and check shared claims before acting. Pattern checks can miss sensitive content. Client reads may reach a model provider.
 - To disconnect an MCP client, remove its `contextdock` entry and any marked instruction block. Uninstalling the package leaves the database in place.
 
-See [CONTRIBUTING.md](../CONTRIBUTING.md) for tests and the optional real Codex check. Project code uses the [Apache License 2.0](../LICENSE). Dependencies have their own licenses.
+See [CONTRIBUTING.md](../CONTRIBUTING.md) for tests and the optional real Codex check. See the [noncommercial license](../LICENSE) for commercial licensing terms. Dependencies have their own licenses.

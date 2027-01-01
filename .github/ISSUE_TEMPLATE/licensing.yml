@@ -1,0 +1,28 @@
+name: 商业授权申请 / Commercial licensing
+description: 为企业内部使用或商业产品联系维护者。Request permission for business use.
+title: "[Licensing] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这是公开请求。请勿上传合同、密钥、客户资料、联系方式或报价。提交申请不代表已获授权。
+        This request is public. Keep private and financial information out of the issue. A separate written agreement is required before commercial use.
+  - type: dropdown
+    id: use
+    attributes:
+      label: 使用场景 / Intended use
+      multiple: true
+      options:
+        - 企业内部使用 / Internal business use
+        - 收费服务或托管 / Paid services or hosting
+        - 集成、转售或分发 / Integration, resale or distribution
+        - 其他 / Other
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 使用范围 / Scope
+      description: 请简述计划使用的版本、功能和部署方式。Describe the version, features and deployment in general terms.
+    validations:
+      required: true

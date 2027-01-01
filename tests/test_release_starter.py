@@ -50,6 +50,10 @@ def test_starter_contains_complete_quickstart(quickstart, monkeypatch):
     )
     with zipfile.ZipFile(quickstart) as kit, zipfile.ZipFile(starter.build(dist)) as bundle:
         root = starter.PREFIX + "/"
+        license_text = (ROOT / "LICENSE").read_text(encoding="utf-8")
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+        assert "SPDX-License-Identifier: " + project["license"] in license_text.splitlines()
+        assert bundle.read(root + "Computer/LICENSE").decode() == license_text
         demo = root + "Computer/attention_demo.py"
         assert bundle.read(demo) == (ROOT / "examples/attention_demo.py").read_bytes()
         for name in kit.namelist():

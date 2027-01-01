@@ -151,7 +151,9 @@ contextdock --lang zh personal --open
 
 ---
 
-[使用指南](docs/personal.zh-CN.md) · [更新日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [品牌素材](docs/brand/README.md) · [Apache 2.0](LICENSE)
+[使用指南](docs/personal.zh-CN.md) · [更新日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [品牌素材](docs/brand/README.md)
+
+**[授权](LICENSE)**　源码公开，仅非商业用途可免费自部署。企业内部业务、收费服务、转售及商业集成均须事先[取得书面授权](https://github.com/Yang-Jiashu/ContextDock/issues/new?template=licensing.yml)，费用或分成另议。此前按 [Apache-2.0](https://github.com/Yang-Jiashu/ContextDock/blob/v3.5.0/LICENSE) 发布的版本保留原许可。
 
 [release]: https://github.com/Yang-Jiashu/ContextDock/releases/tag/v3.5.0
 [win]: https://github.com/Yang-Jiashu/ContextDock/releases/download/v3.5.0/ContextDock-3.5.0-windows-x86_64.zip
